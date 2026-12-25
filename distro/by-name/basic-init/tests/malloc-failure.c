@@ -1,3 +1,11 @@
+/*
+ * What a program sees when malloc runs out of memory: the payload doesn't fit,
+ * or the metadata that would describe it doesn't.
+ *
+ * The second case counts on malloc's second metadata reserve (four pages) being
+ * bigger than the gap that freeing `first` leaves (just over two). If it fit,
+ * the metadata would take the gap, and no room for a payload would be left.
+ */
 #define _DEFAULT_SOURCE
 #include "test.h"
 
@@ -10,7 +18,6 @@ enum {
 	page_size = 64 * 1024,
 	limit_growth_pages = 64,
 	large_allocation = 128 * 1024,
-	payload_growth = 131104,
 };
 
 extern void *__malloc_alloc_meta(void);
@@ -30,63 +37,60 @@ static void exec_with_memory_limit(void)
 	test_perror("execv");
 }
 
+static void expect_enomem(void *allocation)
+{
+	if (allocation != NULL)
+		test_fail("an allocation beyond the memory limit succeeded");
+	if (errno != ENOMEM)
+		test_fail("a failed allocation did not report ENOMEM");
+	errno = 0;
+}
+
 int main(int argc, char **argv)
 {
-	struct rlimit limit;
-	size_t first_reserve = 0;
-	size_t reserve_interval = 0;
-	void *before;
-	void *after;
-	void *allocation;
+	unsigned char *first;
+	unsigned char *second;
+	unsigned char *both;
 
 	if (argc != 2 || strcmp(argv[1], "limited") != 0)
 		exec_with_memory_limit();
-	if (getrlimit(RLIMIT_AS, &limit) == -1)
-		test_perror("getrlimit");
 
-	/* Measure and exhaust one complete allocator metadata reserve. */
-	for (size_t i = 1; !reserve_interval; i++) {
-		before = sbrk(0);
-		if (!__malloc_alloc_meta())
-			test_fail("metadata allocation failed during setup");
-		after = sbrk(0);
-		size_t growth = (uintptr_t)after - (uintptr_t)before;
-		if (growth) {
-			if (first_reserve)
-				reserve_interval = i - first_reserve;
-			else {
-				first_reserve = i;
-			}
-		}
-	}
-	for (size_t i = 1; i < reserve_interval; i++) {
-		if (!__malloc_alloc_meta())
-			test_fail("metadata allocation failed during exhaustion");
-	}
+	/* The first malloc reserves metadata, so the next two are neighbours.
+	 * Then nothing is left to grow into. */
+	if (!malloc(large_allocation))
+		test_perror("malloc");
+	first = malloc(large_allocation);
+	second = malloc(large_allocation);
+	if (!first || !second)
+		test_perror("malloc");
+	memset(second, 42, large_allocation);
+	for (intptr_t step = limit_growth_pages * page_size; step; step /= 2)
+		while (sbrk(step) != (void *)-1)
+			;
 
-	/* Leave room for the payload, but not the next metadata reserve. */
-	uintptr_t memory_limit = (uintptr_t)limit.rlim_cur;
-	uintptr_t current = (uintptr_t)sbrk(0);
-	uintptr_t target = memory_limit - payload_growth - page_size;
-	while (current < target) {
-		intptr_t increment = target - current;
-		if (increment > INT32_MAX)
-			increment = INT32_MAX;
-		if (sbrk(increment) == (void *)-1)
-			test_perror("sbrk");
-		current += increment;
-	}
-
-	before = sbrk(0);
+	/* There is metadata, but no room for the payload. */
 	errno = 0;
-	allocation = malloc(large_allocation);
-	if (allocation != NULL)
-		test_fail("low-memory malloc unexpectedly succeeded");
-	if (errno != ENOMEM)
-		test_fail("failed malloc did not report ENOMEM");
-	after = sbrk(0);
-	if ((uintptr_t)after - (uintptr_t)before >= payload_growth)
-		test_fail("failed malloc leaked its payload allocation");
+	expect_enomem(malloc(large_allocation));
+	expect_enomem(realloc(second, 2 * large_allocation));
+	for (size_t i = 0; i < large_allocation; i++)
+		if (second[i] != 42)
+			test_fail("a failed realloc changed its buffer");
+
+	/* There is room for the payload, but no metadata to describe it. */
+	free(first);
+	while (__malloc_alloc_meta())
+		;
+	errno = 0;
+	expect_enomem(malloc(large_allocation));
+
+	/* The program carries on. This only fits if the failed malloc gave its
+	 * payload back. */
+	free(second);
+	both = malloc(2 * large_allocation);
+	if (!both)
+		test_fail("a failed malloc leaked its payload allocation");
+	memset(both, 7, 2 * large_allocation);
+	free(both);
 
 	test_pass();
 }

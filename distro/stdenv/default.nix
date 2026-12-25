@@ -32,7 +32,7 @@ let
     useCcForLibs = false;
     gccForLibs = null;
     extraBuildCommands = ''
-      echo "--sysroot=${sysroot} ${toString platform.compilerFlags}" >> $out/nix-support/cc-cflags
+      echo "--sysroot=${sysroot}" >> $out/nix-support/cc-cflags
       # The wrapper's -nostdlibinc also hides the sysroot's libc++ headers
       # from the driver. -cxx-isystem keeps libc++'s C wrapper headers out of
       # C compiles.
@@ -130,11 +130,8 @@ pkgs.stdenv.override (old: {
     # interpreters a payload needs.
     export dontPatchShebangs=1
     export CONFIG_SITE=${configSite}
-    # wasm-ld takes the last --max-memory, so a package's maxMemory
-    # overrides the platform default.
-    export NIX_CFLAGS_LINK="${
-      toString (map (flag: "-Wl,${flag}") platform.linkerFlags)
-    }''${maxMemory:+ -Wl,--max-memory=$maxMemory} ''${NIX_CFLAGS_LINK-}"
+    # Clang's own limit is the default. wasm-ld takes the last one.
+    export NIX_CFLAGS_LINK="''${maxMemory:+-Wl,--max-memory=$maxMemory }''${NIX_CFLAGS_LINK-}"
     postHooks+=('export NIX_LDFLAGS="$(printf %s "''${NIX_LDFLAGS-}" | sed -E "s/(^| )-rpath [^ ]+//g")"')
   '';
 

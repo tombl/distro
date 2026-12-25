@@ -46,8 +46,8 @@ let
       name,
       source ? "tests/${name}.c",
       extraFlags ? "",
-      # Raises the program's declared memory maximum above the platform's
-      # defaultMaxMemory.
+      # Raises the program's declared memory maximum above the
+      # compiler's default.
       maxMemory ? null,
       contents ? [ ],
       cpus ? 1,
