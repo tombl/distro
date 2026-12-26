@@ -1,0 +1,7 @@
+{
+  "github.com/google/renameio/v2@v2.0.2": "sha256-TqH37JOMwiBoJ/Ep9A7Zomb03zAZj8/wjeB9pLcidss=",
+  "github.com/rogpeppe/go-internal@v1.16.0": "sha256-AgSNijruKtD5vN5a5mWaGbaMJEg9I1jLKl8PQdQttcY=",
+  "golang.org/x/sys@v0.50.0": "sha256-sRXooUSnydHfP/uK8gsoPhYoRLW2JKl+40KVXMppueY=",
+  "golang.org/x/term@v0.48.0": "sha256-P23+G2AxAF1VatVAJ8GRY2KZqkSW/WMdGx3NI62ovsc=",
+  "mvdan.cc/editorconfig@v0.3.0": "sha256-qlDEPnibAl8EvqlQ8QQxSUbS+qUDVEK/X3QV65eGD+E="
+}
