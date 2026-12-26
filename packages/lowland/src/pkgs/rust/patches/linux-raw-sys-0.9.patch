@@ -1,0 +1,8 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -32,4 +32,5 @@
+         target_arch = "sparc",
+         target_arch = "sparc64",
++        target_arch = "wasm32",
+         target_arch = "x86",
+         target_arch = "x86_64",

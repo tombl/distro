@@ -1,0 +1,63 @@
+--- a/helix-loader/src/grammar.rs
++++ b/helix-loader/src/grammar.rs
+@@ -11,7 +11,7 @@
+ use tempfile::TempPath;
+ use tree_house::tree_sitter::Grammar;
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_arch = "wasm32")))]
+ const DYLIB_EXTENSION: &str = "so";
+ 
+ #[cfg(windows)]
+@@ -60,9 +60,11 @@
+ const BUILD_TARGET: &str = env!("BUILD_TARGET");
+ const REMOTE_NAME: &str = "origin";
+ 
++// There is no dlopen() here. HELIX_GRAMMARS is a file of Rust code that finds
++// a name among the grammars linked into the program.
+ #[cfg(target_arch = "wasm32")]
+ pub fn get_language(name: &str) -> Result<Option<Grammar>> {
+-    unimplemented!()
++    include!(env!("HELIX_GRAMMARS"))
+ }
+ 
+ #[cfg(not(target_arch = "wasm32"))]
+--- a/helix-view/src/clipboard.rs
++++ b/helix-view/src/clipboard.rs
+@@ -31,13 +31,13 @@
+ 
+ type Result<T> = std::result::Result<T, ClipboardError>;
+ 
+-#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(unix, windows))]
+ pub use external::ClipboardProvider;
+-#[cfg(target_arch = "wasm32")]
++#[cfg(not(any(unix, windows)))]
+ pub use noop::ClipboardProvider;
+ 
+ // Clipboard not supported for wasm
+-#[cfg(target_arch = "wasm32")]
++#[cfg(not(any(unix, windows)))]
+ mod noop {
+     use super::*;
+ 
+@@ -63,7 +63,7 @@
+     }
+ }
+ 
+-#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(unix, windows))]
+ mod external {
+     use super::*;
+ 
+--- a/helix-view/src/editor.rs
++++ b/helix-view/src/editor.rs
+@@ -426,7 +426,7 @@
+     })
+ }
+ 
+-#[cfg(not(any(windows, target_arch = "wasm32")))]
++#[cfg(unix)]
+ pub fn get_terminal_provider() -> Option<TerminalConfig> {
+     use helix_stdx::env::{binary_exists, env_var_is_set};
+ 
