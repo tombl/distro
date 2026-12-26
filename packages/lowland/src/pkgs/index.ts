@@ -27,6 +27,7 @@ export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
+export { default as meson } from "./meson/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as ninja } from "./ninja/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
