@@ -56,6 +56,13 @@ export const PORTS: readonly Port[] = [
     version: "0.8.2",
     checksum: "950046b2aa2492f9a536f5f4f9a3de7b9e2476e575e05bd6c333371add4d98f3",
   },
+  // It wants a write-ahead log for its database, and here goes on without one.
+  {
+    name: "delta-tui",
+    version: "0.1.41",
+    checksum: "94e1ec2d511fc95f58595badab929a296cc424417593ad174e595aa2f99f3611",
+    patches: ["delta-tui"],
+  },
   {
     name: "dirs",
     version: "6.0.0",
