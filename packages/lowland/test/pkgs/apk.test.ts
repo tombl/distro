@@ -46,6 +46,31 @@ test("a group contributes its dependencies to the tree and only metadata to its 
   ]);
 });
 
+test("an extra output is upgraded with its package", () => {
+  const next = lib.pkg(() => ({
+    name: "app",
+    version: "1",
+    description: "An app",
+    license: "MIT",
+    src: tree({}),
+    build: "make",
+    outputs: { dev: true },
+    apk: { revision: 3, replaces: ["old-app"] },
+  }))();
+  for (const [pkg, replaces] of [
+    [next, ["replaces:old-app"]],
+    [next.dev, []],
+  ] as const) {
+    const { source } = lib.apk(pkg);
+    assert.ok(source.kind === "exec");
+    assert.ok(source.argv.includes("version:1-r3"), pkg.name);
+    assert.deepEqual(
+      source.argv.filter((arg) => arg.startsWith("replaces:")),
+      replaces,
+    );
+  }
+});
+
 test("an APK needs a description and a license", () => {
   assert.throws(() => lib.apk(data()), /^TypeError: data needs a description to be packed/);
   const unlicensed = lib.pkg(() => ({ name: "app", version: "1", description: "An app" }));

@@ -346,7 +346,7 @@ function make_package(options: PackageOptions): Package {
     ],
     caches: cache?.caches,
   });
-  const { description, license } = options;
+  const { description, license, apk } = options;
   const extra = outputs.map(
     ([key, deps]) =>
       [
@@ -357,6 +357,8 @@ function make_package(options: PackageOptions): Package {
             version,
             description: description && `${description} (${OUTPUT_CONTENTS[key] ?? key})`,
             license,
+            // They change together, so an upgrade needs a new one of each.
+            apk: apk?.revision === undefined ? undefined : { revision: apk.revision },
           },
           select(built, `/${key}`),
           deps,
