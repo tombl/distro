@@ -33,6 +33,9 @@ function handler(guest) {
       "Cache-Control": "no-cache",
     };
     const path = request.url.split("?")[0];
+    // A pane shows VS Code's webviews, such as the Markdown preview.
+    if (guest && /^\/\w+-\w+\/static\/out\/vs\/workbench\/contrib\/webview\/browser\/pre\//.test(path))
+      headers["Content-Security-Policy"] = `frame-ancestors ${origins.join(" ")}`;
     if (path === "/ports.json" && !guest) {
       const [, first, second, ...dynamic] = origins;
       response.writeHead(200, { ...headers, "Content-Type": types[".json"] });

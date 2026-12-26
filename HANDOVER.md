@@ -22,9 +22,10 @@ Others' work it uses: Node with JIT `8875cfea` (`packages/node-regexp`), Node wi
 ## Left, in order
 
 1. Measure on a quiet machine what a server started in advance or a V8 code cache saves (`measure/start.mjs`), and what a user notices with fewer Node threads, one TypeScript server or two CPUs (`measure/feel.mjs`). Runs on a busy machine were inconclusive.
-2. Markdown preview: serve three files of VS Code's `static/out/vs/workbench/contrib/webview/browser/pre/` from the static host, at their exact path, and allow the pane's origin to frame them. A trial works in Chromium and stock Firefox 158: `handover/results/lava-2026-12-26/preview-serve.patch`. Not decided: where the files live, since they belong to one VS Code version.
-3. Make `code .` focus an open pane on the same folder (`packages/lowland/src/pkgs/code/open`). It extends the display protocol, so it waits for Tom.
-4. Find why a second VS Code window ran out of memory in Firefox. It was not retested on the current bundle.
+2. Make `code .` focus an open pane on the same folder (`packages/lowland/src/pkgs/code/open`). It extends the display protocol, so it waits for Tom.
+3. Find why a second VS Code window ran out of memory in Firefox. It was not retested on the current bundle.
+
+Closed: Markdown preview works in Chromium and stock Firefox 158, because `portal/build.sh` puts VS Code's three webview files in the pane's host. They belong to one VS Code version, so they have to change with it. The one-origin build (`serve.mjs`) lacks them.
 
 Closed: the guest clock. It was 0.26-0.47 s behind the page here, and is 0-16 ms behind on main since #564.
 
