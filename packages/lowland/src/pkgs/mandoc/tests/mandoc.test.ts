@@ -44,6 +44,13 @@ test("mandoc shows manual pages", async (t) => {
     assert.match(await guest.text(["whatis", "mandoc"]), /^mandoc\(1\) - format manual pages\n/);
     // Without permission to write the database, it still compares.
     await guest.sh("makewhatis -n /usr/local/share/man");
+    // A broken database doesn't hide what the others have.
+    await guest.sh("mkdir broken; : >broken/mandoc.db");
+    assert.match(
+      await guest.sh("whatis -M /usr/share/man:/tmp/broken mandoc 2>errors"),
+      /^mandoc\(1\) - format manual pages\n/,
+    );
+    assert.match(await guest.fs.readTextFile("/tmp/errors"), /File too short/);
   });
 
   await t.test("opens them in a pager", async () => {

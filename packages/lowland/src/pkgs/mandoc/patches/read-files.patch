@@ -4,7 +4,7 @@ Manual pages take the path that standard input has always taken. The database
 is read into memory as a whole, and makewhatis compares two of them with stdio.
 
 diff --git a/dbm_map.c b/dbm_map.c
-index 87c085d..77a94b9 100644
+index 87c085d..f8241fb 100644
 --- a/dbm_map.c
 +++ b/dbm_map.c
 @@ -20,7 +20,6 @@
@@ -51,7 +51,7 @@ index 87c085d..77a94b9 100644
  	close(ifd);
  	errno = save_errno;
  	return -1;
-@@ -127,8 +136,7 @@ fail:
+@@ -127,11 +136,10 @@ fail:
  void
  dbm_unmap(void)
  {
@@ -60,7 +60,11 @@ index 87c085d..77a94b9 100644
 +	free(dbm_base);
  	if (close(ifd) == -1)
  		warn("dbm_unmap: close");
- 	dbm_base = (char *)-1;
+-	dbm_base = (char *)-1;
++	dbm_base = NULL;
+ }
+ 
+ /*
 diff --git a/mandocdb.c b/mandocdb.c
 index a3360fe..1e320ef 100644
 --- a/mandocdb.c
