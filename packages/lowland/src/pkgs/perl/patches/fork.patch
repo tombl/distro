@@ -10,14 +10,18 @@ loop runs every op of the program.
 The child of a fork inside code that perl calls from C, such as a BEGIN or
 sort block, can still exec, exit or die, but reports an error if it returns.
 
---- a/iperlsys.h	2026-12-22 20:31:07.191662356 +0800
-+++ b/iperlsys.h	2026-12-22 20:31:09.332679127 +0800
-@@ -1120,6 +1120,12 @@
+--- a/iperlsys.h
++++ b/iperlsys.h
+@@ -1106,7 +1106,15 @@
+ #  define PerlProc_setjmp(b, n) Sigsetjmp((b), (n))
  #  define PerlProc_longjmp(b, n)Siglongjmp((b), (n))
  #  define PerlProc_signal(n, h) signal((n), (h))
- #  define PerlProc_fork()       my_fork()
-+#  ifdef __wasm__
-+/* fork() can't exist here, see Perl_wasm_clone() in util.c */
+-#  define PerlProc_fork()       my_fork()
++#  ifndef __wasm__
++#    define PerlProc_fork()     my_fork()
++#  else
++/* There is no fork(), and nothing to call by mistake: see Perl_wasm_clone() in
++ * util.c */
 +Pid_t Perl_wasm_clone(int (*child)(void *), void *arg);
 +void Perl_wasm_child_run(pTHX_ OP *next);
 +void Perl_wasm_open_child(pTHX);
@@ -25,9 +29,9 @@ sort block, can still exec, exit or die, but reports an error if it returns.
  #  define PerlProc_getpid()     getpid()
  #  define PerlProc_gettimeofday(t,z)    gettimeofday((t),(z))
  
---- a/perl.c	2026-12-22 20:31:07.347663578 +0800
-+++ b/perl.c	2026-12-22 20:31:09.344679221 +0800
-@@ -2726,6 +2726,11 @@
+--- a/perl.c
++++ b/perl.c
+@@ -2736,6 +2736,11 @@
      return NULL;
  }
  
@@ -39,15 +43,14 @@ sort block, can still exec, exit or die, but reports an error if it returns.
  /*
  =for apidoc perl_run
  
-@@ -2775,16 +2780,31 @@
- int
- perl_run(pTHXx)
+@@ -2787,15 +2792,30 @@
  {
+     PERL_ARGS_ASSERT_PERL_RUN;
+ 
 -    I32 oldscope;
 -    int ret = 0;
 -    dJMPENV;
 -
-     PERL_ARGS_ASSERT_PERL_RUN;
  #ifndef MULTIPLICITY
      PERL_UNUSED_ARG(my_perl);
  #endif
@@ -76,7 +79,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
  #ifdef VMS
      VMSISH_HUSHED = 0;
  #endif
-@@ -2816,6 +2836,11 @@
+@@ -2827,6 +2847,11 @@
          break;
      case 3:
          if (PL_restartop) {
@@ -88,7 +91,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
              POPSTACK_TO(PL_mainstack);
              goto redo_body;
          }
-@@ -2829,6 +2854,40 @@
+@@ -2840,6 +2865,41 @@
      return ret;
  }
  
@@ -126,10 +129,11 @@ sort block, can still exec, exit or die, but reports an error if it returns.
 +}
 +#endif
 +
- STATIC void
++
+ static void
  S_run_body(pTHX_ I32 oldscope)
  {
-@@ -2862,6 +2921,9 @@
+@@ -2875,6 +2935,9 @@
  
      /* do it */
  
@@ -139,7 +143,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
      PERL_SET_PHASE(PERL_PHASE_RUN);
  
      if (PL_restartop) {
-@@ -2877,6 +2939,11 @@
+@@ -2890,6 +2953,11 @@
          PL_op = PL_restartop;
          PL_restartop = 0;
          CALLRUNOPS(aTHX);
@@ -151,11 +155,11 @@ sort block, can still exec, exit or die, but reports an error if it returns.
      }
      else if (PL_main_start) {
          CvDEPTH(PL_main_cv) = 1;
---- a/pp_sys.c	2026-12-22 20:31:06.283655243 +0800
-+++ b/pp_sys.c	2026-12-22 20:31:09.343679213 +0800
+--- a/pp_sys.c
++++ b/pp_sys.c
 @@ -806,6 +806,11 @@
  #define tied_method2(a,b,c,d,e,f)	\
-     Perl_tied_method(aTHX_ a,b,c,d,G_SCALAR,2,e,f)
+     tied_method(a,b,c,d,G_SCALAR,2,e,f)
  
 +#ifdef __wasm__
 +/* Where pp_open() leaves its result, as an offset into the stack */
@@ -182,7 +186,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
      SP = ORIGMARK;
      if (ok)
          PUSHi( (I32)PL_forkprocess );
-@@ -4446,6 +4460,67 @@
+@@ -4470,6 +4484,67 @@
  
  /* Process control. */
  
@@ -250,7 +254,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
  PP_wrapped(pp_fork, 0, 0)
  {
  #ifdef HAS_FORK
-@@ -4462,7 +4537,12 @@
+@@ -4486,7 +4561,12 @@
      sigfillset(&newmask);
      sigprocmask(SIG_SETMASK, &newmask, &oldmask);
  #endif
@@ -263,7 +267,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
      if (childpid == 0) {
          int sig;
          PL_sig_pending = 0;
-@@ -4671,7 +4751,12 @@
+@@ -4695,7 +4775,12 @@
          sigaddset(&newset, SIGCHLD);
          sigprocmask(SIG_BLOCK, &newset, &oldset);
  #endif
@@ -276,9 +280,9 @@ sort block, can still exec, exit or die, but reports an error if it returns.
              if (errno != EAGAIN) {
                  value = -1;
                  SP = ORIGMARK;
---- a/util.c	2026-12-22 20:31:07.420664150 +0800
-+++ b/util.c	2026-12-22 20:31:09.335679151 +0800
-@@ -2488,6 +2488,83 @@
+--- a/util.c
++++ b/util.c
+@@ -2448,6 +2448,83 @@
  =cut
  */
  
@@ -362,7 +366,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
  PerlIO *
  Perl_my_popen_list(pTHX_ const char *mode, int n, SV **args)
  {
-@@ -2513,7 +2590,10 @@
+@@ -2473,7 +2550,10 @@
      /* Try for another pipe pair for error return */
      if (PerlProc_pipe_cloexec(pp) >= 0)
          did_pipes = 1;
@@ -374,9 +378,9 @@ sort block, can still exec, exit or die, but reports an error if it returns.
          if (errno != EAGAIN) {
              PerlLIO_close(p[This]);
              PerlLIO_close(p[that]);
-@@ -2668,6 +2748,13 @@
- 
-     PERL_ARGS_ASSERT_MY_POPEN;
+@@ -2609,6 +2689,13 @@
+     I32 did_pipes = 0;
+     int pp[2];
  
 +#ifdef __wasm__
 +    if (!doexec && PL_op->op_type != OP_OPEN) {
@@ -388,7 +392,7 @@ sort block, can still exec, exit or die, but reports an error if it returns.
      PERL_FLUSHALL_FOR_CHILD;
  #ifdef OS2
      if (doexec) {
-@@ -2684,7 +2771,10 @@
+@@ -2625,7 +2712,10 @@
          return NULL;
      if (doexec && PerlProc_pipe_cloexec(pp) >= 0)
          did_pipes = 1;
@@ -400,15 +404,19 @@ sort block, can still exec, exit or die, but reports an error if it returns.
          if (errno != EAGAIN) {
              PerlLIO_close(p[This]);
              PerlLIO_close(p[that]);
-@@ -2887,7 +2977,10 @@
+@@ -2826,6 +2916,7 @@
+ */
+ 
+ 
++#ifndef __wasm__
  Pid_t
  Perl_my_fork(void)
  {
--#if defined(HAS_FORK)
-+#if defined(__wasm__)
-+    errno = ENOSYS;
-+    return -1;
-+#elif defined(HAS_FORK)
-     Pid_t pid;
- #if defined(USE_ITHREADS) && !defined(HAS_PTHREAD_ATFORK)
-     atfork_lock();
+@@ -2851,6 +2942,7 @@
+     return 0;
+ #endif /* HAS_FORK */
+ }
++#endif /* !__wasm__ */
+ 
+ #ifndef HAS_DUP2
+ int

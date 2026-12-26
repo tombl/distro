@@ -20,6 +20,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   outputs: { dev: true, doc: true },
   cache: lib.ccache(),
   // d_fork: Configure only finds a fork() in libc, and the patch adds perl's own.
+  // d_msg, d_sem, d_shm: libc has the functions, but the kernel no System V IPC.
   // Configure reads config.over last. Without it, perl would record when it was
   // built and on which kernel. usenm would look for libc's functions with nm,
   // which this compiler doesn't have. No threads, upstream's default.
@@ -32,6 +33,7 @@ END
     ./Configure -des -Dprefix=/usr -Darchname=wasm32-linux \
       -Dcc=cc -Dld=cc -Dar=ar -Dranlib=ranlib -Doptimize=-O2 -Accflags=-D_GNU_SOURCE \
       -Duse64bitint -Uusedl -Uusenm -Dd_fork=define \
+      -Ud_msg -Ud_sem -Ud_shm \
       -Dprocselfexe='"/proc/self/exe"' \
       -Dmyhostname=lowland -Dmydomain=.local \
       -Dcf_by=lowland -Dcf_email=root@localhost -Dperladmin=root@localhost
