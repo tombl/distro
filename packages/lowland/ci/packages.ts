@@ -8,6 +8,7 @@
 //   packages.ts collect           gather the shards' results and check them
 //   packages.ts pin SEEDS         make these seed images the ones packages build on
 //   packages.ts seed SEEDS        check seed images against their pins, and store them
+//   packages.ts name-seeds SEEDS  give seed images their names in a release
 //   packages.ts scratch LISTING   list LOWLAND_SCRATCH in a file, for LOWLAND_RESTORED
 //
 // SEEDS is what `nix build .#build-seed` made. places_from_env() in store.ts lists where results come from. Also:
@@ -21,8 +22,8 @@
 
 import { createHash } from "node:crypto";
 import { openAsBlob } from "node:fs";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import type { BuildEvent, Executor } from "../src/build/build.ts";
 import { machine_executor } from "../src/build/executor.ts";
@@ -193,17 +194,28 @@ async function collect() {
   );
 }
 
-async function seed(directory: string) {
-  const store = diskStore(env.LOWLAND_FETCHED || undefined);
+/** The seeds in a directory, checked against the pinned ones. */
+async function* pinned_seeds(directory: string) {
   for (const name of SEEDS) {
     const path = join(directory, `${name}.erofs`);
     const blob = await openAsBlob(path);
     const actual = await platform.sha256_blob(blob);
-    const { hash } = seed_pin(name);
+    const { hash, url } = seed_pin(name);
     if (actual !== hash)
       throw new Error(`${path} has hash ${actual}, but packages build on the ${name} seed ${hash}`);
-    await store.put(blob, hash);
+    yield { path, blob, hash, url };
   }
+}
+
+async function seed(directory: string) {
+  const store = diskStore(env.LOWLAND_FETCHED || undefined);
+  for await (const { blob, hash } of pinned_seeds(directory)) await store.put(blob, hash);
+}
+
+/** Gives the seeds the names that packages download them by from a release. */
+async function name_seeds(directory: string) {
+  for await (const { path, url } of pinned_seeds(directory))
+    await rename(path, join(directory, basename(url.pathname)));
 }
 
 async function pin(directory: string) {
@@ -223,11 +235,12 @@ else if (command === "build" && argument && !extra.length) await build_shard(Num
 else if (command === "collect" && !argument) await collect();
 else if (command === "pin" && argument && !extra.length) await pin(argument);
 else if (command === "seed" && argument && !extra.length) await seed(argument);
+else if (command === "name-seeds" && argument && !extra.length) await name_seeds(argument);
 else if (command === "scratch" && argument && !extra.length)
   await writeFile(argument, JSON.stringify(await scratch_files(required("LOWLAND_SCRATCH"))));
 else {
   console.error(
-    "usage: packages.ts plan | build SHARD | collect | pin SEEDS | seed SEEDS | scratch LISTING",
+    "usage: packages.ts plan | build SHARD | collect | pin SEEDS | seed SEEDS | name-seeds SEEDS | scratch LISTING",
   );
   process.exitCode = 1;
 }

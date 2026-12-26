@@ -619,6 +619,7 @@ jobs:
     needs:
       - build
       - heavy-check
+      - bootstrap
       - package-tests
     if: >-
       !cancelled() && needs.build.result == 'success' && needs.package-tests.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
@@ -633,6 +634,10 @@ jobs:
         with:
           name: npm-packages
           path: npm-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: bootstrap
+          path: ${{ runner.temp }}
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -645,6 +650,22 @@ jobs:
           test "$(jq --raw-output .version packages/lowland/package.json)" = "$version"
           test "$(jq --raw-output .version packages/runner/package.json)" = "$version"
           node scripts/release-notes.mjs "$version" > release-notes.md
+      # Recipes in the npm package download the seeds from here, so this comes
+      # first. gh publishes the release once it has uploaded them.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "$GITHUB_REF_NAME already has a GitHub release"
+          else
+            tar -xf "$RUNNER_TEMP/bootstrap.tar.zst" bootstrap
+            node packages/lowland/ci/packages.ts name-seeds bootstrap
+            gh release create "$GITHUB_REF_NAME" bootstrap/*.erofs \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi
       - name: Publish packages
         env:
           NPM_CONFIG_PROVENANCE: true
@@ -663,18 +684,6 @@ jobs:
           }
 
           publish lowland ./npm-packages/lowland.tgz
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "$GITHUB_REF_NAME already has a GitHub release"
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --verify-tag \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file release-notes.md
-          fi
 
   # npm drops a trusted-publisher configuration that has not published within
   # 48 hours of being created. Dispatching this workflow on main publishes a
