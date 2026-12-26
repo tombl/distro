@@ -28,6 +28,7 @@ export { default as less } from "./less/recipe.ts";
 export { default as libassuan } from "./libassuan/recipe.ts";
 export { default as libgcrypt } from "./libgcrypt/recipe.ts";
 export { default as libgpgError } from "./libgpg-error/recipe.ts";
+export { default as libksba } from "./libksba/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
