@@ -98,6 +98,8 @@
 - A rename in a `BrowserFS` share no longer loses files when the disk fills, the
   page closes or part of the source cannot be removed. On a disk that ignores
   case, a rename that only changes case fails instead of deleting the file.
+- `guest.fs.remove("link/", { recursive: true })` removes the symlink. It
+  emptied the directory that the link points to, and then failed.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
