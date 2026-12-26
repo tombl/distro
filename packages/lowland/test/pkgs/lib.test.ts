@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { build, memoryStore } from "../../src/build/index.ts";
 import * as b from "../../src/build/value.ts";
 import type { Exec, Source } from "../../src/build/value.ts";
 import * as pkgs from "../../src/pkgs/index.ts";
@@ -13,6 +14,7 @@ import {
   Package,
   patch,
   pkg,
+  type PackageOptions,
   seed,
   shell,
   source,
@@ -152,7 +154,10 @@ test("a package's files win over those of the packages it replaces", () => {
   const packages = [util_linux(), data(), busybox(), coreutils()];
   for (const order of [packages, packages.toReversed()])
     assert.deepEqual(
-      layers(install(...order)).map((layer) => new Set(layer)),
+      // Checks for conflicts come before the layers.
+      layers(install(...order))
+        .slice(-3)
+        .map((layer) => new Set(layer)),
       expected,
     );
 
@@ -160,6 +165,99 @@ test("a package's files win over those of the packages it replaces", () => {
   assert.deepEqual(trees(coreutils().source), [coreutils().output]);
   const other = pkg(() => ({ name: "busybox", ...defaults, apk: { replaces: ["coreutils"] } }));
   assert.throws(() => install(coreutils(), other()), /packages replace each other/);
+});
+
+/** A package of these files, each with its text. */
+const files_of = (
+  name: string,
+  files: Record<string, string>,
+  { version = "1", ...rest }: Partial<PackageOptions> = {},
+) =>
+  pkg(() => ({
+    ...(rest as object),
+    name,
+    version,
+    output: b.tree(
+      Object.fromEntries(Object.entries(files).map(([path, text]) => [path, b.file(text)])),
+    ),
+  }))();
+
+test("a package only hides files of the packages it replaces", async () => {
+  const store = memoryStore();
+  const x = async (...packages: Package[]) =>
+    (await (await build(install(...packages), { store })).read("/x")).text();
+  const replaces = (...names: string[]) => ({ apk: { replaces: names } });
+  const base = files_of("base", { "/x": "base", "/b": "b" });
+  const other = files_of("other", { "/x": "other" });
+  const app = files_of("app", { "/x": "app" }, replaces("base"));
+  assert.equal(await x(base, app), "app");
+  for (const order of [
+    [base, other, app],
+    [app, other, base],
+  ])
+    await assert.rejects(x(...order), /conflicting entries at \/x\n/);
+
+  // Nor those of a package that is itself replaced, or that replaces another.
+  const top = files_of("top", { "/x": "top" }, replaces("base", "app"));
+  assert.equal(await x(base, app, top), "top");
+  const tool = files_of("tool", { "/x": "tool" }, replaces("base"));
+  await assert.rejects(x(base, app, tool, top), /conflicting entries at \/x\n/);
+  const wide = files_of("wide", { "/x": "wide" }, replaces("base", "app", "tool"));
+  await assert.rejects(x(base, app, top, wide), /conflicting entries at \/x\n/);
+  // Files they agree on are no conflict.
+  const same = files_of("same", { "/x": "app" });
+  assert.equal(await x(files_of("base", { "/b": "b" }), same, app), "app");
+});
+
+test("replaces applies to the versions it names, ordered as apk orders them", async () => {
+  const store = memoryStore();
+  const replaced = async (version: string, constraint: string, revision?: number) => {
+    const base = files_of("base", { "/x": "base" }, { version, apk: { revision } });
+    const app = files_of("app", { "/x": "app" }, { apk: { replaces: [`base${constraint}`] } });
+    const result = build(install(base, app), { store });
+    return result.then(
+      () => true,
+      (error: Error) => (/conflicting entries/.test(error.message) ? false : Promise.reject(error)),
+    );
+  };
+  for (const [version, constraint, revision] of [
+    ["1.9", "<2"],
+    ["1.9", "<1.10"],
+    ["1.10", ">1.9"],
+    ["1.10", "<=1.10-r0"],
+    ["1.10", "<1.10-r3", 2],
+    ["1.10", ">=1.10"],
+    ["1.10", "=1.10-r2", 2],
+  ] as const)
+    assert.ok(await replaced(version, constraint, revision), `${version} ${constraint}`);
+  for (const [version, constraint, revision] of [
+    ["3", "<2"],
+    ["2", "<2"],
+    ["1.10", "<1.9"],
+    // apk's versions have a revision, so none is equal to one without.
+    ["1.10", "=1.10"],
+    ["1.10", "<1.10-r2", 2],
+  ] as const)
+    assert.ok(!(await replaced(version, constraint, revision)), `${version} ${constraint}`);
+  await assert.rejects(replaced("1", "~1"), /app: cannot check base~1/);
+  await assert.rejects(replaced("1_beta", "<2"), /cannot compare the version 1_beta-r0/);
+});
+
+test("packages that share an output each bring what they need", async () => {
+  const store = memoryStore();
+  const nothing = b.tree({});
+  const [one, two] = ["one", "two"].map((name) =>
+    pkg(() => ({
+      name,
+      version: "1",
+      output: nothing,
+      runtimeDeps: [files_of(`${name}-data`, { [`/${name}`]: name })],
+    }))(),
+  ) as [Package, Package];
+  const { hash } = await build(install(one, two), { store });
+  assert.equal((await build(install(two, one), { store })).hash, hash);
+  const expected = b.tree({ "/one": b.file("one"), "/two": b.file("two") });
+  assert.equal((await build(expected, { store })).hash, hash);
 });
 
 test("the build root is the root, build dependencies and the source, and nothing else", () => {

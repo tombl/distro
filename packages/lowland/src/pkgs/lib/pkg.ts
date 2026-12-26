@@ -54,12 +54,12 @@ export class Package extends Artifact {
     outputs: readonly (readonly [name: string, output: Package])[] = [],
   ) {
     const deps = Object.freeze([...runtime_deps]);
-    super(combine([{ name: metadata.name, apk: metadata.apk, output, runtimeDeps: deps }]).source);
-    this.name = metadata.name;
-    this.version = metadata.version;
+    const { name, version, apk } = metadata;
+    super(combine([{ name, version, apk, output, runtimeDeps: deps }]).source);
+    this.name = name;
+    this.version = version;
     this.description = metadata.description;
     this.license = metadata.license;
-    const { apk } = metadata;
     if (apk)
       this.apk = Object.freeze({
         ...apk,
@@ -77,40 +77,88 @@ export class Package extends Artifact {
   }
 }
 
-type Installable = Pick<Package, "name" | "apk" | "output" | "runtimeDeps">;
+type Installable = Pick<Package, "name" | "version" | "apk" | "output" | "runtimeDeps">;
 
 /** The outputs of packages and their runtime closure, replaced files first. */
 function combine(packages: readonly Installable[]): Artifact {
-  const closure = new Map<Artifact, Installable>();
+  const closure = new Set<Installable>();
   const visit = (pkg: Installable) => {
-    if (closure.has(pkg.output)) return;
-    closure.set(pkg.output, pkg);
+    if (closure.has(pkg)) return;
+    closure.add(pkg);
     for (const dep of pkg.runtimeDeps) visit(dep);
   };
   for (const pkg of packages) visit(pkg);
 
+  const replaced = new Map<Installable, Installable[]>();
+  for (const pkg of closure)
+    replaced.set(
+      pkg,
+      [...closure].filter((other) => replaces(pkg, other)),
+    );
+
   // A package goes in the layer above every package it replaces.
-  const layers: Artifact[][] = [];
   const depths = new Map<Installable, number>();
-  const depth = (pkg: Installable, above: readonly Installable[]): number => {
+  const depth = (pkg: Installable, above: readonly Installable[] = []): number => {
     if (above.includes(pkg))
       throw new Error(`packages replace each other: ${above.map(({ name }) => name).join(", ")}`);
     let result = depths.get(pkg);
     if (result === undefined) {
-      // An entry can carry a version constraint, such as busybox<2.
-      const names = (pkg.apk?.replaces ?? []).map((entry) => entry.split(/[<>=~]/, 1)[0]);
-      const replaced = [...closure.values()].filter(
-        (other) => other.name !== pkg.name && names.includes(other.name),
-      );
-      result = Math.max(0, ...replaced.map((other) => depth(other, [...above, pkg]) + 1));
+      const below = replaced.get(pkg)!.map((other) => depth(other, [...above, pkg]) + 1);
+      result = Math.max(0, ...below);
       depths.set(pkg, result);
     }
     return result;
   };
-  for (const pkg of closure.values()) (layers[depth(pkg, [])] ??= []).push(pkg.output);
-  return layers.length > 1
-    ? merge(...layers.map((outputs) => union(...outputs)))
-    : union(...(layers[0] ?? []));
+  const layered = (members: Iterable<Installable>): Artifact[] => {
+    // Packages can share an output, such as an empty one.
+    const layers: Set<Artifact>[] = [];
+    for (const pkg of members) (layers[depth(pkg)] ??= new Set()).add(pkg.output);
+    return layers.filter(Boolean).map((outputs) => union(...outputs));
+  };
+
+  // A layer would also hide the files of packages this one doesn't replace.
+  // Combining it strictly with those makes a conflict an error. The layers
+  // come after and hold all the same files, so the result is theirs alone.
+  const checks: Artifact[] = [];
+  for (const pkg of closure) {
+    if (depth(pkg) === 0) continue;
+    const others = [...closure].filter(
+      (other) =>
+        other !== pkg && !replaced.get(pkg)!.includes(other) && !replaced.get(other)!.includes(pkg),
+    );
+    if (others.length) checks.push(union(pkg.output, merge(...layered(others))));
+  }
+  const layers = layered(closure);
+  return layers.length > 1 ? merge(...checks, ...layers) : (layers[0] ?? union());
+}
+
+/** Whether a package's `replaces` names another, at a version it has. */
+function replaces(pkg: Installable, other: Installable): boolean {
+  if (pkg.name === other.name) return false;
+  return (pkg.apk?.replaces ?? []).some((entry) => {
+    const [, name, operator, wanted] = /^([^<>=~]*)([<>=~]*)(.*)$/s.exec(entry)!;
+    if (name !== other.name) return false;
+    if (!operator) return true;
+    const order = compare_versions(`${other.version}-r${other.apk?.revision ?? 0}`, wanted!);
+    if (operator === "<") return order < 0;
+    if (operator === "<=") return order <= 0;
+    if (operator === "=") return order === 0;
+    if (operator === ">=") return order >= 0;
+    if (operator === ">") return order > 0;
+    throw new TypeError(`${pkg.name}: cannot check ${entry} when combining trees`);
+  });
+}
+
+/** Orders versions as apk does, if they are only numbers. */
+function compare_versions(a: string, b: string): number {
+  const [x, y] = [a, b].map((version) => {
+    const match = /^((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*))*)(?:-r(\d+))?$/.exec(version);
+    if (!match) throw new TypeError(`cannot compare the version ${version}`);
+    // After the numbers, more numbers beat a revision, which beats nothing.
+    return [...match[1]!.split(".").map(Number), Number(match[2] ?? -1) - 2 ** 32];
+  }) as [number[], number[]];
+  const i = x.findIndex((part, i) => part !== y[i]);
+  return i < 0 ? 0 : x[i]! - y[i]!;
 }
 
 /**
