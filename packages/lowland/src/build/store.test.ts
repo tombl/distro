@@ -154,6 +154,15 @@ test("disk store cleans up failed writes and reports filesystem errors as errors
   assert.equal(await (await store.get(hash))!.text(), "ok");
 });
 
+test("a store that can't use its directory fails the build, not the process", async (t) => {
+  const dir = await temporary(t);
+  await writeFile(join(dir, "file"), "");
+  const store = diskStore(join(dir, "file"));
+  // Long enough for Node to report a rejection nobody handles.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await assert.rejects(b.build(b.file("x"), { store }), { code: "ENOTDIR" });
+});
+
 test("dangling action refs fall through to later stores or rebuild, without publishing remote hits locally", async () => {
   const remote = b.memoryStore();
   const keys: string[] = [];

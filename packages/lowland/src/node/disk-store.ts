@@ -49,6 +49,9 @@ export function diskStore(
   const refs = new URL("refs/", root);
   const tmp = new URL("tmp/", root);
   const ready = Promise.all([objects, refs, tmp].map((dir) => fs.mkdir(dir, { recursive: true })));
+  // Every method waits for this and reports its error. Until one does, Node
+  // would end the process for an error nobody has caught.
+  ready.catch(() => undefined);
   const temporary = () => new URL(randomUUID(), tmp);
 
   const file = async (hash: Hash) => {
