@@ -25,9 +25,11 @@ export default /* @__PURE__ */ lib.pkg(
     version: pin.version,
     description: "General-purpose programming language with a large standard library",
     // LICENSE is the first. The rest are of what Python includes: expat and
-    // HACL*, libmpdec, the Mersenne Twister, pstats, BLAKE2 and dtoa.c.
+    // HACL*, libmpdec, the Mersenne Twister, pstats, BLAKE2 and dtoa.c, and of
+    // readline, which it links.
     license:
-      "Python-2.0.1 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND CC0-1.0 AND dtoa",
+      "Python-2.0.1 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND CC0-1.0 AND " +
+      "dtoa AND GPL-3.0-or-later",
     src: lib.source(pin, {
       patches: [
         host(new URL("./patches/process-posix-spawn.patch", import.meta.url)),

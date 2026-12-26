@@ -12,7 +12,8 @@ export default /* @__PURE__ */ lib.pkg(
     name: "sqlite3",
     version: pin.version,
     description: "SQL database engine and command-line shell",
-    license: "blessing",
+    // The second is readline's, which the shell contains.
+    license: "blessing AND GPL-3.0-or-later",
     src: lib.source(pin),
     outputs: { dev: true },
     buildDeps: [zlib, readline],
