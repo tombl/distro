@@ -289,7 +289,11 @@
           handle,
           // The host supplies capacity for a new physical disk; the guest
           // installer remains solely responsible for its filesystem contents.
-          capacity: file.size === 0 ? 64 * 1024 * 1024 : undefined,
+          // The file is sparse, but browsers count all of it against the quota,
+          // and refuse one that is larger than the space left. Python takes 81 MiB.
+          capacities: requireFilesystem
+            ? undefined
+            : [1024, 512, 256, 64].map((mib) => mib * 1024 * 1024),
         });
         try {
           const device = await devicePromise;

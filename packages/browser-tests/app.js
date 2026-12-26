@@ -38,12 +38,12 @@ async function rootDevice() {
   });
 }
 
-async function opfsDiskDevice(handle, capacity) {
+async function opfsDiskDevice(handle, capacities) {
   const worker = new Worker("/opfs-disk-worker.js", { type: "module" });
   const devicePromise = workerDevice(worker);
   worker.postMessage({
     handle,
-    capacity,
+    capacities,
   });
   try {
     const device = await devicePromise;
@@ -120,7 +120,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
   const marker = "opfs-worker-virtio-round-trip";
 
   try {
-    const first = await opfsDiskDevice(handle, 1024 * 1024);
+    const first = await opfsDiskDevice(handle, [1024 * 1024]);
     const write = await withGuest(
       async (guest) =>
         collectProcess(
@@ -166,7 +166,7 @@ globalThis.opfsWorkerDiskLocked = async () => {
   const challenger = new Worker("/opfs-disk-worker.js", { type: "module" });
   try {
     const held = workerDevice(holder);
-    holder.postMessage({ handle, capacity: 1024 * 1024 });
+    holder.postMessage({ handle, capacities: [1024 * 1024] });
     await held;
     const challenged = workerDevice(challenger);
     challenger.postMessage({ handle });
