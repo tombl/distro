@@ -354,32 +354,30 @@ class GuestClient {
     if (options.append) flags |= O.APPEND;
     else flags |= O.TRUNC;
     const fd = await openat(session, path, flags, options.mode ?? 0o666);
+    // The data may never come, so waiting for it ends with the session too.
+    const signal = options.signal
+      ? AbortSignal.any([session.ended, options.signal])
+      : session.ended;
     await closing(fd, async () => {
       const reader = byte_stream(data).getReader();
-      let remove_abort = () => {};
+      const abort = () => void reader.cancel(signal.reason).catch(() => {});
+      signal.addEventListener("abort", abort, { once: true });
       try {
-        if (options.signal) {
-          const abort = () => {
-            void reader.cancel(options.signal?.reason).catch(() => {});
-          };
-          options.signal.addEventListener("abort", abort, { once: true });
-          remove_abort = () => options.signal?.removeEventListener("abort", abort);
-          if (options.signal.aborted) abort();
-        }
+        if (signal.aborted) abort();
         for (;;) {
-          options.signal?.throwIfAborted();
+          signal.throwIfAborted();
           const { value, done } = await reader.read();
           if (done) break;
-          await write_all(fd, value, options.signal);
+          await write_all(fd, value, signal);
         }
         // A cancelled reader resolves `done`; ensure abort still rejects.
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
       } catch (error) {
         await reader.cancel(error).catch(() => {});
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
         throw error;
       } finally {
-        remove_abort();
+        signal.removeEventListener("abort", abort);
         reader.releaseLock();
       }
     });
