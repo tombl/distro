@@ -142,20 +142,59 @@ test("reports a failed command on a machine without a console", async () => {
   }
 });
 
-test("waits for a guest whose programs keep its only CPU busy", async () => {
+test("answers while programs keep its only CPU busy", { timeout: 30_000 }, async (t) => {
   const { guest, machine } = await boot_system();
-  try {
-    await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
-    await setTimeout(2000);
-    // More calls at once than the client keeps connections for. Only the end of
-    // the machine ends them.
-    const calls = Array.from({ length: 8 }, () => guest.fs.stat("/tmp"));
-    const ended = Promise.all(calls.map((call) => assert.rejects(call, /closed/)));
-    await Promise.race([ended, setTimeout(6000)]);
-    machine.close();
-    await ended;
-  } finally {
-    machine.close();
-    await machine.closed;
+  t.after(() => machine.close());
+  await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
+  await setTimeout(2000);
+  // More calls at once than the client keeps connections for.
+  await Promise.all(Array.from({ length: 8 }, () => guest.fs.stat("/tmp")));
+  // These wait for work on every CPU.
+  const { status } = await guest.run([
+    "sh",
+    "-c",
+    "sync && echo 1 > /proc/sys/vm/drop_caches && umount /run",
+  ]);
+  assert.deepEqual(status, { success: true, code: 0, signal: null });
+});
+
+test("signals end a program that computes", { timeout: 30_000 }, async (t) => {
+  const { guest, machine } = await boot_system();
+  t.after(() => machine.close());
+  for (const signal of ["SIGKILL", "SIGTERM", "SIGINT"] as const) {
+    const program = await guest.exec([
+      "awk",
+      'BEGIN { print "computing"; fflush(); while (1) i++ }',
+    ]);
+    await program.stdout.getReader().read();
+    await program.kill(signal);
+    assert.deepEqual(await program.status, { success: false, code: 0, signal });
   }
+});
+
+test("limits the CPU time of a program that computes", { timeout: 30_000 }, async (t) => {
+  const { guest, machine } = await boot_system();
+  t.after(() => machine.close());
+  const start = performance.now();
+  const { status } = await guest.run([
+    "sh",
+    "-c",
+    "ulimit -t 1; exec awk 'BEGIN { while (1) i++ }'",
+  ]);
+  assert.equal(status.success, false);
+  // It took ten times as long when each interrupt counted as one tick.
+  assert.ok(performance.now() - start < 5000);
+});
+
+test("powers off while a program that ignores SIGTERM computes", { timeout: 30_000 }, async (t) => {
+  const { guest, machine } = await boot_system();
+  t.after(() => machine.close());
+  const program = await guest.exec([
+    "sh",
+    "-c",
+    `trap "" TERM; exec awk 'BEGIN { print "computing"; fflush(); while (1) i++ }'`,
+  ]);
+  await program.stdout.getReader().read();
+  await guest.exec(["poweroff"]);
+  await machine.closed;
 });

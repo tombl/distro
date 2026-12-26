@@ -436,6 +436,82 @@ static void test_ends_while_waiting(void)
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 3);
 }
 
+/* The time in units of 10 ms, to read without a system call. */
+static atomic_int ticks;
+/* The last value whose tmap() has returned. */
+static atomic_int mapped;
+
+static void pin(int cpu)
+{
+	cpu_set_t cpus;
+
+	CPU_ZERO(&cpus);
+	CPU_SET(cpu, &cpus);
+	CHECK(sched_setaffinity(0, sizeof(cpus), &cpus) == 0);
+}
+
+static void *counts_ticks(void *arg)
+{
+	pin(0);
+	running++;
+	while (!stop) {
+		usleep(10000);
+		ticks++;
+	}
+	return 0;
+}
+
+/* Shares cpu 1 with another of these, and rarely makes a system call. */
+static void *calls_and_computes(void *slot)
+{
+	pin(1);
+	running++;
+	while (!stop) {
+		int end = ticks + 30;
+
+		while (ticks < end && !stop) {
+			int value = mapped;
+
+			if (call((tmap_slot)slot) < value)
+				test_fail("a thread called what was replaced");
+		}
+		getppid();
+	}
+	return 0;
+}
+
+/*
+ * A thread that computes may lose its cpu to another, and its code still runs
+ * until its next system call. tmap() waits for that one, too.
+ */
+static void test_waits_without_cpu(void)
+{
+	static struct chunk_data data[10];
+	pthread_t threads[3];
+	tmap_slot slot = map(&data[0], 0, 0);
+
+	CHECK(slot != TMAP_FAILED);
+	pin(0);
+	CHECK(!pthread_create(&threads[0], 0, counts_ticks, 0));
+	for (int i = 1; i < 3; i++)
+		CHECK(!pthread_create(&threads[i], 0, calls_and_computes,
+				      (void *)slot));
+	while (running < 3)
+		usleep(1000);
+	for (int i = 1; i < 10; i++) {
+		data[i].value = i;
+		CHECK(map(&data[i], slot, TMAP_FIXED) == slot);
+		mapped = i;
+		/* Long enough for both to call it. */
+		usleep(50000);
+	}
+	stop = 1;
+	for (int i = 0; i < 3; i++)
+		pthread_join(threads[i], 0);
+	CHECK(tunmap(slot, SLOTS, 0) == 0);
+	running = stop = 0;
+}
+
 int main(int argc, char **argv)
 {
 	static struct chunk_data data = { 8 };
@@ -467,6 +543,7 @@ int main(int argc, char **argv)
 	test_waits(0);
 	test_waits(TMAP_NOWAIT);
 	test_ends_while_waiting();
+	test_waits_without_cpu();
 
 	CHECK(map(&data, 0, 0) == slot);
 	snprintf(number, sizeof(number), "%lu", (unsigned long)slot);
