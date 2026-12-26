@@ -83,6 +83,74 @@ bytes.
 | `pkg.output` | The package alone |
 | `pkg.dev` | Its development files and what they need |
 
+## Replace fork()
+
+A WebAssembly function can't return twice, so there is no `fork()`, `vfork()` or
+`daemon()`. A call to one fails to compile. Patch each place that calls it, in
+the terms of that program: there is no helper to share between packages.
+
+First see what the child does:
+
+- **It runs another program.** Use `posix_spawn()`, with file actions for its
+  descriptors and attributes for its signals and process group.
+- **It does more before `exec`, or never calls it.** Use `clone()` without
+  `CLONE_VM`. The child is a copy of the process, but starts in a function that
+  you give it, and exits with what that returns.
+
+```c
+struct child { int fd; char **argv; };
+
+static int run_child(void *arg)
+{
+	struct child *child = arg;
+
+	dup2(child->fd, STDIN_FILENO);
+	setsid();
+	execvp(child->argv[0], child->argv);
+	return 127;
+}
+
+static pid_t start_child(struct child *child)
+{
+#ifdef __wasm__
+	char *stack = malloc(CHILD_STACK);
+	pid_t pid = -1;
+
+	if (stack)
+		pid = clone(run_child, stack + CHILD_STACK, SIGCHLD, child);
+	free(stack);
+	return pid;
+#else
+	pid_t pid = fork();
+
+	if (pid == 0)
+		_exit(run_child(child));
+	return pid;
+#endif
+}
+```
+
+Both ways run the same function, so only the start differs.
+
+- The parent frees the stack at once, as the child has its own copy. 64 KiB is
+  enough to call `exec`; a child that goes on as the program needs 8 MiB.
+- Where the child would return into the caller, as a daemon does, move what
+  comes after the call into a function and pass that along. The child never sees
+  what the caller would assign, such as a global variable that a signal handler
+  reads, so set that too. If the callers are other programs, leave the function
+  out of the headers, so that they fail to build.
+- `clone()` can only copy a process that has one thread. From one with more,
+  `CLONE_VM | CLONE_VFORK` shares the memory until the child calls `exec`. The
+  child must not change that memory: prepare its arguments and environment
+  before.
+- `fflush()` before you start a child that prints or calls `exit()`, as with
+  `fork()`.
+- A `configure` script finds no `fork()`, and may leave a feature out without
+  saying so. Search the source for `HAVE_FORK` and `HAVE_WORKING_FORK`, and test
+  what they guard. `system()`, `popen()` and `posix_spawn()` work. If your patch
+  makes "yes" the right answer, set `ac_cv_func_fork=yes` in a copy of the file
+  that `$CONFIG_SITE` names: that file wins over the command line.
+
 ## Find out why a build fails
 
 The error ends with the last output of the step that failed. `--verbose` also
