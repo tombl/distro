@@ -1,0 +1,9 @@
+{
+  "github.com/charlievieth/fastwalk@v1.0.14": "sha256-CPuBKrWH17sQ1w2Irc5JYhjnUBx7FxkTiTelTYH1/sk=",
+  "github.com/junegunn/go-shellwords@v0.0.0-20250127100254-2aa3b3277741": "sha256-mMXEQQ1VXRJotASN3ZrK+SVmD7GeZddGpw8LpcYwhhY=",
+  "github.com/mattn/go-isatty@v0.0.24": "sha256-T8/+wLrgrUr3v5biSXqBfYXeZK8Z/+Mdgr2jYhSCNLg=",
+  "github.com/rivo/uniseg@v0.4.7": "sha256-uZXkqgzB5XecxhE4rJJcuMHpY+QMgOS5PuhVOBLrt5I=",
+  "golang.org/x/sys@v0.35.0": "sha256-3DwgYRFoqqj9oNcZmb4aUiKgule8dnyXilkOQf8u3jU=",
+  "golang.org/x/term@v0.34.0": "sha256-IigcvzBWBDPVfejXLBFR+crCkXeV3G6faU96Ulu1MJw=",
+  "golang.org/x/text@v0.28.0": "sha256-RiWeFBaufsat8YZ8X5+rMq8EdqFI48lfHfuxNPSs9I0="
+}
