@@ -286,7 +286,9 @@ function user_imports({
 
   function find_module(handle: number): WebAssembly.Module | undefined {
     if (compiled?.handle === handle) return compiled.module;
-    return context?.modules.get(handle) ?? page_modules.get(handle);
+    return (
+      context?.modules.get(handle) ?? context?.own_modules.get(handle) ?? page_modules.get(handle)
+    );
   }
 
   function release_successor(state: number) {
@@ -347,6 +349,7 @@ function user_imports({
         try {
           next = {
             modules: pick_modules([handle >>> 0], find_module),
+            own_modules: new Map(),
             ...allocate_shared_memory(minimum_pages >>> 0, maximum_pages >>> 0),
           };
           return 0;
@@ -370,7 +373,7 @@ function user_imports({
         next = null;
         release_successor(HANDOFF_ABORT);
       },
-      instantiate(handle, table_size, offers, count) {
+      instantiate(handle, table_size, offers, count, own) {
         const module = find_module(handle >>> 0);
         if (!module) return ENOENT;
         try {
@@ -382,7 +385,7 @@ function user_imports({
           });
           const instance = make_room(() => new WebAssembly.Instance(module, imports));
           keep_memory(context!.memory, instance);
-          context!.modules.set(handle >>> 0, module);
+          (own ? context!.own_modules : context!.modules).set(handle >>> 0, module);
           return 0;
         } catch (error) {
           return module_errno(error);
@@ -394,6 +397,7 @@ function user_imports({
       },
       module_drop(handle) {
         context!.modules.delete(handle >>> 0);
+        context!.own_modules.delete(handle >>> 0);
       },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");
@@ -558,6 +562,7 @@ function take_user_context(
     try {
       return {
         modules,
+        own_modules: new Map(),
         ...allocate_shared_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
@@ -579,7 +584,7 @@ function take_user_context(
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
     destination.set(source);
-    return { modules: user.modules, ...copied };
+    return { ...user, ...copied };
   } catch {
     return undefined;
   }
