@@ -4,6 +4,28 @@ __assuan_spawn()'s child is now a function. Callers may set up the child in a
 callback, so it stays a copy of the process. A call without a program, whose
 child would go on in the caller, fails as it does for a plain pipe server.
 
+diff --git a/src/assuan.h.in b/src/assuan.h.in
+index ffeeff5..a9d8474 100644
+--- a/src/assuan.h.in
++++ b/src/assuan.h.in
+@@ -385,6 +385,9 @@ void assuan_set_sock_nonce (assuan_context_t ctx, assuan_sock_nonce_t *nonce);
+ /*-- assuan-pipe-connect.c --*/
+ #define ASSUAN_PIPE_CONNECT_FDPASSING 1
+ #define ASSUAN_PIPE_CONNECT_DETACHED 128
++/* If NAME is NULL, which needs ASSUAN_PIPE_CONNECT_FDPASSING, the caller
++   goes on as the server in the child process.  WebAssembly has no fork
++   to do that with, so there the call fails with GPG_ERR_EINVAL.  */
+ gpg_error_t assuan_pipe_connect (assuan_context_t ctx,
+ 				 const char *name,
+ 				 const char *argv[],
+@@ -544,6 +547,7 @@ void assuan_sock_set_system_hooks (assuan_system_hooks_t system_hooks);
+ void __assuan_usleep (assuan_context_t ctx, unsigned int usec);
+ int __assuan_pipe (assuan_context_t ctx, assuan_fd_t fd[2], int inherit_idx);
+ int __assuan_close (assuan_context_t ctx, assuan_fd_t fd);
++/* On WebAssembly, a call without NAME fails with EINVAL.  */
+ int __assuan_spawn (assuan_context_t ctx, assuan_pid_t *r_pid, const char *name,
+ 		    const char **argv, assuan_fd_t fd_in, assuan_fd_t fd_out,
+                     assuan_fd_t *fd_child_list,
 diff --git a/src/system-posix.c b/src/system-posix.c
 index 7952907..5fe1614 100644
 --- a/src/system-posix.c
