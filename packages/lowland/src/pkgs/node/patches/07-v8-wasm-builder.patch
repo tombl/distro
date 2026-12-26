@@ -33,14 +33,13 @@ index 7e18ae04abff..cab5650bd0a1 100644
    // the last uint8_t written. No safety checks.
    static void write_u64v(uint8_t** dest, uint64_t val) {
 diff --git a/deps/v8/src/wasm/wasm-module-builder.cc b/deps/v8/src/wasm/wasm-module-builder.cc
-index 606fa2732562..0bc85ea177ac 100644
+index 606fa2732562..144ba37f6a92 100644
 --- a/deps/v8/src/wasm/wasm-module-builder.cc
 +++ b/deps/v8/src/wasm/wasm-module-builder.cc
-@@ -307,6 +307,19 @@ void WriteValueType(ZoneBuffer* buffer, const ValueType& type) {
+@@ -305,6 +305,16 @@ void WriteValueType(ZoneBuffer* buffer, const ValueType& type) {
+     WriteHeapType(buffer, type.heap_type());
+   }
  }
- }  // namespace
- 
-+namespace {
 +void WriteLimits(ZoneBuffer* buffer, AddressType address_type, bool is_shared,
 +                 uint32_t min, bool has_max, uint32_t max) {
 +  bool is_64 = address_type == AddressType::kI64;
@@ -51,12 +50,10 @@ index 606fa2732562..0bc85ea177ac 100644
 +  WriteValToBuffer(min);
 +  if (has_max) WriteValToBuffer(max);
 +}
-+}  // namespace
-+
+ }  // namespace
+ 
  void WasmFunctionBuilder::EmitHeapType(HeapType type) {
-   WriteHeapType(&body_, type);
- }
-@@ -392,15 +405,15 @@ void WasmFunctionBuilder::WriteSignature(ZoneBuffer* buffer) const {
+@@ -392,15 +402,15 @@ void WasmFunctionBuilder::WriteSignature(ZoneBuffer* buffer) const {
    buffer->write_u32v(signature_index_);
  }
  
@@ -74,7 +71,7 @@ index 606fa2732562..0bc85ea177ac 100644
      buffer->write(body_.begin(), body_.size());
      for (DirectCallIndex call : direct_calls_) {
        buffer->patch_u32v(
-@@ -409,6 +422,7 @@ void WasmFunctionBuilder::WriteBody(ZoneBuffer* buffer) const {
+@@ -409,6 +419,7 @@ void WasmFunctionBuilder::WriteBody(ZoneBuffer* buffer) const {
                static_cast<uint32_t>(builder_->function_imports_.size()));
      }
    }
@@ -82,7 +79,7 @@ index 606fa2732562..0bc85ea177ac 100644
  }
  
  void WasmFunctionBuilder::WriteAsmWasmOffsetTable(ZoneBuffer* buffer) const {
-@@ -433,6 +447,8 @@ WasmModuleBuilder::WasmModuleBuilder(Zone* zone)
+@@ -433,6 +444,8 @@ WasmModuleBuilder::WasmModuleBuilder(Zone* zone)
        types_(zone),
        function_imports_(zone),
        global_imports_(zone),
@@ -91,7 +88,7 @@ index 606fa2732562..0bc85ea177ac 100644
        exports_(zone),
        functions_(zone),
        tables_(zone),
-@@ -623,6 +639,28 @@ uint32_t WasmModuleBuilder::AddGlobalImport(base::Vector<const char> name,
+@@ -623,6 +636,28 @@ uint32_t WasmModuleBuilder::AddGlobalImport(base::Vector<const char> name,
    return static_cast<uint32_t>(global_imports_.size() - 1);
  }
  
@@ -120,7 +117,7 @@ index 606fa2732562..0bc85ea177ac 100644
  void WasmModuleBuilder::MarkStartFunction(WasmFunctionBuilder* function) {
    start_function_index_ = function->func_index();
  }
-@@ -660,7 +698,23 @@ uint32_t WasmModuleBuilder::AddGlobal(ValueType type, bool mutability,
+@@ -660,7 +695,23 @@ uint32_t WasmModuleBuilder::AddGlobal(ValueType type, bool mutability,
    return static_cast<uint32_t>(globals_.size() - 1);
  }
  
@@ -145,7 +142,7 @@ index 606fa2732562..0bc85ea177ac 100644
    // == Emit magic =============================================================
    buffer->write_u32(kWasmMagic);
    buffer->write_u32(kWasmVersion);
-@@ -769,9 +823,23 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+@@ -769,9 +820,23 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
    }
  
    // == Emit imports ===========================================================
@@ -171,7 +168,7 @@ index 606fa2732562..0bc85ea177ac 100644
      for (auto import : global_imports_) {
        buffer->write_string(import.module);  // module name
        buffer->write_string(import.name);    // field name
-@@ -809,18 +877,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+@@ -809,18 +874,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
          buffer->write_u8(0x40);  // table-with-initializer
          buffer->write_u8(0x00);  // reserved byte
        }
@@ -191,7 +188,7 @@ index 606fa2732562..0bc85ea177ac 100644
        if (table.init) {
          WriteInitializerExpression(buffer, *table.init);
        }
-@@ -833,18 +890,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+@@ -833,18 +887,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
      size_t start = EmitSection(kMemorySectionCode, buffer);
      buffer->write_size(memories_.size());
      for (const WasmMemory& memory : memories_) {
@@ -211,7 +208,7 @@ index 606fa2732562..0bc85ea177ac 100644
      }
      FixupSection(buffer, start);
    }
-@@ -888,10 +934,10 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+@@ -888,10 +931,10 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
            buffer->write_size(ex.index + global_imports_.size());
            break;
          case kExternalMemory:
@@ -225,7 +222,7 @@ index 606fa2732562..0bc85ea177ac 100644
            break;
          case kExternalTag:
          case kExternalExactFunction:
-@@ -967,7 +1013,8 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+@@ -967,7 +1010,8 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
      size_t start = EmitSection(kCodeSectionCode, buffer);
      buffer->write_size(functions_.size());
      for (auto* function : functions_) {

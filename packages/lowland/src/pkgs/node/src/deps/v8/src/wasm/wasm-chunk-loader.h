@@ -36,7 +36,8 @@ namespace v8::internal::wasm {
 
 class WasmCode;
 
-// Table slots are smaller than this, and addresses of code aren't.
+// Slots of loaded functions are smaller than this, which is checked when they
+// are loaded, and addresses of code aren't.
 constexpr int32_t kFirstUnloadedCodeAddress = 0x100000;
 
 enum class WasmCodePatch : uint32_t {
