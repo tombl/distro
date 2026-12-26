@@ -41,6 +41,9 @@ export default /* @__PURE__ */ lib.pkg(
     mkdir -p "$dev/usr/bin"
     mv "$out/usr/bin/curl-config" "$dev/usr/bin/"
     mv "$out/usr/include" "$out/usr/lib" "$out/usr/share" "$dev/usr/"
+    # The commands' own manual pages.
+    install -Dm644 -t "$out/usr/share/man/man1" "$dev"/usr/share/man/man1/*curl.1
+    rm "$dev"/usr/share/man/man1/*curl.1
   `,
   }),
 );
