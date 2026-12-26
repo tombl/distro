@@ -31,6 +31,11 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- Programs can open files with `O_DIRECT`, on disks and on a tmpfs, as databases
+  and `dd iflag=direct` do. The data still goes through the page cache.
+- A tmpfs supports file leases, finds and punches holes in sparse files, and has
+  `chattr`'s immutable and append-only files.
+- A machine can have about 500 disks. It stopped at about 120.
 
 ### Changed
 

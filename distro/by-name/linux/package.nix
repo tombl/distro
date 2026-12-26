@@ -7,11 +7,11 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-25";
+    passthru.commitDate = "2026-12-26";
     owner = "tombl";
     repo = "linux";
-    rev = "396bee589df8613625eb292552750afa99855f76";
-    hash = "sha256-VpPk/HiSOX4+CmuvPavMdbjZ92vXUPWN3/N9k8shL4Q=";
+    rev = "c44495c32cf7417c00f9b6ed20cdd7b09a6b8a4f";
+    hash = "sha256-bvaYfmBydOnf4wv2N4/wo85MeX62vSqgbLQVKK5vcZI=";
   },
 }:
 
@@ -70,6 +70,7 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
     pkgs.bc
+    pkgs.binaryen
     pkgs.bison
     pkgs.findutils
     pkgs.flex
@@ -93,8 +94,18 @@ pkgs.stdenvNoCC.mkDerivation {
     # Optional features are chosen here, not in the kernel's defconfig.
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
     # INOTIFY_USER lets programs wait for changes to files.
-    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
+    # VT is for text on a display, HID_SUPPORT for devices such as Bluetooth
+    # keyboards, and the XZ_DEC filters for programs built for other CPUs.
+    # WASM_OPT makes the image a sixth smaller, and can't be set in debug builds.
+    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER \
+      --disable VT --disable HID_SUPPORT \
+      --disable XZ_DEC_X86 --disable XZ_DEC_POWERPC --disable XZ_DEC_ARM \
+      --disable XZ_DEC_ARMTHUMB --disable XZ_DEC_ARM64 --disable XZ_DEC_SPARC \
+      --disable XZ_DEC_RISCV ${lib.optionalString (!debug) "--enable WASM_OPT"}
     make olddefconfig
+    ${lib.optionalString (!debug) ''
+      grep -qx CONFIG_WASM_OPT=y .config || { echo "error: .config lacks CONFIG_WASM_OPT=y" >&2; exit 1; }
+    ''}
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
