@@ -1,0 +1,64 @@
+Don't recover from a stack overflow in WebAssembly.
+
+A program gets no signal for one, has no alternate signal stack, and can't find
+its stack with mincore(). This is Gnulib's code.
+
+diff --git a/lib/sigsegv.in.h b/lib/sigsegv.in.h
+index b58d773..b1419c0 100644
+--- a/lib/sigsegv.in.h
++++ b/lib/sigsegv.in.h
+@@ -64,7 +64,7 @@
+ 
+ /* HAVE_SIGSEGV_RECOVERY
+    is defined if the system supports catching SIGSEGV.  */
+-#if defined __linux__ || defined __ANDROID__ || defined __gnu_hurd__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ || defined __gnu_hurd__ \
+     || defined __FreeBSD_kernel__ || (defined __FreeBSD__ && !(defined __sparc__ || defined __sparc64__)) || defined __DragonFly__ \
+     || defined __NetBSD__ \
+     || defined __OpenBSD__ \
+@@ -77,7 +77,7 @@
+ 
+ /* HAVE_STACK_OVERFLOW_RECOVERY
+    is defined if stack overflow can be caught.  */
+-#if defined __linux__ || defined __ANDROID__ || defined __gnu_hurd__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ || defined __gnu_hurd__ \
+     || defined __FreeBSD_kernel__ || (defined __FreeBSD__ && !(defined __sparc__ || defined __sparc64__)) || defined __DragonFly__ \
+     || (defined __NetBSD__ && !(defined __sparc__ || defined __sparc64__)) \
+     || defined __OpenBSD__ \
+diff --git a/lib/stackvma.c b/lib/stackvma.c
+index 810bb79..490396f 100644
+--- a/lib/stackvma.c
++++ b/lib/stackvma.c
+@@ -45,6 +45,8 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
++#if HAVE_STACKVMA
++
+ /* =========================== stackvma-simple.c =========================== */
+ 
+ #if defined __linux__ || defined __ANDROID__ \
+@@ -2345,7 +2347,9 @@ sigsegv_get_vma (uintptr_t address, struct vma_struct *vma)
+ 
+ /* -------------------------------------------------------------------------- */
+ 
+-#else /* Hurd, Minix, ... */
++#endif
++
++#else /* Hurd, Minix, WebAssembly, ... */
+ 
+ int
+ sigsegv_get_vma (uintptr_t address, struct vma_struct *vma)
+diff --git a/lib/stackvma.h b/lib/stackvma.h
+index 383a461..5398840 100644
+--- a/lib/stackvma.h
++++ b/lib/stackvma.h
+@@ -50,7 +50,7 @@ struct vma_struct
+ extern int sigsegv_get_vma (uintptr_t address, struct vma_struct *vma);
+ 
+ /* Defined if sigsegv_get_vma actually works (i.e. does not always fail).  */
+-#if defined __linux__ || defined __ANDROID__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ \
+     || defined __FreeBSD_kernel__ || defined __FreeBSD__ || defined __DragonFly__ \
+     || defined __NetBSD__ || defined __OpenBSD__ \
+     || (defined __APPLE__ && defined __MACH__) \
