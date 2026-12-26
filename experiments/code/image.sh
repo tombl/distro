@@ -69,9 +69,20 @@ if [ $# = 2 ]; then
   ln -sf /usr/bin/node "$root/usr/lib/code/node"
   install $code/code "$root/usr/bin/code"
   # Its AI features need Copilot's runtime, a Linux program that is left out.
+  # One TypeScript server instead of two, the other of which only parses. In the
+  # demo project Chrome counts 7209 MiB for the page instead of 7888, and a
+  # file's first error shows after 5.2 s instead of 5.7 s. In a big project, a file's outline
+  # may have to wait while the server is busy; that is not measured.
   mkdir -p "$root/root/.vscode-server-oss/data/User"
-  printf '{ "chat.disableAIFeatures": true, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off", "workbench.secondarySideBar.defaultVisibility": "hidden" }\n' \
-    >"$root/root/.vscode-server-oss/data/User/settings.json"
+  cat >"$root/root/.vscode-server-oss/data/User/settings.json" <<'SETTINGS'
+{
+  "chat.disableAIFeatures": true,
+  "terminal.integrated.gpuAcceleration": "off",
+  "typescript.tsserver.useSyntaxServer": "never",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "workbench.startupEditor": "none"
+}
+SETTINGS
   install $code/open "$root/usr/lib/code/open"
   install -m644 $code/land.low.Code.desktop "$root/usr/share/applications/"
 fi
