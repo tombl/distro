@@ -10,7 +10,7 @@ index 802ea7a..a31bd1e 100644
  ];
  
  // Extra values to allow for check-cfg.
-@@ -90,9 +91,12 @@ fn main() {
+@@ -90,9 +91,13 @@ fn main() {
      let musl_v1_2_3 = env::var("RUST_LIBC_UNSTABLE_MUSL_V1_2_3").is_ok();
      println!("cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_MUSL_V1_2_3");
      // loongarch64 and ohos have already updated
@@ -20,6 +20,7 @@ index 802ea7a..a31bd1e 100644
          set_cfg("musl_v1_2_3");
 +        if target_arch == "wasm32" {
 +            set_cfg("musl32_time64");
++            set_cfg("linux_time_bits64");
 +        }
      }
      let linux_time_bits64 = env::var("RUST_LIBC_UNSTABLE_LINUX_TIME_BITS64").is_ok();
@@ -48,3 +49,14 @@ index 4bc1144..7584f6a 100644
  pub type suseconds_t = c_long;
  pub type ino_t = u64;
  pub type off_t = i64;
+--- a/src/unix/linux_like/linux/arch/generic/mod.rs
++++ b/src/unix/linux_like/linux/arch/generic/mod.rs
+@@ -62,7 +62,7 @@ cfg_if! {
+         pub const SO_SNDTIMEO: c_int = SO_SNDTIMEO_NEW;
+     } else if #[cfg(all(
+         linux_time_bits64,
+-        any(target_arch = "arm", target_arch = "x86"),
++        any(target_arch = "arm", target_arch = "x86", target_arch = "wasm32"),
+         any(target_env = "musl", target_env = "ohos")
+     ))] {
+         pub const SO_TIMESTAMP: c_int = 63;

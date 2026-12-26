@@ -1,10 +1,14 @@
 # What packages/lowland/src/pkgs builds everything else with, as one EROFS image
-# each: Clang with musl and libc++, and BusyBox. `node scripts/seed.ts` builds
-# them and checks them against the ones the recipes ask for.
+# each: Clang with musl and libc++, BusyBox, and Rust. Rust has no C tools: Clang
+# links its programs and compiles the C in crates. contributing.md says how to
+# put them in your store.
 {
   busybox,
+  cargo,
   clang,
   pkgs,
+  platform,
+  rustc,
 }:
 
 let
@@ -24,6 +28,14 @@ let
       ln --symbolic busybox $out/usr/bin/$link
     done
   '';
+  rust = pkgs.runCommand "rust-usr" { } ''
+    lib=usr/lib/rustlib/${platform.targetTriple}/lib
+    install -D --target-directory $out/usr/bin ${cargo}/usr/bin/cargo ${rustc}/usr/bin/rustc
+    ln --symbolic rustc $out/usr/bin/rustdoc
+    install -D --mode 644 --target-directory $out/$lib ${rustc}/$lib/*
+    # The empty crate the standard library was built for.
+    rm $out/$lib/libsysroot_build*.rlib
+  '';
 in
 pkgs.runCommand "build-seed"
   {
@@ -33,4 +45,5 @@ pkgs.runCommand "build-seed"
     mkdir $out
     ${image "clang" clang}
     ${image "busybox" merged-busybox}
+    ${image "rust" rust}
   ''

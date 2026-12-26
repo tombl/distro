@@ -90,7 +90,7 @@ depending on image composition order.
   low.land into `apps/site/dist`, and
   `nix run nixpkgs#wrangler -- dev --assets apps/site/dist` serves it locally,
   with the headers it needs, so you can poke it with browser devtools.
-- Recipes start from the Clang and BusyBox that Nix builds. In
+- Recipes start from the Clang, BusyBox and Rust that Nix builds. In
   `packages/lowland`, put them in your store once with
   `node ci/packages.ts seed $(nix build --no-link --print-out-paths .#build-seed)`.
   Then `node --test src/pkgs/zlib/tests/zlib.test.ts` builds and tests one

@@ -79,19 +79,20 @@ let
   toolchain = rustc-wasm-linux;
 
   # The standard library sources from the same tarball the compiler was built
-  # from; the compiler patches do not touch library/.
+  # from.
   rustSrc = pkgs.runCommand "rust-library-src" { } ''
     mkdir $out
     tar -xJf ${rustc-wasm-linux.src} -C $out --strip-components=1 rustc-${rustc-wasm-linux.version}-src/library
   '';
 
-  patches = [
+  patches = rustc-wasm-linux.libraryPatches ++ [
     ./patches/0001-core-gate-wali-c_long-on-vendor.patch
     ./patches/0002-std-args-gate-wali-on-vendor.patch
     ./patches/0003-std-no-stack-overflow-handler-on-wasm32.patch
     ./patches/0004-std-fd-dup-on-wasm-linux.patch
     ./patches/0005-std-process-use-posix-spawn-on-wasm-linux.patch
     ./patches/0006-std-tls-destructors-on-wasm-linux.patch
+    ./patches/0007-test-use-processes-and-threads-on-wasm-linux.patch
   ];
 
   # Registry dependencies of the std workspace, resolved by ./Cargo.lock. The
@@ -102,7 +103,7 @@ let
   #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
   #   chmod -R u+w lib && cd lib
   #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
-  #   cargo update -p libc && cp Cargo.lock ../distro/rust-toolchain/Cargo.lock
+  #   cargo update -p libc && cp Cargo.lock ../distro/by-name/rust-toolchain/Cargo.lock
   vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
   mkRustcWrapper =
@@ -120,6 +121,21 @@ let
         };
       });
 
+  # This has a store path of its own because Cargo hashes the full path of the
+  # library's source into the name of every crate. In stdSysroot's build
+  # directory, that path isn't the same on every machine.
+  stdSrc = pkgs.runCommand "rust-std-src" { } ''
+    cp -r ${rustSrc} $out
+    chmod -R u+w $out
+    ${lib.concatMapStrings (patch: ''
+      patch -p1 -d $out < ${patch}
+    '') patches}
+
+    sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = \"${libcSrc}\" }|" \
+      $out/library/Cargo.toml
+    install -m644 ${./Cargo.lock} $out/library/Cargo.lock
+  '';
+
   stdSysroot =
     pkgs.runCommand "rust-std-${targetTriple}"
       {
@@ -133,16 +149,6 @@ let
         ];
       }
       ''
-        cp -r ${rustSrc} src
-        chmod -R u+w src
-        ${lib.concatMapStrings (patch: ''
-          patch -p1 -d src < ${patch}
-        '') patches}
-
-        sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = \"${libcSrc}\" }|" \
-          src/library/Cargo.toml
-        install -m644 ${./Cargo.lock} src/library/Cargo.lock
-
         # Lets a release's cargo take unstable options.
         export RUSTC_BOOTSTRAP=1
         export CARGO_HOME=$PWD/cargo-home
@@ -179,8 +185,8 @@ let
         # Source locations used by panic reporting survive in the compiled
         # standard library, so remap both immutable inputs and this temporary
         # build tree before every consumer inherits those paths through std.
-        export RUSTFLAGS="--remap-path-prefix=/nix/store=/usr/src/nix --remap-path-prefix=$NIX_BUILD_TOP=/usr/src/rust"
-        export __CARGO_TESTS_ONLY_SRC_ROOT=$PWD/src/library
+        export RUSTFLAGS="--remap-path-prefix=/nix/store=/usr/src/nix --remap-path-prefix=${stdSrc}=/usr/src/rust --remap-path-prefix=$NIX_BUILD_TOP=/usr/src/build"
+        export __CARGO_TESTS_ONLY_SRC_ROOT=${stdSrc}/library
         export CARGO_BUILD_JOBS=$NIX_BUILD_CORES
         cd sysroot-build
         cargo build --release --offline --target ${targetTriple}

@@ -1,0 +1,11 @@
+--- a/src/read/mod.rs
++++ b/src/read/mod.rs
+@@ -155,7 +155,7 @@
+ /// The native executable file for the target platform.
+ #[cfg(all(
+     unix,
+-    not(target_os = "macos"),
++    not(any(target_os = "macos", target_family = "wasm")),
+     target_pointer_width = "32",
+     feature = "elf"
+ ))]

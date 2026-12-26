@@ -46,7 +46,7 @@
          pub use self::b32::*;
 --- /dev/null
 +++ b/src/unix/linux_like/linux/musl/b32/wasm32/mod.rs
-@@ -0,0 +1,681 @@
+@@ -0,0 +1,678 @@
 +//! wasm32-specific definitions for 32-bit linux-like values
 +//! (wasm32 Linux musl port: arch/wasm32, generic musl bits, asm-generic syscalls)
 +
@@ -128,11 +128,8 @@
 +    pub struct msqid_ds {
 +        pub msg_perm: crate::ipc_perm,
 +        pub msg_stime: crate::time_t,
-+        __unused1: Padding<c_int>,
 +        pub msg_rtime: crate::time_t,
-+        __unused2: Padding<c_int>,
 +        pub msg_ctime: crate::time_t,
-+        __unused3: Padding<c_int>,
 +        pub __msg_cbytes: c_ulong,
 +        pub msg_qnum: crate::msgqnum_t,
 +        pub msg_qbytes: crate::msglen_t,

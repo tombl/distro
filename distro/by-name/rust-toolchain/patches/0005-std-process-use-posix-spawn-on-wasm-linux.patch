@@ -1,8 +1,8 @@
 diff --git a/library/std/src/sys/pal/unix/mod.rs b/library/std/src/sys/pal/unix/mod.rs
-index 75a75ab..dff4a86 100644
+index e4a18794..0e5575fb 100644
 --- a/library/std/src/sys/pal/unix/mod.rs
 +++ b/library/std/src/sys/pal/unix/mod.rs
-@@ -298,6 +298,26 @@ pub fn cvt_nz(error: libc::c_int) -> io::Result<()> {
+@@ -297,6 +297,26 @@ pub fn cvt_nz(error: libc::c_int) -> io::Result<()> {
  // does not use C stdio, even a buggy libc::abort() is, in fact, safe.
  #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
  pub fn abort_internal() -> ! {
@@ -30,7 +30,7 @@ index 75a75ab..dff4a86 100644
  }
  
 diff --git a/library/std/src/sys/process/unix/unix.rs b/library/std/src/sys/process/unix/unix.rs
-index 34bf78e..e50895e 100644
+index aa47fcb3..2f6e8465 100644
 --- a/library/std/src/sys/process/unix/unix.rs
 +++ b/library/std/src/sys/process/unix/unix.rs
 @@ -13,6 +13,20 @@ use libc::{gid_t, uid_t};
@@ -54,7 +54,7 @@ index 34bf78e..e50895e 100644
  use crate::process::StdioPipes;
  use crate::sys::cvt;
  #[cfg(target_os = "linux")]
-@@ -51,6 +65,34 @@ cfg_select! {
+@@ -51,6 +65,31 @@ cfg_select! {
  // Command
  ////////////////////////////////////////////////////////////////////////////////
  
@@ -66,11 +66,8 @@ index 34bf78e..e50895e 100644
 +//
 +// One difference from fork remains. A pre_exec closure runs in the parent's
 +// memory: what it writes there, the parent sees, and what it allocates is
-+// never freed. It must not call process::exit(), which would run the parent's
-+// exit handlers and make the parent abort at its own exit, nor libc's setuid(),
-+// setgid() or setgroups(), which can deadlock: see set_child_ids(). The child
-+// also borrows the waiting thread's thread-locals, so libc's raise() and
-+// pthread_self() mean that thread and not the child.
++// never freed. The child also borrows the waiting thread's thread-locals, so
++// libc's raise() and pthread_self() mean that thread and not the child.
 +#[cfg(all(
 +    target_arch = "wasm32",
 +    target_os = "linux",
@@ -89,7 +86,7 @@ index 34bf78e..e50895e 100644
  impl Command {
      pub fn spawn(
          &mut self,
-@@ -74,9 +116,25 @@ impl Command {
+@@ -74,9 +113,25 @@ impl Command {
              return Ok((ret, ours));
          }
  
@@ -115,7 +112,7 @@ index 34bf78e..e50895e 100644
          #[cfg(not(target_os = "linux"))]
          let (input, output) = sys::pipe::pipe()?;
  
-@@ -88,11 +146,73 @@ impl Command {
+@@ -88,11 +143,73 @@ impl Command {
          // Note that as soon as we're done with the fork there's no need to hold
          // a lock any more because the parent won't do anything and the child is
          // in its own process. Thus the parent drops the lock guard immediately.
@@ -191,16 +188,7 @@ index 34bf78e..e50895e 100644
          if pid == 0 {
              crate::panic::always_abort();
              mem::forget(env_lock); // avoid non-async-signal-safe unlocking
-@@ -101,7 +221,7 @@ impl Command {
-             if self.get_create_pidfd() {
-                 self.send_pidfd(&output);
-             }
--            let Err(err) = unsafe { self.do_exec(theirs, envp.as_ref()) };
-+            let Err(err) = unsafe { self.do_exec(theirs, envp.as_ref(), false) };
-             let errno = err.raw_os_error().unwrap_or(libc::EINVAL) as u32;
-             let errno = errno.to_be_bytes();
-             let bytes = [
-@@ -164,6 +284,54 @@ impl Command {
+@@ -164,6 +281,54 @@ impl Command {
          }
      }
  
@@ -234,7 +222,7 @@ index 34bf78e..e50895e 100644
 +            command.send_pidfd(unsafe { &*child.output });
 +        }
 +        let stdio = unsafe { crate::ptr::read(child.stdio) };
-+        let Err(err) = (unsafe { command.do_exec(stdio, child.envp, true) });
++        let Err(err) = (unsafe { command.do_exec(stdio, child.envp) });
 +        let errno = err.raw_os_error().unwrap_or(libc::EINVAL) as u32;
 +        let errno = errno.to_be_bytes();
 +        let bytes = [
@@ -255,7 +243,7 @@ index 34bf78e..e50895e 100644
      // WatchOS and TVOS headers mark the `fork`/`exec*` functions with
      // `__WATCHOS_PROHIBITED __TVOS_PROHIBITED`, and indicate that the
      // `posix_spawn*` functions should be used instead. It isn't entirely clear
-@@ -184,6 +352,12 @@ impl Command {
+@@ -184,6 +349,12 @@ impl Command {
      // Attempts to fork the process. If successful, returns Ok((0, -1))
      // in the child, and Ok((child_pid, -1)) in the parent.
      #[cfg(not(any(
@@ -268,44 +256,35 @@ index 34bf78e..e50895e 100644
          target_os = "watchos",
          target_os = "tvos",
          target_os = "nto",
-@@ -241,7 +415,7 @@ impl Command {
-                     // environment lock before we try to exec.
-                     let _lock = sys::env::env_read_lock();
- 
--                    let Err(e) = self.do_exec(theirs, envp.as_ref());
-+                    let Err(e) = self.do_exec(theirs, envp.as_ref(), false);
-                     e
-                 }
-             }
-@@ -284,6 +458,7 @@ impl Command {
-         &mut self,
-         stdio: ChildPipes,
-         maybe_envp: Option<&CStringArray>,
-+        shares_memory: bool,
-     ) -> Result<!, io::Error> {
-         use crate::sys::{self, cvt_r};
- 
-@@ -297,8 +472,18 @@ impl Command {
+@@ -297,6 +468,27 @@ impl Command {
              cvt_r(|| libc::dup2(fd, libc::STDERR_FILENO))?;
          }
  
++        // musl's wrappers change every thread it knows of, and in a child those
++        // are the parent's. The system calls change only the caller.
 +        #[cfg(all(
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
 +            target_vendor = "unknown"
 +        ))]
-+        if shares_memory {
-+            self.set_child_ids()?;
++        mod libc {
++            pub use ::libc::*;
++            pub unsafe fn setgroups(count: size_t, groups: *const gid_t) -> c_int {
++                unsafe { syscall(SYS_setgroups, count, groups) as c_int }
++            }
++            pub unsafe fn setgid(gid: gid_t) -> c_int {
++                unsafe { syscall(SYS_setgid, gid) as c_int }
++            }
++            pub unsafe fn setuid(uid: uid_t) -> c_int {
++                unsafe { syscall(SYS_setuid, uid) as c_int }
++            }
 +        }
 +
          #[cfg(not(target_os = "l4re"))]
--        {
-+        if !shares_memory {
+         {
              if let Some(_g) = self.get_groups() {
-                 //FIXME: Redox kernel does not support setgroups yet
-                 #[cfg(not(target_os = "redox"))]
-@@ -389,6 +574,16 @@ impl Command {
+@@ -389,6 +581,16 @@ impl Command {
              callback()?;
          }
  
@@ -322,42 +301,10 @@ index 34bf78e..e50895e 100644
          // Although we're performing an exec here we may also return with an
          // error from this function (without actually exec'ing) in which case we
          // want to be sure to restore the global environment back to what it
-@@ -414,11 +609,92 @@ impl Command {
+@@ -414,6 +616,54 @@ impl Command {
          Err(io::Error::last_os_error())
      }
  
-+    // libc's functions take the lock on its list of threads. Another thread can
-+    // hold it in its own setuid(), waiting for the thread that started this
-+    // child, which waits for the child. The system calls take no lock.
-+    #[cfg(all(
-+        target_arch = "wasm32",
-+        target_os = "linux",
-+        target_env = "musl",
-+        target_vendor = "unknown"
-+    ))]
-+    unsafe fn set_child_ids(&self) -> io::Result<()> {
-+        let set_groups = |groups: &[gid_t]| {
-+            cvt(unsafe { libc::syscall(libc::SYS_setgroups, groups.len(), groups.as_ptr()) })
-+        };
-+        if let Some(groups) = self.get_groups() {
-+            set_groups(groups)?;
-+        }
-+        if let Some(gid) = self.get_gid() {
-+            cvt(unsafe { libc::syscall(libc::SYS_setgid, gid) })?;
-+        }
-+        if let Some(uid) = self.get_uid() {
-+            // As in do_exec, drop the parent's groups if we may.
-+            if self.get_groups().is_none()
-+                && let Err(error) = set_groups(&[])
-+                && error.raw_os_error() != Some(libc::EPERM)
-+            {
-+                return Err(error);
-+            }
-+            cvt(unsafe { libc::syscall(libc::SYS_setuid, uid) })?;
-+        }
-+        Ok(())
-+    }
-+
 +    // execvp, but searching the PATH in `envp`. Pointing environ at `envp`
 +    // instead would show it to the parent's other threads.
 +    #[cfg(all(
@@ -409,9 +356,3 @@ index 34bf78e..e50895e 100644
      #[cfg(any(target_os = "tvos", target_os = "watchos"))]
      unsafe fn do_exec(
          &mut self,
-         _stdio: ChildPipes,
-         _maybe_envp: Option<&CStringArray>,
-+        _shares_memory: bool,
-     ) -> Result<!, io::Error> {
-         return Err(Self::ERR_APPLE_TV_WATCH_NO_FORK_EXEC);
-     }

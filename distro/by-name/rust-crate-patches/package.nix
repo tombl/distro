@@ -208,6 +208,15 @@ let
         patch = ./chrono-wasm32-linux-unix.patch;
       };
     };
+    tar_0_4_46 = {
+      package = "tar";
+      path = mkPatchedCrate {
+        name = "tar";
+        version = "0.4.46";
+        hash = "sha256-P2Ih2aYAPHg5jjsjmWnzUleCWN9IyOsFHKra4AFbyEA=";
+        patch = ./tar-wasm32-linux-unix.patch;
+      };
+    };
     page_size_0_6 = {
       package = "page_size";
       path = mkPatchedCrate {
@@ -224,6 +233,60 @@ let
         version = "0.8.2";
         hash = "sha256-lQBGsqokkvmlNvX0+aPee54kduV14FvWwzM3Gt1NmPM=";
         patch = ./criterion-wasm32-linux-threads.patch;
+      };
+    };
+    is_executable_1_0_6 = {
+      package = "is_executable";
+      path = mkPatchedCrate {
+        name = "is_executable";
+        version = "1.0.6";
+        hash = "sha256-gstqn2ddqWjGO2IIxkG53KWPwBM65TN1c2sXZ7DKuL0=";
+        patch = ./is-executable-wasm32-linux-unix.patch;
+      };
+    };
+    object_0_36_7 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.36.7";
+        hash = "sha256-YpSOFNkj6pXqLHyGxxATE4tmUluGvcCNLcwmK9tJe4c=";
+        patch = ./object-native-file-wasm32-linux.patch;
+      };
+    };
+    object_0_37_3 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.37.3";
+        hash = "sha256-/3YgHwMdiGPDiqf5Beyk9Tq7+hX2CdtCd9RM2JOPM/4=";
+        patch = ./object-native-file-wasm32-linux.patch;
+      };
+    };
+    libgit2_sys_0_18_7 = {
+      package = "libgit2-sys";
+      path = mkPatchedCrate {
+        name = "libgit2-sys";
+        version = "0.18.7+1.9.6";
+        hash = "sha256-I8c5HkufT/qxpiQiPMHXOF/5pnj0kHaK3XF95+ovTYk=";
+        patch = ./libgit2-sys-0.18.7-wasm32-linux.patch;
+      };
+    };
+    libz_sys_1_1_29 = {
+      package = "libz-sys";
+      path = mkPatchedCrate {
+        name = "libz-sys";
+        version = "1.1.29";
+        hash = "sha256-hbyWV3c4KLkO62Ja3/EO6sg8whu/2OI6A+qoozyeKNk=";
+        patch = ./libz-sys-1.1.29-wasm32-linux.patch;
+      };
+    };
+    object_0_39_1 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.39.1";
+        hash = "sha256-LlpsCYx6O2VHN4CT9cwwvFT9NhznEeBSk6XMWJVic5s=";
+        patch = ./object-0.39.1-wasm32-linux.patch;
       };
     };
     dirs_6 = {
