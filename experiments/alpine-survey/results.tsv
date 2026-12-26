@@ -1,0 +1,305 @@
+package	group	dependents	result	cause	evidence	builds_with_one_fix	builds_with_everything	size_KiB
+zlib	top	729	builds					102
+libtool	top	480	builds					2575
+libx11	top	472	builds					2677
+ncurses	top	282	builds					5543
+fontconfig	top	227	builds					12420
+libpng	top	205	builds					459
+libxcb	top	142	builds					820
+readline	top	126	builds					1415
+libxslt	top	120	builds					2117
+gmp	top	118	builds					1304
+xz	top	110	builds					868
+expat	top	88	builds					506
+libxfixes	top	66	builds					18
+libxrender	top	64	builds					39
+libvorbis	top	60	builds					879
+libogg	top	56	builds					34
+libsm	top	53	builds					30
+pixman	top	52	builds					751
+libice	top	46	builds					113
+libxcursor	top	45	builds					41
+ca-certificates	top	44	builds					2886
+jansson	top	44	builds					118
+libxft	top	44	builds					91
+libxcomposite	top	39	builds					8
+acl	top	36	builds					303
+yaml	top	36	builds					142
+libxdamage	top	36	builds					5
+libnl3	top	35	builds					7291
+fribidi	top	33	builds					282
+popt	top	32	builds					47
+libexif	top	32	builds					735
+libsodium	top	31	builds					369
+mpfr4	top	29	builds					930
+libxpm	top	28	builds					1523
+nettle	top	26	builds					2018
+libmnl	top	25	builds					14
+libssh2	top	25	builds					335
+xxhash	top	21	builds					123
+lame	top	21	builds					1121
+libtheora	top	20	builds					413
+libcap-ng	top	19	builds					329
+libxau	top	19	builds					9
+gzip	top	18	builds					256
+libidn2	top	18	builds					950
+unzip	top	16	builds					658
+libnfnetlink	top	14	builds					27
+libxxf86vm	top	14	builds					16
+libxv	top	14	builds					17
+mpc1	top	13	builds					255
+libxdmcp	top	9	builds					19
+less	top	8	builds					460
+libtasn1	top	8	builds					481
+db	top	8	builds					28057
+soxr	top	8	builds					381
+libmd	top	6	builds					58
+xdg-user-dirs	top	6	builds					208
+fstrm	top	6	builds					407
+libnftnl	top	5	builds					262
+patch	top	5	builds					217
+mawk	top	4	builds					259
+libnetfilter_conntrack	top	4	builds					127
+xrandr	top	4	builds					1025
+libpaper	top	4	builds					185
+libksba	top	3	builds					412
+libfontenc	top	3	builds					28
+cpio	top	2	builds					263
+libde265	top	2	builds					1098
+libasyncns	top	2	builds					17
+cdparanoia	top	2	builds					274
+libdatrie	top	1	builds					258
+nano	top	0	builds					801
+os-prober	top	0	builds					67
+python3	top	2194	fails	cannot cross-compile	configure: error: Cross compiling requires --with-build-python			
+perl	top	1283	fails	no port for wasm32	This perl version is probably not supported by perl-cross			
+glib	top	911	fails	fork	../glib/gbacktrace.c:275:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-decl	glibfix		24074
+openssl	top	660	fails	no port for wasm32	>>> Unable to determine architecture from (CARCH=wasm32)			
+busybox	top	619	fails	fork	/work/src/busybox-1.37.0/archival/tar.c:588:6: error: call to undeclared library function 'vfork' with type 'int (void)'; ISO C99 and later do not support impli			
+gettext	top	608	fails	harness	autopoint			
+cairo	top	362	fails	other compile error	../src/cairo-xlib-xrender-private.h:106:16: error: redefinition of '_XLinearGradient'	fix-glib	yes	4304
+gtk+3.0	top	359	fails	configure, other	ERROR: Subproject pango is buildable: NO			
+bash	top	330	fails	cannot cross-compile	a helper for the build machine includes the target's config.h			
+pango	top	299	fails	configure, other	ERROR: Subproject harfbuzz is buildable: NO			
+gdk-pixbuf	top	288	fails	missing dependency	meson.build:209:21: ERROR: Dependency "shared-mime-info" not found (tried pkg-config)			
+sqlite	top	251	fails	file or shared mmap	/work/src/sqlite-autoconf-3540100/sqlite3.c:41196:42: error: use of undeclared identifier 'mmap'	fix-recipe	yes	4947
+gobject-introspection	top	242	fails	configure, other	meson.build:231:3: ERROR: C header 'Python.h' not usable			
+curl	top	234	fails	other compile error	configure: error: libpsl libs and/or directories were not found!			
+wayland	top	199	fails	file or shared mmap	../src/wayland-os.c:246:6: error: call to undeclared function 'msync'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-decl		yes	
+libjpeg-turbo	top	187	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-both		4829
+dbus	top	178	fails	fork	../dbus/dbus-spawn-unix.c:1417:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-functio		yes	
+zstd	top	174	fails	file or shared mmap	../programs/fileio.c:1102:5: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-d			
+freetype	top	173	fails	file or shared mmap	../../ft2demos-2.14.3/subprojects/freetype2/builds/unix/ftsystem.c:214:5: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit	fix-recipe	yes	932
+eudev	top	164	fails	file or shared mmap	configure requires mmap()			
+util-linux	top	153	fails	missing dependency	configure: error: runuser selected, but required PAM header file not available			
+libxext	top	151	fails	cannot cross-compile	configure: error: cannot run test program while cross compiling	fix-sdk	yes	79
+alsa-lib	top	137	fails	assembly	<inline asm>:1:52: error: Expected ,, instead got:			
+bzip2	top	124	fails	calls gcc by name	usr/bin/bzip2recover usr/bin/bzcat usr/bin/bunzip2		yes	
+libxrandr	top	118	fails	cannot cross-compile	configure: error: cannot run test program while cross compiling	fix-sdk		48
+pcre2	top	112	fails	fork	src/pcre2grep.c:2534:7: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declarat	fix-recipe		3425
+libxi	top	103	fails	cannot cross-compile	configure: error: cannot run test program while cross compiling	fix-sdk		98
+libxkbcommon	top	103	fails	cannot cross-compile	meson runs a test program			
+coreutils	top	97	fails	fork	lib/savewd.c:90:27: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+libffi	top	94	fails	file or shared mmap	../src/dlmalloc.c:3987:24: error: use of undeclared identifier 'PROT_READ'			
+libcap	top	91	fails	fork	cap_proc.c:1069:13: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+tiff	top	82	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk		16795
+at-spi2-core	top	82	fails	missing dependency	meson.build:157:14: ERROR: Dependency "xtst" not found (tried pkg-config)			
+libdrm	top	81	fails	file or shared mmap	../libdrm_macros.h:83:11: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-decl		yes	
+git	top	81	fails	file or shared mmap	commit-graph.c:270:38: error: use of undeclared identifier 'PROT_READ'			
+gnutls	top	79	fails	other compile error	configure: error:			
+libgcrypt	top	76	fails	fork	testdrv.c:537:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+lcms2	top	74	fails	missing dependency	meson.build:68:11: ERROR: Dependency "libjpeg" not found (tried pkg-config)			
+libwebp	top	73	fails	static link misses a library	wasm-ld: error: /usr/lib/libpng16.a(png.o): undefined symbol: crc32			
+gst-plugins-base	top	72	fails	configure, other	ERROR: Subproject gstreamer is buildable: NO			
+lz4	top	71	fails	shared library	wasm-ld: error: /tmp/lz4-f5a405.o: undefined symbol: malloc	fix-shared	yes	573
+file	top	65	fails	cannot cross-compile	Cannot use the installed version of file (5.48) to			
+linux-pam	top	64	fails	shared library	libpam/meson.build:46:9: ERROR: Can't link non-PIC static library 'pam_internal' into shared library 'pam'. Use the 'pic' option to static_library to build with			
+libxinerama	top	58	fails	cannot cross-compile	configure: error: cannot run test program while cross compiling	fix-sdk		6
+libsecret	top	58	fails	configure, other	libsecret/meson.build:140:24: ERROR: Static libraries can only be introspected with GObject-Introspection >=1.58.1			
+harfbuzz	top	56	fails	configure, other	ERROR: Subproject graphite2 is buildable: NO			
+json-c	top	55	fails	clang's warnings with -Werror	an unused variable in a test			
+libxtst	top	52	fails	missing dependency	configure: error: Package requirements (x11 >= 1.6 xext >= 1.0.99.4 xi recordproto >= 1.13.99.1 xextproto >= 7.0.99.3 inputproto) were not met:			
+brotli	top	50	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk		1617
+libsndfile	top	48	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+openldap	top	47	fails	cannot cross-compile	configure: error: crossing compiling: use --with-yielding_select=yes|no|manual			
+elfutils	top	47	fails	assembly	configure: error: Symbol versioning is not supported.			
+opus	top	46	fails	toolchain option	wasm-ld: error: unknown argument: --start-group		yes	
+libseccomp	top	44	fails	no port for wasm32	arch.c:115:2: error: the arch code needs to know about your machine type			
+sed	top	42	fails	anonymous mmap	vma-iter.c:255:13: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration		yes	
+e2fsprogs	top	41	fails	no port for wasm32	configure: error: LTO not supported by compiler.			
+krb5	top	41	fails	other compile error	autoreconf: error: configure.ac: AC_INIT not found; not an autoconf script?			
+grep	top	40	fails	no port for wasm32	gnulib's stack overflow handler			
+vulkan-loader	top	40	fails	missing dependency	Could not find working wasm32 GAS assembler			
+libepoxy	top	38	fails	missing dependency	include/epoxy/egl_generated.h:11:10: fatal error: 'EGL/eglplatform.h' file not found			
+dconf	top	37	fails	missing dependency	meson.build:70:24: ERROR: Dependency "bash-completion" not found (tried pkg-config)			
+libbsd	top	34	fails	anonymous mmap	./arc4random_linux.h:75:14: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-decl			
+libgudev	top	34	fails	missing dependency	meson.build:48:14: ERROR: Dependency "libudev" not found (tried pkg-config)			
+cyrus-sasl	top	33	fails	static link misses a library	wasm-ld: error: ../lib/.libs/libsasl2.a(sql.o): undefined symbol: sqlite3_open			
+libxmu	top	32	fails	missing dependency	configure: error: Package requirements (xt >= 1.1 xext x11 xextproto) were not met:			
+fuse3	top	32	fails	fork	../lib/helper.c:269:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declarat			
+shared-mime-info	top	31	fails	cannot cross-compile	*** xdgmime not compiled, test suite cannot run. Check HACKING for info ***			
+nss	top	31	fails	unclassified	Building NSS requires an installation of gyp: https://gyp.gsrc.io/			
+iptables	top	30	fails	file or shared mmap	libebt_among.c:142:12: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declarati		yes	
+libuv	top	30	fails	fork	src/unix/process.c:841:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-decla		yes	
+findutils	top	29	fails	fork	exec.c:313:15: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+avahi	top	29	fails	missing dependency	-lintl			
+gnupg	top	28	fails	missing dependency	*** Package 'gnutls' not found			
+libgpg-error	top	27	fails	fork	spawn-posix.c:444:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration		yes	
+attr	top	26	fails	assembly	<inline asm>:1:1: error: unknown directive	fix-symver	yes	217
+libedit	top	26	fails	other compile error	./chartype.h:47:3: error: wchar_t must store ISO 10646 characters		yes	
+bluez	top	26	fails	missing dependency	configure: error: dynamic linking loader is required			
+tar	top	25	fails	fork	rtapelib.c:513:14: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+nspr	top	25	fails	harness	its build tool nsinstall			
+lvm2	top	24	fails	file or shared mmap	configure requires mmap()			
+openssh	top	24	fails	fork	daemon.c:54:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+libtirpc	top	24	fails	other compile error	configure: error: gssapi.h not found. Use --disable-gssapi, or install GSS-API.			
+diffutils	top	23	fails	no port for wasm32	gnulib's stack overflow handler			
+iproute2	top	23	fails	calls gcc by name	its Makefile sets CC := gcc			
+openjpeg	top	23	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk	yes	3117
+lzo	top	23	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk		188
+pcsc-lite	top	22	fails	missing dependency	meson.build:101:13: ERROR: Dependency "libudev" not found (tried pkg-config)			
+gdbm	top	21	fails	fork	gdbmshell.c:1940:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+procps-ng	top	20	fails	missing dependency	-lintl			
+snappy	top	20	fails	harness	static and shared options clash			
+libmaxminddb	top	19	fails	file or shared mmap	maxminddb.c:460:20: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+pciutils	top	18	fails	assembly	<inline asm>:1:1: error: unknown directive			
+libheif	top	18	fails	missing dependency	We could not find development headers for X265.  Do you have the necessary			
+groff	top	17	fails	missing dependency	configure: The uchardet library was not found.			
+libunwind	top	17	fails	unclassified	checking for ELF helper width... configure: error: Unknown ELF target: wasm32			
+lmdb	top	16	fails	file or shared mmap	mdb.c:2574:8: error: call to undeclared function 'msync'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+samba	top	16	fails	shared library	waf: error: no such option: --without-shared-modules			
+keyutils	top	15	fails	fork	keyctl_watch.c:393:12: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declarati			
+nghttp2	top	15	fails	missing dependency	configure: Package 'libcares' not found			
+libunistring	top	15	fails	harness	time limit			
+protobuf-c	top	14	fails	missing dependency	configure: error: Package requirements (protobuf >= 3.0.0) were not met:			
+libpciaccess	top	14	fails	file or shared mmap	../src/common_map.c:57:13: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-dec		yes	
+libxaw	top	14	fails	missing dependency	configure: error: Package requirements (xproto x11 xext xextproto xt xmu xpm) were not met:			
+vim	top	13	fails	other compile error	configure: error: cannot find sources (vim.h) in /work/src			
+wget	top	13	fails	fork	utils.c:490:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+cryptsetup	top	13	fails	missing dependency	configure: error: You need the device-mapper library.			
+argon2	top	13	fails	shared library	wasm-ld: error: /tmp/argon2-0c11ea.o: undefined symbol: malloc	fix-shared	yes	501
+kmod	top	12	fails	shared library	meson.build:424:10: ERROR: Can't link non-PIC static library 'shared' into shared library 'kmod'. Use the 'pic' option to static_library to build with PIC.			
+numactl	top	12	fails	file or shared mmap	shm.c:171:11: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+aspell	top	12	fails	missing dependency	-lintl			
+libvdpau	top	12	fails	toolchain option	wasm-ld: error: unknown argument: --start-group		yes	
+shadow	top	11	fails	missing dependency	configure: error: readpassphrase() is missing, either from libc or libbsd			
+lm-sensors	top	11	fails	calls gcc by name	usr/local/lib/libsensors.so.5.0.0 usr/local/bin/sensors usr/local/sbin/isadump			
+colord	top	9	fails	missing dependency	meson.build:118:7: ERROR: Dependency "lcms2" not found (tried pkg-config)			
+gsm	top	9	fails	calls gcc by name	usr/bin/toast usr/lib/libgsm.so.1.0.12		yes	
+libass	top	9	fails	missing dependency	configure: error: Package requirements (harfbuzz >= 1.2.3) were not met:			
+logrotate	top	8	fails	file or shared mmap	config.c:1197:11: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+xauth	top	8	fails	missing dependency	configure: error: Package requirements (x11 xau xext xmuu xproto >= 7.0.17) were not met:			
+libbpf	top	8	fails	missing dependency	Package 'libelf' not found			
+flite	top	8	fails	missing dependency	au_alsa.c:54:10: fatal error: 'alsa/asoundlib.h' file not found			
+p11-kit	top	7	fails	shared library	p11-kit/meson.build:139:13: ERROR: Can't link non-PIC static library 'p11-kit-internal' into shared library 'p11-kit'. Use the 'pic' option to static_library to		yes	
+libdeflate	top	7	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+libassuan	top	7	fails	fork	system-posix.c:278:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaratio		yes	
+slang	top	6	fails	fork	/work/src/slang-2.3.3/src/slsignal.c:254:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimpli			
+dmidecode	top	6	fails	file or shared mmap	util.c:228:8: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+bind	top	6	fails	dlopen	configure refuses a static build			
+isl26	top	6	fails	other compile error	./include/isl/cpp.h:638:24: error: field has incomplete type 'std::exception_ptr'			
+aom	top	6	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk		10720
+libraw1394	top	6	fails	file or shared mmap	iso.c:86:23: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+cjson	top	6	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+libsrt	top	6	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+newt	top	5	fails	missing dependency	newt.c:3:10: fatal error: 'slang.h' file not found			
+psmisc	top	5	fails	cannot cross-compile	configure cannot run its malloc(0) test, and links a replacement it does not have			
+graphite2	top	5	fails	toolchain option	wasm-ld: error: unable to find library -lgcc_s			
+libxshmfence	top	5	fails	file or shared mmap	xshmfence_alloc.c:86:8: error: call to undeclared function 'memfd_create'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-			
+libpsl	top	5	fails	missing dependency	meson.build:76:20: ERROR: C prefer_static library 'unistring' not found			
+libdaemon	top	5	fails	cannot cross-compile	configure runs a test for setpgrp			
+libselinux	top	4	fails	file or shared mmap	label_file.c:207:9: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+kbd	top	4	fails	other compile error	configure: error: libpam-devel required.			
+nftables	top	4	fails	static link misses a library	wasm-ld: error: /usr/lib/libreadline.a(display.o): undefined symbol: tputs			
+jemalloc	top	4	fails	no port for wasm32	include/jemalloc/internal/quantum.h:75:6: error: "Unknown minimum alignment for architecture; specify via "			
+duktape	top	4	fails	shared library	wasm-ld: error: /tmp/duktape-a9f367.o: undefined symbol: __wasm_setjmp		yes	
+libdvdnav	top	4	fails	missing dependency	configure: error: Package requirements (dvdread >= 6.0.0) were not met:			
+iputils	top	3	fails	toolchain option	wasm-ld: error: unknown argument: --start-group	fix-flags	yes	483
+audit	top	3	fails	fork	common.c:202:8: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+liblockfile	top	3	fails	fork	dotlockfile.c:409:14: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaratio			
+gpm	top	3	fails	fork	twiddler.c:170:15: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+libcbor	top	3	fails	toolchain option	sh: 1: CMAKE_C_COMPILER_AR-NOTFOUND: not found	fix-sdk	yes	188
+efivar	top	3	fails	file or shared mmap	efivar.c:411:8: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+libdc1394	top	3	fails	file or shared mmap	capture.c:152:36: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+dpkg	top	2	fails	unclassified	checking dpkg architecture name... configure: error: cannot determine host dpkg architecture			
+apparmor	top	2	fails	assembly	<inline asm>:1:1: error: unknown directive			
+lsof	top	2	fails	fork	misc.c:308:25: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]			
+man-db	top	2	fails	missing dependency	configure: error: Package requirements (libpipeline >= 1.5.0) were not met:			
+libfido2	top	2	fails	configure, other	CMake Error at /usr/share/cmake-4.4/Modules/FindPkgConfig.cmake:1203 (message):   None of the required 'libudev' found			
+usbutils	top	2	fails	missing dependency	meson.build:108:10: ERROR: Dependency "libudev" not found (tried pkg-config)			
+libsepol	top	2	fails	toolchain option	wasm-ld: error: unknown argument: --version-script=libsepol.map	fix-flags	yes	1983
+pinentry	top	2	fails	missing libc function	pinentry-curses.c:498:17: error: call to undeclared function 'addnwstr'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-de			
+apt	top	1	fails	configure, other	CMake Error at CMakeLists.txt:52 (message):   Could not find triehash executable			
+dash	top	1	fails	fork	jobs.c:979:8: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+rtmpdump	top	1	fails	missing dependency	./rtmp_sys.h:110:10: fatal error: 'gnutls/gnutls.h' file not found			
+libpipeline	top	1	fails	fork	configure requires fork()			
+uchardet	top	1	fails	toolchain option	CMake: The install of the target requires changing an RPATH	fix-sdk		692
+libthai	top	1	fails	missing dependency	configure: error: You need trietool[-0.2] (from libdatrie package) to generate dict, or just use --disable-dict to skip			
+lerc	top	1	fails	calls gcc by name	links with the build machine's compiler			
+iucode-tool	top	1	fails	other compile error	/nix/store/v91h72flsnrfksbdm3yqkslbm5nxxb5f-llvm-toolchain-23.1.8/lib/clang/23/include/cpuid.h:14:2: error: this header is for x86 only			
+libyuv	top	1	fails	configure, other	>>> ERROR: no builddir /work/src/libyuv-0.0.1887.20251502			
+npth	top	1	fails	fork	t-fork.c:41:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+klibc	top	0	fails	toolchain option	clang: error: unsupported option '-mno-sse' for target 'wasm32-unknown-linux-musl'			
+traceroute	top	0	fails	unclassified	make[1]: *** No rule to make target '-lm', needed by 'traceroute'.  Stop.			
+sudo	top	0	fails	anonymous mmap	mmap_alloc.c			
+z3	top	0	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+nghttp3	top	0	fails	shared library	wasm-ld: error: lib/CMakeFiles/nghttp3.dir/nghttp3_rcbuf.c.o: undefined symbol: __assert_fail			
+libxml2	dependency	356	builds					6537
+util-macros	dependency	94	builds					85
+bsd-compat-headers	dependency	92	builds					0
+xorgproto	dependency	72	builds					306
+libxt	dependency	60	builds					466
+libarchive	dependency	58	builds					13233
+libevent	dependency	58	builds					936
+graphene	dependency	49	builds					162
+xcb-util	dependency	43	builds					20
+hicolor-icon-theme	dependency	42	builds					54
+giflib	dependency	37	builds					541
+check	dependency	30	builds					213
+vulkan-headers	dependency	25	builds					13976
+libucontext	dependency	24	builds					1
+argp-standalone	dependency	21	builds					37
+musl-fts	dependency	19	builds					13
+oniguruma	dependency	17	builds					700
+speexdsp	dependency	14	builds					72
+xtrans	dependency	7	builds					6
+musl-obstack	dependency	5	builds					4
+dnssec-root	dependency	4	builds					0
+mpdecimal	dependency	4	builds					243
+iniparser	dependency	3	builds					25
+xcb-proto	dependency	3	builds					1050
+libunibreak	dependency	2	builds					150
+musl-legacy-error	dependency	2	builds					0
+bluez-headers	dependency	1	builds					0
+ckbcomp	dependency	1	builds					147
+libverto	dependency	1	builds					18
+lua5.4	dependency	136	fails	static link misses a library	wasm-ld: error: /usr/lib/libreadline.a(display.o): undefined symbol: tputs			
+icu	dependency	132	fails	cannot cross-compile	configure: error: Error! Cross compiling but no --with-cross-build option specified - please supply the path to an executable ICU's build root			
+wayland-protocols	dependency	90	fails	toolchain option	wasm-ld: error: unknown argument: --start-group		yes	
+libusb	dependency	87	fails	file or shared mmap	os/linux_usbfs.c:1696:11: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declar		yes	
+gstreamer	dependency	85	fails	no port for wasm32	libs/gst/helpers/ptp/meson.build:18:4: ERROR: Problem encountered: PTP not supported without Rust compiler			
+polkit	dependency	56	fails	missing dependency	meson.build:143:2: ERROR: Assert failed: Can't find expat library. Please install expat.			
+protobuf	dependency	48	fails	harness	fetches at build time			
+cups	dependency	46	fails	fork	ippeveps.c:826:14: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+tcl	dependency	46	fails	fork	/work/src/tcl8.6.17/unix/tclUnixPipe.c:539:8: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimpl			
+elogind	dependency	45	fails	missing dependency	meson.build:1241:10: ERROR: C prefer_static library 'm' not found			
+flac	dependency	38	fails	toolchain option	CMake: The install of the target requires changing an RPATH		yes	
+c-ares	dependency	32	fails	toolchain option	CMake: The install of the target requires changing an RPATH			
+libev	dependency	29	fails	file or shared mmap	./ev_iouring.c:322:38: error: call to undeclared function 'munmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declara		yes	
+iso-codes	dependency	23	fails	unclassified				
+libical	dependency	19	fails	configure, other	CMake Error at CMakeLists.txt:414 (message):   You requested to build with GObject introspection, but the necessary			
+xkeyboard-config	dependency	19	fails	unclassified	>>> PHASE build			
+mpg123	dependency	16	fails	other compile error	configure: error: One/some of your requested audio modules failed the test!			
+libaio	dependency	14	fails	assembly	<inline asm>:1:1: error: unknown directive			
+liburing	dependency	13	fails	file or shared mmap	./arch/generic/syscall.h:61:8: error: call to undeclared function 'mmap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-d		yes	
+utmps	dependency	12	fails	missing dependency	Package 'libskarnet' was not found			
+userspace-rcu	dependency	10	fails	no port for wasm32	../include/urcu/arch.h:161:2: error: "Cannot build: unrecognized architecture, see <urcu/arch.h>."			
+libdvdread	dependency	9	fails	missing dependency	configure: error: Package requirements (libdvdcss >= 1.2) were not met:			
+orc	dependency	8	fails	exec mapping	../orc/orccodemem.c:245:19: error: use of undeclared identifier 'PROT_READ'			
+talloc	dependency	6	fails	cannot cross-compile	ERROR: Mismatch between --build and --host. Please use --cross-compile instead			
+tdb	dependency	6	fails	cannot cross-compile	ERROR: Mismatch between --build and --host. Please use --cross-compile instead			
+musl-nscd	dependency	3	fails	fork	src/main.c:239:10: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]		yes	
+enca	dependency	2	fails	unclassified	./make_hash: 1: ~~: not found			
+tevent	dependency	2	fails	cannot cross-compile	ERROR: Mismatch between --build and --host. Please use --cross-compile instead			
+libeconf	dependency	1	fails	toolchain option	clang: error: unsupported option '-ffat-lto-objects' for target 'wasm32-unknown-linux-musl'		yes	
+libkcapi	dependency	1	fails	fork	test/kcapi-main.c:857:9: error: call to undeclared function 'fork'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declara			
