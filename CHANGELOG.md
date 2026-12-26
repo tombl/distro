@@ -101,6 +101,21 @@
   space, no longer loses that file.
 - Overlapping reads of a vsock connection each get their own bytes, in order,
   instead of taking each other's.
+- `new NodeFS()` throws if the directory does not exist. The error came later,
+  where nothing could catch it, and ended the Node process.
+- Aborting `guest.exec` or `guest.run` before the process has started keeps it
+  from starting. It ran anyway, and while eight others were running, the call
+  went on waiting for one of them to end.
+- `guest.fs.writeFile` with a stream fails when the machine or the session ends,
+  and cancels the stream. It waited for data that the stream might never have.
+- Aborting `guest.run` works while it waits for a background process that has the
+  command's output open.
+- Reading `FsFile.readable` with a BYOB reader ends at the end of the file instead
+  of waiting forever.
+- `abort()` on the writer of a TCP connection resets it at once, also while the
+  guest has no room for a write.
+- Writing to the `stdin` of a process after `close()` fails. The data was dropped,
+  and a stream piped there went on forever.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.

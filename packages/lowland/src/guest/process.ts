@@ -64,8 +64,8 @@ export interface ChildProcessInit {
  *
  * `stdin` is a `WritableStream`, `stdout` and `stderr` are
  * `ReadableStream`s, and `status` resolves when the process exits. The
- * process is an async disposable, so `await using` kills it and waits for
- * it to be reaped when the block ends.
+ * process is an async disposable, so `await using` kills it when the block
+ * ends.
  */
 export class ChildProcess implements AsyncDisposable {
   /** Process ID in the guest. */
@@ -160,6 +160,8 @@ export class ChildProcess implements AsyncDisposable {
         if (this.#stdin_error !== null) {
           return Promise.reject(this.#stdin_error);
         }
+        // Nothing takes the data any more, so a stream piped here must stop.
+        if (this.#stdin_stopped) return Promise.reject(new Error("the process is closed"));
         const data = chunk.slice();
         this.#stdin_tail = this.#stdin_tail
           .then(() => {
@@ -253,8 +255,10 @@ export class ChildProcess implements AsyncDisposable {
   }
 
   /**
-   * Kills the process with `SIGKILL` and waits for it to be reaped.
-   * Idempotent, and also called when an `await using` scope ends.
+   * Kills the process with `SIGKILL` and closes its streams. Idempotent, and
+   * also called when an `await using` scope ends. It does not wait for the
+   * process to be gone, which `status` tells: a program that computes without
+   * system calls does not notice the signal.
    */
   close(): Promise<void> {
     return (this.#close ??= this.#close_all());
