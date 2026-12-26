@@ -72,6 +72,9 @@ void Load(WasmCode* code) {
   if (slot == kNullAddress) {
     FATAL("can't load WebAssembly function %d", code->index());
   }
+  // The kernel has more slots than this. A larger one would be taken for an
+  // address in LoadWasmCode() and in the code that calls it.
+  CHECK_LT(slot, kFirstUnloadedCodeAddress);
   base::AsAtomic32::Release_Store(SlotOf(code), static_cast<uint32_t>(slot));
 }
 
@@ -115,7 +118,7 @@ void UnloadWasmCode(WasmCode* code) {
     case WasmCode::kWasmFunction:
     case WasmCode::kWasmToJsWrapper:
       if (uint32_t slot = *SlotOf(code)) {
-        tunmap(reinterpret_cast<tmap_slot>(slot), 1);
+        tunmap(reinterpret_cast<tmap_slot>(slot), 1, 0);
       }
       break;
     default:

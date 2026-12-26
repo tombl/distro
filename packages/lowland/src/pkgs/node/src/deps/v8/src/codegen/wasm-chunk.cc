@@ -69,7 +69,7 @@ void UnloadWithCode(Isolate* isolate, IndirectHandle<Code> code, Address slot,
       size, new Slots(reinterpret_cast<tmap_slot>(slot), count),
       [](void* data) {
         std::unique_ptr<Slots> slots(static_cast<Slots*>(data));
-        tunmap(slots->first, slots->second);
+        tunmap(slots->first, slots->second, 0);
       });
   destructor->external_memory_accounter_.Increase(
       reinterpret_cast<v8::Isolate*>(isolate), size);
