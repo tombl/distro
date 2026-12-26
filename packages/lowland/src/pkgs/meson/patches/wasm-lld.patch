@@ -1,0 +1,62 @@
+Know wasm-ld when Clang calls it, not only from Emscripten.
+
+It has most of ld.lld's arguments, but not --start-group.
+
+diff --git a/mesonbuild/compilers/mixins/clike.py b/mesonbuild/compilers/mixins/clike.py
+index 1116a35..0802f8d 100644
+--- a/mesonbuild/compilers/mixins/clike.py
++++ b/mesonbuild/compilers/mixins/clike.py
+@@ -24,7 +24,7 @@ from pathlib import Path
+ from ... import arglist
+ from ... import mesonlib
+ from ... import mlog
+-from ...linkers.linkers import GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker
++from ...linkers.linkers import GnuLikeDynamicLinkerMixin, LLVMWASMDynamicLinker, SolarisDynamicLinker, CompCertDynamicLinker
+ from ...mesonlib import as_posix, LibType
+ from .. import compilers
+ from ..compilers import CompileCheckMode
+@@ -81,7 +81,8 @@ class CLikeCompilerArgs(arglist.CompilerArgs):
+         # This covers all ld.bfd, ld.gold, ld.gold, and xild on Linux, which
+         # all act like (or are) gnu ld
+         # TODO: this could probably be added to the DynamicLinker instead
+-        if isinstance(self.compiler.linker, (GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker)):
++        if (isinstance(self.compiler.linker, (GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker))
++                and not isinstance(self.compiler.linker, LLVMWASMDynamicLinker)):
+             group_start = -1
+             group_end = -1
+             for i, each in enumerate(new):
+diff --git a/mesonbuild/linkers/detect.py b/mesonbuild/linkers/detect.py
+index 6556397..2534ad5 100644
+--- a/mesonbuild/linkers/detect.py
++++ b/mesonbuild/linkers/detect.py
+@@ -155,6 +155,8 @@ def guess_nix_linker(env: 'Environment', compiler: T.List[str], comp_class: T.Ty
+         lld_cls: T.Type[DynamicLinker]
+         if 'ld64.lld' in newerr:
+             lld_cls = linkers.LLVMLD64DynamicLinker
++        elif 'wasm-ld' in newerr:
++            lld_cls = linkers.LLVMWASMDynamicLinker
+         else:
+             lld_cls = linkers.LLVMDynamicLinker
+ 
+diff --git a/mesonbuild/linkers/linkers.py b/mesonbuild/linkers/linkers.py
+index 4784e8e..dd25a4e 100644
+--- a/mesonbuild/linkers/linkers.py
++++ b/mesonbuild/linkers/linkers.py
+@@ -1119,6 +1119,17 @@ class ZigCCDynamicLinker(LLVMDynamicLinker):
+         return []
+ 
+ 
++class LLVMWASMDynamicLinker(LLVMDynamicLinker):
++
++    """LLVM's wasm-ld, when Clang calls it rather than Emscripten.
++
++    It has most of ld.lld's arguments, but not --start-group: it always searches
++    archives as if they were in a group.
++    """
++
++    id = 'ld.wasm-lld'
++
++
+ class WASMDynamicLinker(GnuLikeDynamicLinkerMixin, PosixDynamicLinkerMixin, DynamicLinker):
+ 
+     """Emscripten's wasm-ld."""
