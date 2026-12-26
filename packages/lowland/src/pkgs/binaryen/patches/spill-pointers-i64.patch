@@ -1,0 +1,96 @@
+Make --spill-pointers spill i64 values too.
+
+With 32-bit pointers, LLVM copies a struct of two pointers as a single i64. If
+that is all that holds them across a call, a scan of the stack must find it.
+
+diff --git a/src/passes/SpillPointers.cpp b/src/passes/SpillPointers.cpp
+index 854f927..ff4d833 100644
+--- a/src/passes/SpillPointers.cpp
++++ b/src/passes/SpillPointers.cpp
+@@ -35,6 +35,12 @@
+ 
+ namespace wasm {
+ 
++// Whether a value of this type can hold a pointer. With 32-bit pointers an i64
++// can hold two, because LLVM copies a struct of that size as a single integer.
++static bool canHoldPointer(Type type, Type pointerType) {
++  return type == pointerType || type == Type::i64;
++}
++
+ // Make values held on the operand stack across calls visible to local liveness
+ // analysis. Only expressions with a possible pointer before a calling operand
+ // need to be rewritten, rather than flattening the entire function.
+@@ -67,7 +73,7 @@ struct LocalizePointerOperands
+         return;
+       }
+       needsLocals |= pointer && hasCalls.contains(child);
+-      pointer |= child->type == pointerType;
++      pointer |= canHoldPointer(child->type, pointerType);
+     }
+     if (!needsLocals) {
+       return;
+@@ -148,12 +154,7 @@ struct SpillPointers
+     // we only care about possible pointers
+     auto* func = getFunction();
+     PointerMap pointerMap;
+-    for (Index i = 0; i < func->getNumLocals(); i++) {
+-      if (func->getLocalType(i) == pointerType) {
+-        auto offset = pointerMap.size() * pointerType.getByteSize();
+-        pointerMap[i] = offset;
+-      }
+-    }
++    Index spillSize = 0;
+     // find calls and spill around them
+     bool spilled = false;
+     Index spillLocal = -1;
+@@ -185,8 +186,17 @@ struct SpillPointers
+         } else if (action.isOther()) {
+           std::vector<Index> toSpill;
+           for (auto index : live) {
+-            if (pointerMap.contains(index)) {
+-              toSpill.push_back(index);
++            auto type = func->getLocalType(index);
++            if (!canHoldPointer(type, pointerType)) {
++              continue;
++            }
++            toSpill.push_back(index);
++            // reserve space only for what is spilled
++            if (!pointerMap.contains(index)) {
++              auto size = type.getByteSize();
++              spillSize = (spillSize + size - 1) & -size;
++              pointerMap[index] = spillSize;
++              spillSize += size;
+             }
+           }
+           if (!toSpill.empty()) {
+@@ -210,10 +220,7 @@ struct SpillPointers
+     }
+     if (spilled) {
+       // get the stack space, and set the local to it
+-      ABI::getStackSpace(spillLocal,
+-                         func,
+-                         pointerType.getByteSize() * pointerMap.size(),
+-                         *getModule());
++      ABI::getStackSpace(spillLocal, func, spillSize, *getModule());
+     }
+   }
+ 
+@@ -263,13 +270,14 @@ struct SpillPointers
+     }
+     // add the spills
+     for (auto index : toSpill) {
++      auto type = func->getLocalType(index);
+       block->list.push_back(
+-        builder.makeStore(pointerType.getByteSize(),
++        builder.makeStore(type.getByteSize(),
+                           pointerMap[index],
+-                          pointerType.getByteSize(),
++                          type.getByteSize(),
+                           builder.makeLocalGet(spillLocal, pointerType),
+-                          builder.makeLocalGet(index, pointerType),
+-                          pointerType,
++                          builder.makeLocalGet(index, type),
++                          type,
+                           getModule()->memories[0]->name));
+     }
+     // add the (modified) call

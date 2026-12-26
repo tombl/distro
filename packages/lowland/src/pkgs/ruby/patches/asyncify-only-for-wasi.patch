@@ -1,0 +1,85 @@
+Ruby's Asyncify versions of setjmp(), main() and the stack scan are for WASI.
+Other WebAssembly targets can have the usual ones, as this one does.
+
+--- a/eval_intern.h
++++ b/eval_intern.h
+@@ -33,7 +33,7 @@ pass_passed_block_handler(rb_execution_context_t *ec)
+ #endif
+ 
+ #include <stdio.h>
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ #else
+ # include <setjmp.h>
+--- a/gc.c
++++ b/gc.c
+@@ -19,7 +19,7 @@
+ # include "ruby/ruby.h"
+ #endif
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ # include "wasm/machine.h"
+ #else
+@@ -2884,7 +2884,7 @@ rb_gc_location(VALUE value)
+     return gc_location_internal(rb_gc_get_objspace(), value);
+ }
+ 
+-#if defined(__wasm__)
++#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+ 
+ 
+ static VALUE *rb_stack_range_tmp[2];
+--- a/include/ruby/ruby.h
++++ b/include/ruby/ruby.h
+@@ -434,7 +434,7 @@ __extension__({ \
+     RUBY__ASAN_DEFAULT_OPTIONS \
+     /* RUBY_GLOBAL_SETUP end */
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ int rb_wasm_rt_start(int (*)(int, char **), int, char **);
+ # define ruby_start_main rb_wasm_rt_start
+ #else
+--- a/vm.c
++++ b/vm.c
+@@ -2766,7 +2766,7 @@ static inline VALUE
+ vm_exec_loop(rb_execution_context_t *ec, enum ruby_tag_type state, struct rb_vm_tag *tag, VALUE result);
+ 
+ // for non-Emscripten Wasm build, use vm_exec with optimized setjmp for runtime performance
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ 
+ struct rb_vm_exec_context {
+     rb_execution_context_t *const ec;
+@@ -2803,7 +2803,7 @@ vm_exec(rb_execution_context_t *ec)
+ 
+     _tag.retval = Qnil;
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+     struct rb_vm_exec_context ctx = {
+         .ec = ec,
+         .tag = &_tag,
+--- a/vm_core.h
++++ b/vm_core.h
+@@ -102,7 +102,7 @@ extern int ruby_assert_critical_section_entered;
+ #define RUBY_ASSERT_CRITICAL_SECTION_LEAVE()
+ #endif
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ #else
+ # include <setjmp.h>
+@@ -959,7 +959,7 @@ typedef void *rb_jmpbuf_t[5];
+   `RB_VM_TAG_JMPBUF_GET` transforms a `rb_vm_tag_jmpbuf_t` into a
+   `rb_jmpbuf_t` to be passed to `rb_setjmp/rb_longjmp`.
+ */
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ /*
+   WebAssembly target with Asyncify-based SJLJ needs
+   to capture the execution context by unwind/rewind-ing

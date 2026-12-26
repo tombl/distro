@@ -1,0 +1,185 @@
+CANNOT_FORK_WITH_PTHREAD already leaves out Process.fork. Leave out all that
+only a real fork() can do, so that Process.daemon and popen("-") say they aren't
+implemented, and have spawn start its child with clone(), as with vfork(): the
+child runs a function on a stack of its own, and execs.
+
+--- a/io.c
++++ b/io.c
+@@ -7778,7 +7778,7 @@ pipe_open(VALUE execarg_obj, const char *modestr, enum rb_io_mode fmode,
+         rb_execarg_parent_end(execarg_obj);
+     }
+     else {
+-# if defined(HAVE_WORKING_FORK)
++# if defined(HAVE_WORKING_FORK) && !defined(CANNOT_FORK_WITH_PTHREAD)
+         pid = rb_call_proc__fork();
+         if (pid == 0) {		/* child */
+             popen_redirect(&arg);
+@@ -7892,7 +7892,7 @@ static int
+ is_popen_fork(VALUE prog)
+ {
+     if (RSTRING_LEN(prog) == 1 && RSTRING_PTR(prog)[0] == '-') {
+-#if !defined(HAVE_WORKING_FORK)
++#if !defined(HAVE_WORKING_FORK) || defined(CANNOT_FORK_WITH_PTHREAD)
+         rb_raise(rb_eNotImpError,
+                  "fork() function is unimplemented on this machine");
+ #else
+--- a/process.c
++++ b/process.c
+@@ -1574,7 +1574,7 @@ after_exec(void)
+     rb_thread_start_timer_thread();
+ }
+ 
+-#if defined HAVE_WORKING_FORK || defined HAVE_DAEMON
++#if (defined(HAVE_WORKING_FORK) && !defined(CANNOT_FORK_WITH_PTHREAD)) || defined(HAVE_DAEMON)
+ static void
+ before_fork_ruby(void)
+ {
+@@ -1612,6 +1612,9 @@ release_fork_lock_after_fork(rb_pid_t pid)
+ 
+ #if defined(HAVE_WORKING_FORK)
+ 
++#ifdef CANNOT_FORK_WITH_PTHREAD
++# include <sched.h>
++#else
+ COMPILER_WARNING_PUSH
+ #if __has_warning("-Wdeprecated-declarations") || RBIMPL_COMPILER_IS(GCC)
+ COMPILER_WARNING_IGNORED(-Wdeprecated-declarations)
+@@ -1622,6 +1625,7 @@ rb_fork(void)
+     return fork();
+ }
+ COMPILER_WARNING_POP
++#endif
+ 
+ /* try_with_sh and exec_with_sh should be async-signal-safe. Actually it is.*/
+ #define try_with_sh(err, prog, argv, envp) ((err == ENOEXEC) ? exec_with_sh((prog), (argv), (envp)) : (void)0)
+@@ -4019,6 +4023,35 @@ disable_child_handler_fork_child(struct child_handler_disabler_state *old, char
+     return 0;
+ }
+ 
++struct async_signal_safe_child {
++    int *ep;
++    int (*chfunc)(void*, char *, size_t);
++    void *charg;
++    char *errmsg;
++    size_t errmsg_buflen;
++    struct child_handler_disabler_state *old;
++};
++
++NORETURN(static int async_signal_safe_child_main(void *arg));
++static int
++async_signal_safe_child_main(void *arg)
++{
++    const struct async_signal_safe_child *child = arg;
++    int ret;
++    close(child->ep[0]);
++    ret = disable_child_handler_fork_child(child->old, child->errmsg, child->errmsg_buflen); /* async-signal-safe */
++    if (ret == 0) {
++        ret = child->chfunc(child->charg, child->errmsg, child->errmsg_buflen);
++        if (!ret) _exit(EXIT_SUCCESS);
++    }
++    send_child_error(child->ep[1], child->errmsg, child->errmsg_buflen);
++#if EXIT_SUCCESS == 127
++    _exit(EXIT_FAILURE);
++#else
++    _exit(127);
++#endif
++}
++
+ static rb_pid_t
+ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+         int (*chfunc)(void*, char *, size_t), void *charg,
+@@ -4028,12 +4061,23 @@ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+     rb_pid_t pid;
+     volatile int try_gc = 1;
+     struct child_handler_disabler_state old;
++    struct async_signal_safe_child child = {ep, chfunc, charg, errmsg, errmsg_buflen, &old};
+     int err;
+ 
+     while (1) {
+         prefork();
+         disable_child_handler_before_fork(&old);
+ 
++#ifdef CANNOT_FORK_WITH_PTHREAD
++        /* As vfork(), but the child starts in a function, on a stack of its own. */
++        enum { child_stack_size = 256 * 1024 };
++        char *child_stack = malloc(child_stack_size);
++        pid = child_stack ?
++            clone(async_signal_safe_child_main, child_stack + child_stack_size,
++                  CLONE_VM | CLONE_VFORK | SIGCHLD, &child) : -1;
++        err = errno;
++        free(child_stack);
++#else
+         // Older versions of ASAN does not work with vfork
+         // See https://github.com/google/sanitizers/issues/925
+ #if defined(HAVE_WORKING_VFORK) && !defined(RUBY_ASAN_ENABLED)
+@@ -4044,22 +4088,10 @@ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+ #else
+         pid = rb_fork();
+ #endif
+-        if (pid == 0) {/* fork succeed, child process */
+-            int ret;
+-            close(ep[0]);
+-            ret = disable_child_handler_fork_child(&old, errmsg, errmsg_buflen); /* async-signal-safe */
+-            if (ret == 0) {
+-                ret = chfunc(charg, errmsg, errmsg_buflen);
+-                if (!ret) _exit(EXIT_SUCCESS);
+-            }
+-            send_child_error(ep[1], errmsg, errmsg_buflen);
+-#if EXIT_SUCCESS == 127
+-            _exit(EXIT_FAILURE);
+-#else
+-            _exit(127);
+-#endif
+-        }
++        if (pid == 0) /* fork succeed, child process */
++            async_signal_safe_child_main(&child);
+         err = errno;
++#endif
+         disable_child_handler_fork_parent(&old);
+         if (0 < pid) /* fork succeed, parent process */
+             return pid;
+@@ -4143,6 +4175,7 @@ rb_fork_async_signal_safe(int *status,
+     return result;
+ }
+ 
++#ifndef CANNOT_FORK_WITH_PTHREAD
+ rb_pid_t
+ rb_fork_ruby(int *status)
+ {
+@@ -4220,6 +4253,7 @@ rb_call_proc__fork(void)
+     }
+ }
+ #endif
++#endif
+ 
+ #if defined(HAVE_WORKING_FORK) && !defined(CANNOT_FORK_WITH_PTHREAD)
+ /*
+@@ -6959,7 +6993,7 @@ proc_setmaxgroups(VALUE obj, VALUE val)
+ #define proc_setmaxgroups rb_f_notimplement
+ #endif
+ 
+-#if defined(HAVE_DAEMON) || (defined(HAVE_WORKING_FORK) && defined(HAVE_SETSID))
++#if defined(HAVE_DAEMON) || (defined(HAVE_WORKING_FORK) && !defined(CANNOT_FORK_WITH_PTHREAD) && defined(HAVE_SETSID))
+ static int rb_daemon(int nochdir, int noclose);
+ 
+ /*
+--- a/ruby.c
++++ b/ruby.c
+@@ -2041,7 +2041,7 @@ tty_enabled(void)
+     if (!(m & ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 0;
+     return 1;
+ }
+-#elif !defined(HAVE_WORKING_FORK)
++#elif !defined(HAVE_WORKING_FORK) || defined(CANNOT_FORK_WITH_PTHREAD)
+ # define tty_enabled() 0
+ #endif
+ 
+@@ -2090,7 +2090,7 @@ show_help(const char *progname, int help)
+             const char *columns_env = getenv("COLUMNS");
+             if (columns_env) columns = atoi(columns_env);
+             VALUE pager = rb_str_new_cstr(pager_env);
+-#ifdef HAVE_WORKING_FORK
++#if defined(HAVE_WORKING_FORK) && !defined(CANNOT_FORK_WITH_PTHREAD)
+             int fds[2];
+             if (rb_pipe(fds) == 0) {
+                 rb_pid_t pid = rb_fork_ruby(NULL);

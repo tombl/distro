@@ -1,0 +1,101 @@
+Compaction protects the pages of objects it has moved, to notice when sweeping
+reads one. Without mprotect(), sweep every page before moving anything instead,
+so that nothing reads them.
+
+--- a/gc/default/default.c
++++ b/gc/default/default.c
+@@ -177,6 +177,15 @@ static RB_THREAD_LOCAL_SPECIFIER int malloc_increase_local;
+ #endif
+ #endif
+ 
++/* Compaction needs a read barrier only because freeing an object can read ones
++ * that have moved. Without memory protection, sweep every page before moving
++ * anything. */
++#if defined(HAVE_MMAP) || defined(_WIN32)
++# define GC_COMPACTION_READ_BARRIER 1
++#else
++# define GC_COMPACTION_READ_BARRIER 0
++#endif
++
+ #ifndef PRINT_ENTER_EXIT_TICK
+ # define PRINT_ENTER_EXIT_TICK 0
+ #endif
+@@ -3170,7 +3179,7 @@ protect_page_body(struct heap_page_body *body, DWORD protect)
+     DWORD old_protect;
+     return VirtualProtect(body, HEAP_PAGE_SIZE, protect, &old_protect) != 0;
+ }
+-#elif defined(__wasi__)
++#elif defined(__wasi__) || !defined(HAVE_MMAP)
+ // wasi-libc's mprotect emulation does not support PROT_NONE
+ enum {HEAP_PAGE_LOCK, HEAP_PAGE_UNLOCK};
+ #define protect_page_body(body, protect) 1
+@@ -3261,11 +3270,11 @@ gc_unprotect_pages(rb_objspace_t *objspace, rb_heap_t *heap)
+ }
+ 
+ static void gc_update_references(rb_objspace_t *objspace);
+-#if GC_CAN_COMPILE_COMPACTION
++#if GC_CAN_COMPILE_COMPACTION && GC_COMPACTION_READ_BARRIER
+ static void invalidate_moved_page(rb_objspace_t *objspace, struct heap_page *page);
+ #endif
+ 
+-#if defined(__MINGW32__) || defined(_WIN32)
++#if defined(__MINGW32__) || defined(_WIN32) || !GC_COMPACTION_READ_BARRIER
+ # define GC_COMPACTION_SUPPORTED 1
+ #else
+ /* If not MinGW, Windows, or does not have mmap, we cannot use mprotect for
+@@ -3273,7 +3282,7 @@ static void invalidate_moved_page(rb_objspace_t *objspace, struct heap_page *pag
+ # define GC_COMPACTION_SUPPORTED (GC_CAN_COMPILE_COMPACTION && HEAP_PAGE_ALLOC_USE_MMAP)
+ #endif
+ 
+-#if GC_CAN_COMPILE_COMPACTION
++#if GC_CAN_COMPILE_COMPACTION && GC_COMPACTION_READ_BARRIER
+ static void
+ read_barrier_handler(uintptr_t address)
+ {
+@@ -3299,7 +3308,7 @@ read_barrier_handler(uintptr_t address)
+ }
+ #endif
+ 
+-#if !GC_CAN_COMPILE_COMPACTION
++#if !GC_CAN_COMPILE_COMPACTION || !GC_COMPACTION_READ_BARRIER
+ static void
+ uninstall_handlers(void)
+ {
+@@ -4023,7 +4032,7 @@ rb_gc_impl_location(void *objspace_ptr, VALUE value)
+     return destination;
+ }
+ 
+-#if GC_CAN_COMPILE_COMPACTION
++#if GC_CAN_COMPILE_COMPACTION && GC_COMPACTION_READ_BARRIER
+ static void
+ invalidate_moved_plane(rb_objspace_t *objspace, struct heap_page *page, uintptr_t p, bits_t bitset)
+ {
+@@ -5579,9 +5588,11 @@ gc_compact_move(rb_objspace_t *objspace, rb_heap_t *heap, VALUE src)
+         /* The page of src could be partially compacted, so it may contain
+          * T_MOVED. Sweeping a page may read objects on this page, so we
+          * need to lock the page. */
++#if GC_COMPACTION_READ_BARRIER
+         lock_page_body(objspace, GET_PAGE_BODY(src));
+         gc_sweep_page(objspace, dest_pool, &ctx);
+         unlock_page_body(objspace, GET_PAGE_BODY(src));
++#endif
+ 
+         if (dest_pool->sweeping_page->free_slots > 0) {
+             heap_add_freepage(dest_pool, dest_pool->sweeping_page);
+@@ -5685,6 +5696,16 @@ static void
+ gc_sweep_compact(rb_objspace_t *objspace)
+ {
+     gc_compact_start(objspace);
++#if !GC_COMPACTION_READ_BARRIER
++    for (int i = 0; i < HEAP_COUNT; i++) {
++        rb_heap_t *heap = &heaps[i];
++        struct heap_page *page;
++        ccan_list_for_each(&heap->pages, page, page_node) {
++            struct gc_sweep_context ctx = {.page = page};
++            gc_sweep_page(objspace, heap, &ctx);
++        }
++    }
++#endif
+ #if RGENGC_CHECK_MODE >= 2
+     gc_verify_internal_consistency(objspace);
+ #endif

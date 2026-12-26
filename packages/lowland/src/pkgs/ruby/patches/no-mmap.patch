@@ -1,0 +1,180 @@
+Without mmap(), take fiber stacks from posix_memalign(), read source files, and
+leave out IO::Buffer.map. A large IO::Buffer is internal, as a small one is.
+musl's <unistd.h> claims _POSIX_MAPPED_FILES here, so Prism has to be told.
+cont.c also has the last of Asyncify that is only for WASI.
+
+--- a/cont.c
++++ b/cont.c
+@@ -481,6 +481,12 @@ fiber_pool_allocate_memory(size_t * count, size_t stride)
+         }
+ #else
+         errno = 0;
++#ifndef HAVE_MMAP
++        void * base;
++        errno = posix_memalign(&base, RB_PAGE_SIZE, (*count)*stride);
++        if (!errno) return base;
++        *count = (*count) >> 1;
++#else
+         size_t mmap_size = (*count)*stride;
+         void * base = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, FIBER_STACK_FLAGS, -1, 0);
+ 
+@@ -498,6 +504,7 @@ fiber_pool_allocate_memory(size_t * count, size_t stride)
+ #endif
+             return base;
+         }
++#endif
+ #endif
+     }
+ 
+@@ -565,7 +572,7 @@ fiber_pool_expand(struct fiber_pool * fiber_pool, size_t count)
+             errno = error;
+             return NULL;
+         }
+-#elif defined(__wasi__)
++#elif defined(__wasi__) || !defined(HAVE_MMAP)
+         // wasi-libc's mprotect emulation doesn't support PROT_NONE.
+         (void)page;
+ #else
+@@ -653,6 +660,8 @@ fiber_pool_allocation_free(struct fiber_pool_allocation * allocation)
+ 
+ #ifdef _WIN32
+     VirtualFree(allocation->base, 0, MEM_RELEASE);
++#elif !defined(HAVE_MMAP)
++    free(allocation->base);
+ #else
+     munmap(allocation->base, allocation->stride * allocation->count);
+ #endif
+@@ -795,7 +804,7 @@ fiber_pool_stack_free(struct fiber_pool_stack * stack)
+     // In addition, it's actually slightly desirable to not do anything here,
+     // but that results in higher memory usage.
+ 
+-#ifdef __wasi__
++#if defined(__wasi__) || !defined(HAVE_MMAP)
+     // WebAssembly doesn't support madvise, so we just don't do anything.
+ #elif VM_CHECK_MODE > 0 && defined(MADV_DONTNEED)
+     if (!advice) advice = MADV_DONTNEED;
+@@ -1595,7 +1604,7 @@ cont_restore_thread(rb_context_t *cont)
+             rb_raise(rb_eRuntimeError, "can't call across trace_func");
+         }
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+         if (th->ec->tag != sec->tag) {
+             /* find the lowest common ancestor tag of the current EC and the saved EC */
+ 
+--- a/io_buffer.c
++++ b/io_buffer.c
+@@ -62,6 +62,7 @@ struct rb_io_buffer {
+     VALUE source;
+ };
+ 
++#if defined(HAVE_MMAP) || defined(_WIN32)
+ static inline void *
+ io_buffer_map_memory(size_t size, int flags)
+ {
+@@ -166,6 +167,7 @@ io_buffer_map_file(struct rb_io_buffer *buffer, int descriptor, size_t size, rb_
+     buffer->flags |= RB_IO_BUFFER_MAPPED;
+     buffer->flags |= RB_IO_BUFFER_FILE;
+ }
++#endif
+ 
+ static void
+ io_buffer_experimental(void)
+@@ -205,9 +207,11 @@ io_buffer_initialize(VALUE self, struct rb_io_buffer *buffer, void *base, size_t
+         if (flags & RB_IO_BUFFER_INTERNAL) {
+             base = calloc(size, 1);
+         }
++#if defined(HAVE_MMAP) || defined(_WIN32)
+         else if (flags & RB_IO_BUFFER_MAPPED) {
+             base = io_buffer_map_memory(size, flags);
+         }
++#endif
+ 
+         if (!base) {
+             rb_raise(rb_eIOBufferAllocationError, "Could not allocate buffer!");
+@@ -236,6 +240,7 @@ io_buffer_free(struct rb_io_buffer *buffer)
+             free(buffer->base);
+         }
+ 
++#if defined(HAVE_MMAP) || defined(_WIN32)
+         if (buffer->flags & RB_IO_BUFFER_MAPPED) {
+ #ifdef _WIN32
+             if (buffer->flags & RB_IO_BUFFER_FILE) {
+@@ -248,6 +253,7 @@ io_buffer_free(struct rb_io_buffer *buffer)
+             munmap(buffer->base, buffer->size);
+ #endif
+         }
++#endif
+ 
+         // Previously we had this, but we found out due to the way GC works, we
+         // can't refer to any other Ruby objects here.
+@@ -653,6 +659,7 @@ rb_io_buffer_new(void *base, size_t size, enum rb_io_buffer_flags flags)
+     return instance;
+ }
+ 
++#if defined(HAVE_MMAP) || defined(_WIN32)
+ VALUE
+ rb_io_buffer_map(VALUE io, size_t size, rb_off_t offset, enum rb_io_buffer_flags flags)
+ {
+@@ -771,14 +778,19 @@ io_buffer_map(int argc, VALUE *argv, VALUE klass)
+ 
+     return rb_io_buffer_map(io, size, offset, flags);
+ }
++#else
++# define io_buffer_map rb_f_notimplement
++#endif
+ 
+ // Compute the optimal allocation flags for a buffer of the given size.
+ static inline enum rb_io_buffer_flags
+ io_flags_for_size(size_t size)
+ {
++#if defined(HAVE_MMAP) || defined(_WIN32)
+     if (size >= RUBY_IO_BUFFER_PAGE_SIZE) {
+         return RB_IO_BUFFER_MAPPED;
+     }
++#endif
+ 
+     return RB_IO_BUFFER_INTERNAL;
+ }
+--- a/prism/defines.h
++++ b/prism/defines.h
+@@ -125,7 +125,7 @@
+ #   define PRISM_HAS_MMAP
+ #else
+ #   include <unistd.h>
+-#   ifdef _POSIX_MAPPED_FILES
++#   if defined(_POSIX_MAPPED_FILES) && !defined(__wasm__)
+ #       define PRISM_HAS_MMAP
+ #   endif
+ #endif
+--- a/prism/util/pm_string.c
++++ b/prism/util/pm_string.c
+@@ -157,7 +157,7 @@ pm_string_mapped_init(pm_string_t *string, const char *filepath) {
+ 
+     *string = (pm_string_t) { .type = PM_STRING_MAPPED, .source = source, .length = (size_t) file_size };
+     return PM_STRING_INIT_SUCCESS;
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(PRISM_HAS_MMAP)
+     // Open the file for reading
+     int fd = open(filepath, O_RDONLY);
+     if (fd == -1) {
+@@ -373,7 +373,7 @@ pm_string_free(pm_string_t *string) {
+     } else if (string->type == PM_STRING_MAPPED && string->length) {
+ #if defined(_WIN32)
+         UnmapViewOfFile(memory);
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(PRISM_HAS_MMAP)
+         munmap(memory, string->length);
+ #endif
+ #endif /* PRISM_HAS_MMAP */
+--- a/prism_compile.c
++++ b/prism_compile.c
+@@ -11306,7 +11306,7 @@ pm_read_file(pm_string_t *string, const char *filepath)
+ 
+     *string = (pm_string_t) { .type = PM_STRING_MAPPED, .source = source, .length = (size_t) file_size };
+     return PM_STRING_INIT_SUCCESS;
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(PRISM_HAS_MMAP)
+     // Open the file for reading
+     const int open_mode = O_RDONLY | O_NONBLOCK;
+     int fd = open(filepath, open_mode);
