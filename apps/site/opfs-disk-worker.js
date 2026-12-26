@@ -21,11 +21,31 @@ async function openAccessHandle(handle) {
   }
 }
 
+// Takes the first capacity that the browser has room for. After WebKit refused
+// one, it can refuse smaller ones too, so skip those that its estimate rules
+// out; it also reserves up to 128 MiB more than a file's size. Chromium's
+// estimate can be far too high, and it either throws for a capacity that is too
+// large or leaves the file as it was.
+async function resize(access, capacities) {
+  const { quota, usage } = await navigator.storage.estimate();
+  const room = quota - usage + access.getSize() - 128 * 1024 * 1024;
+  for (const capacity of capacities) {
+    if (capacity > room) continue;
+    try {
+      access.truncate(capacity);
+    } catch (error) {
+      if (error?.name !== "QuotaExceededError") throw error;
+    }
+    if (access.getSize() === capacity) return;
+  }
+  throw new Error("The browser has no room for a disk");
+}
+
 // A setup failure, such as the disk being open in another tab, must reach
 // workerDevice() on the page with its name and message.
 try {
   const access = await openAccessHandle(configuration.handle);
-  if (configuration.capacity !== undefined) access.truncate(configuration.capacity);
+  if (configuration.capacities) await resize(access, configuration.capacities);
   const capacity = access.getSize();
 
   serveDevice(

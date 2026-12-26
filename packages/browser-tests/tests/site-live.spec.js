@@ -120,6 +120,8 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m, { timeout: 15_000 });
   await expectOutput(page, /^installed-root-ready$/m);
+  await run(installedInput, `awk '$4 == "vda" { print "disk-" $3 / 1024 }' /proc/partitions`);
+  await expectOutput(page, /^disk-1024$/m);
   await run(
     installedInput,
     'test "$PWD" = /root && test "$TERM" = xterm-256color && grep -qx ID=lowland /etc/os-release && printf \'installed-env-%s\\n\' ok',
@@ -144,6 +146,16 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   const repairedInput = await waitForGuest(page);
   await run(repairedInput, "mount | grep ' on / type'");
   await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m);
+});
+
+test("offers a smaller disk when the browser has no room for the usual one", async ({ page }) => {
+  const { origin } = new URL(process.env.SITE_BASE_URL);
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 400 * 1024 * 1024 });
+  await page.goto("/?webgl=0");
+  const input = await waitForShell(page);
+  await run(input, `awk '$4 == "vdb" { print "disk-" $3 / 1024 }' /proc/partitions`);
+  await expectOutput(page, /^disk-256$/m);
 });
 
 test("boots without a disk to install to while another tab has it", async ({ page, context }) => {
