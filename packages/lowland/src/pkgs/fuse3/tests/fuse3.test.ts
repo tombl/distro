@@ -62,7 +62,9 @@ ${ended("passthrough")}`);
   await t.test("in the foreground, and through mount", async () => {
     await guest.sh(`hello -f /mnt & pid=$!
 until [ -e /mnt/hello ]; do kill -0 $pid; sleep .1; done
-kill $pid; wait $pid
+kill $pid; code=0; wait $pid || code=$?
+# What fuse_main() returns after a signal.
+test $code = 8
 ! [ -e /mnt/hello ]
 mount.fuse3 hello /mnt
 [ -e /mnt/hello ]
