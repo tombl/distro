@@ -1,0 +1,37 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -18,7 +18,7 @@
+ members = [".", "crates/*"]
+ 
+ [dependencies]
+-blake3 = { version = "1.5.0", features = ["mmap", "rayon", "serde"] }
++blake3 = { version = "1.5.0", features = ["rayon", "serde"] }
+ camino = { version = "1.0.4", features = ["serde1"] }
+ chrono = "0.4.38"
+ clap = { version = "4.0.0", features = ["derive", "env", "string", "wrap_help"] }
+--- a/src/function.rs
++++ b/src/function.rs
+@@ -215,8 +215,8 @@
+ fn blake3_file(context: Context, path: &str) -> StringResult {
+   let path = context.execution_context.working_directory().join(path);
+   let mut hasher = blake3::Hasher::new();
+-  hasher
+-    .update_mmap_rayon(&path)
++  File::open(&path)
++    .and_then(|file| hasher.update_reader(file).map(|_| ()))
+     .map_err(|err| format!("failed to hash `{path}`: {err}"))?;
+   Ok(hasher.finalize().to_string())
+ }
+--- a/src/hash.rs
++++ b/src/hash.rs
+@@ -7,8 +7,8 @@
+   pub(crate) fn file(path: &Utf8Path) -> RunResult<Self> {
+     let mut hasher = blake3::Hasher::new();
+ 
+-    hasher
+-      .update_mmap_rayon(path)
++    File::open(path)
++      .and_then(|file| hasher.update_reader(file).map(|_| ()))
+       .map_err(|source| Error::FilesystemIo {
+         source,
+         path: path.into(),
