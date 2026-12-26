@@ -50,4 +50,7 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
   expect(await page.evaluate(() => fetch("/app.js").then((response) => response.text()))).toContain(
     "guestAgent",
   );
+
+  await page.goto("/");
+  await expect(page.locator("body")).toHaveText("local boot");
 });

@@ -44,7 +44,8 @@ async function bootFile(pathname) {
 
 async function liveRequest(event, url) {
   if (url.searchParams.get("live") === "1") return true;
-  if (!event.clientId) return false;
+  // Chromium gives a new page the page being left as its client.
+  if (event.request.mode === "navigate" || !event.clientId) return false;
   const client = await self.clients.get(event.clientId);
   return client !== undefined && new URL(client.url).searchParams.get("live") === "1";
 }
