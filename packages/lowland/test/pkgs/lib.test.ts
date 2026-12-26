@@ -204,6 +204,13 @@ test("a package only hides files of the packages it replaces", async () => {
   await assert.rejects(x(base, app, tool, top), /conflicting entries at \/x\n/);
   const wide = files_of("wide", { "/x": "wide" }, replaces("base", "app", "tool"));
   await assert.rejects(x(base, app, top, wide), /conflicting entries at \/x\n/);
+  // A third package that hides one of the two leaves the conflict there.
+  const unrelated = replaces("unrelated");
+  const second = files_of("second", { "/x": "second" }, unrelated);
+  const third = files_of("third", { "/x": "second" }, replaces("other"));
+  const rest = files_of("unrelated", {});
+  await assert.rejects(x(other, second, rest), /conflicting entries at \/x\n/);
+  await assert.rejects(x(other, second, rest, third), /conflicting entries at \/x\n/);
   // Files they agree on are no conflict.
   const same = files_of("same", { "/x": "app" });
   assert.equal(await x(files_of("base", { "/b": "b" }), same, app), "app");

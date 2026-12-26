@@ -109,27 +109,27 @@ function combine(packages: readonly Installable[]): Artifact {
     }
     return result;
   };
-  const layered = (members: Iterable<Installable>): Artifact[] => {
-    // Packages can share an output, such as an empty one.
-    const layers: Set<Artifact>[] = [];
-    for (const pkg of members) (layers[depth(pkg)] ??= new Set()).add(pkg.output);
-    return layers.filter(Boolean).map((outputs) => union(...outputs));
-  };
+  const layers: Installable[][] = [];
+  for (const pkg of closure) (layers[depth(pkg)] ??= []).push(pkg);
 
-  // A layer would also hide the files of packages this one doesn't replace.
-  // Combining it strictly with those makes a conflict an error. The layers
-  // come after and hold all the same files, so the result is theirs alone.
+  // union() finds the conflicts within a layer. A layer also hides files of
+  // the ones below, so each package is combined with those it doesn't replace
+  // there, only to find conflicts: the layers come after, with the same files.
   const checks: Artifact[] = [];
-  for (const pkg of closure) {
-    if (depth(pkg) === 0) continue;
-    const others = [...closure].filter(
-      (other) =>
-        other !== pkg && !replaced.get(pkg)!.includes(other) && !replaced.get(other)!.includes(pkg),
-    );
-    if (others.length) checks.push(union(pkg.output, merge(...layered(others))));
-  }
-  const layers = layered(closure);
-  return layers.length > 1 ? merge(...checks, ...layers) : (layers[0] ?? union());
+  for (const [i, layer] of layers.entries())
+    for (const pkg of layer)
+      for (const below of layers.slice(0, i)) {
+        const others = below.filter((other) => !replaced.get(pkg)!.includes(other));
+        if (others.length) checks.push(outputs_of([pkg, ...others]));
+      }
+  return layers.length > 1
+    ? merge(...checks, ...layers.map(outputs_of))
+    : outputs_of(layers[0] ?? []);
+}
+
+/** The outputs of packages that don't replace each other. They can share one, such as an empty one. */
+function outputs_of(packages: readonly Installable[]): Artifact {
+  return union(...new Set(packages.map(({ output }) => output)));
 }
 
 /** Whether a package's `replaces` names another, at a version it has. */
