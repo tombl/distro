@@ -153,6 +153,8 @@ export class FsFile implements AsyncDisposable {
         if (length === null) {
           await this.close();
           controller.close();
+          // A reader with its own buffer waits until it gets that back.
+          controller.byobRequest?.respond(0);
         } else {
           controller.enqueue(buffer.subarray(0, length));
         }
