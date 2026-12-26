@@ -1,0 +1,85 @@
+Start the pager with clone().
+
+The child waits until it has the terminal before it runs the pager, which
+posix_spawn() can't do.
+
+diff --git a/main.c b/main.c
+index c5a7cff..fc977b7 100644
+--- a/main.c
++++ b/main.c
+@@ -35,6 +35,9 @@
+ #include <fcntl.h>
+ #include <glob.h>
+ #include <limits.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #if HAVE_SANDBOX_INIT
+ #include <sandbox.h>
+ #endif
+@@ -111,6 +114,7 @@ static	void		  passthrough(int, int);
+ static	void		  process_onefile(struct mparse *, struct manpage *,
+ 				int, struct outstate *, struct manconf *);
+ static	void		  run_pager(struct outstate *, char *);
++static	int		  exec_pager(void *);
+ static	pid_t		  spawn_pager(struct outstate *, char *);
+ static	void		  usage(enum argmode) __attribute__((__noreturn__));
+ static	int		  woptions(char *, enum mandoc_os *, int *);
+@@ -1274,7 +1278,6 @@ run_pager(struct outstate *outst, char *tag_target)
+ static pid_t
+ spawn_pager(struct outstate *outst, char *tag_target)
+ {
+-	const struct timespec timeout = { 0, 100000000 };  /* 0.1s */
+ #define MAX_PAGER_ARGS 16
+ 	char		*argv[MAX_PAGER_ARGS];
+ 	const char	*pager;
+@@ -1341,12 +1344,25 @@ spawn_pager(struct outstate *outst, char *tag_target)
+ 	}
+ 	argv[argc] = NULL;
+ 
+-	switch (pager_pid = fork()) {
++	/*
++	 * A WebAssembly function cannot return a second time in the
++	 * child, as fork(2) needs.  With clone(2), the copy of the
++	 * process starts in a function, on a copy of the stack.
++	 */
++
++#ifdef __wasm__
++#define PAGER_STACK_SIZE 65536
++	cp = mandoc_malloc(PAGER_STACK_SIZE);
++	pager_pid = clone(exec_pager, cp + PAGER_STACK_SIZE, SIGCHLD, argv);
++	free(cp);
++#else
++	if ((pager_pid = fork()) == 0)
++		_exit(exec_pager(argv));
++#endif
++	switch (pager_pid) {
+ 	case -1:
+ 		mandoc_msg(MANDOCERR_FORK, 0, 0, "%s", strerror(errno));
+ 		exit(mandoc_msg_getrc());
+-	case 0:
+-		break;
+ 	default:
+ 		(void)setpgid(pager_pid, 0);
+ 		(void)tcsetpgrp(STDOUT_FILENO, pager_pid);
+@@ -1360,6 +1376,13 @@ spawn_pager(struct outstate *outst, char *tag_target)
+ 		outst->tag_files->pager_pid = pager_pid;
+ 		return pager_pid;
+ 	}
++}
++
++static int
++exec_pager(void *arg)
++{
++	const struct timespec timeout = { 0, 100000000 };  /* 0.1s */
++	char		**argv = arg;
+ 
+ 	/*
+ 	 * The child process becomes the pager.
+@@ -1371,5 +1394,5 @@ spawn_pager(struct outstate *outst, char *tag_target)
+ 
+ 	execvp(argv[0], argv);
+ 	mandoc_msg(MANDOCERR_EXEC, 0, 0, "%s: %s", argv[0], strerror(errno));
+-	_exit(mandoc_msg_getrc());
++	return mandoc_msg_getrc();
+ }

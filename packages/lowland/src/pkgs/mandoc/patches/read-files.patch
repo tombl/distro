@@ -1,0 +1,269 @@
+Read files instead of mapping them.
+
+Manual pages take the path that standard input has always taken. The database
+is read into memory as a whole, and makewhatis compares two of them with stdio.
+
+diff --git a/dbm_map.c b/dbm_map.c
+index 87c085d..77a94b9 100644
+--- a/dbm_map.c
++++ b/dbm_map.c
+@@ -20,7 +20,6 @@
+  */
+ #include "config.h"
+ 
+-#include <sys/mman.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ 
+@@ -61,6 +60,8 @@ dbm_map(const char *fname)
+ {
+ 	int		 save_errno;
+ 	const int32_t	*magic;
++	off_t		 off;
++	ssize_t		 ssz;
+ 
+ 	if ((ifd = open(fname, O_RDONLY)) == -1)
+ 		return -1;
+@@ -75,9 +76,15 @@ dbm_map(const char *fname)
+ 		errno = EFBIG;
+ 		goto fail;
+ 	}
+-	if ((dbm_base = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED,
+-	    ifd, 0)) == MAP_FAILED)
++	if ((dbm_base = malloc(st.st_size)) == NULL)
+ 		goto fail;
++	for (off = 0; off < st.st_size; off += ssz) {
++		ssz = read(ifd, dbm_base + off, st.st_size - off);
++		if (ssz == 0)
++			errno = EFTYPE;  /* The file got shorter. */
++		if (ssz <= 0)
++			goto fail;
++	}
+ 	magic = dbm_getint(0);
+ 	if (be32toh(*magic) != MANDOCDB_MAGIC) {
+ 		if (strncmp(dbm_base, "SQLite format 3", 15))
+@@ -119,6 +126,8 @@ dbm_map(const char *fname)
+ 
+ fail:
+ 	save_errno = errno;
++	free(dbm_base);
++	dbm_base = NULL;
+ 	close(ifd);
+ 	errno = save_errno;
+ 	return -1;
+@@ -127,8 +136,7 @@ fail:
+ void
+ dbm_unmap(void)
+ {
+-	if (munmap(dbm_base, st.st_size) == -1)
+-		warn("dbm_unmap: munmap");
++	free(dbm_base);
+ 	if (close(ifd) == -1)
+ 		warn("dbm_unmap: close");
+ 	dbm_base = (char *)-1;
+diff --git a/mandocdb.c b/mandocdb.c
+index a3360fe..1e320ef 100644
+--- a/mandocdb.c
++++ b/mandocdb.c
+@@ -21,7 +21,6 @@
+ #include "config.h"
+ 
+ #include <sys/types.h>
+-#include <sys/mman.h>
+ #include <sys/stat.h>
+ 
+ #include <assert.h>
+@@ -2202,10 +2201,9 @@ dbprune(struct dba *dba)
+ static void
+ dbwrite(struct dba *dba)
+ {
+-	struct stat	 sb1, sb2;
+-	char		 tfn[33], *cp1, *cp2;
+-	off_t		 i;
+-	int		 fd1, fd2;
++	FILE		*f1, *f2;
++	char		 tfn[33];
++	int		 ch;
+ 
+ 	/*
+ 	 * Do not write empty databases, and delete existing ones
+@@ -2244,44 +2242,29 @@ dbwrite(struct dba *dba)
+ 		say("", "&%s", tfn);
+ 		return;
+ 	}
+-	cp1 = cp2 = MAP_FAILED;
+-	fd1 = fd2 = -1;
++	f1 = f2 = NULL;
+ 	(void)strlcat(tfn, "/" MANDOC_DB, sizeof(tfn));
+ 	if (dba_write(tfn, dba) == -1) {
+ 		say(tfn, "&dba_write");
+ 		goto err;
+ 	}
+-	if ((fd1 = open(MANDOC_DB, O_RDONLY, 0)) == -1) {
+-		say(MANDOC_DB, "&open");
++	if ((f1 = fopen(MANDOC_DB, "r")) == NULL) {
++		say(MANDOC_DB, "&fopen");
+ 		goto err;
+ 	}
+-	if ((fd2 = open(tfn, O_RDONLY, 0)) == -1) {
+-		say(tfn, "&open");
++	if ((f2 = fopen(tfn, "r")) == NULL) {
++		say(tfn, "&fopen");
+ 		goto err;
+ 	}
+-	if (fstat(fd1, &sb1) == -1) {
+-		say(MANDOC_DB, "&fstat");
+-		goto err;
+-	}
+-	if (fstat(fd2, &sb2) == -1) {
+-		say(tfn, "&fstat");
+-		goto err;
+-	}
+-	if (sb1.st_size != sb2.st_size)
+-		goto err;
+-	if ((cp1 = mmap(NULL, sb1.st_size, PROT_READ, MAP_PRIVATE,
+-	    fd1, 0)) == MAP_FAILED) {
+-		say(MANDOC_DB, "&mmap");
+-		goto err;
+-	}
+-	if ((cp2 = mmap(NULL, sb2.st_size, PROT_READ, MAP_PRIVATE,
+-	    fd2, 0)) == MAP_FAILED) {
+-		say(tfn, "&mmap");
+-		goto err;
+-	}
+-	for (i = 0; i < sb1.st_size; i++)
+-		if (cp1[i] != cp2[i])
++	do {
++		ch = getc(f1);
++		if (ch != getc(f2))
+ 			goto err;
++	} while (ch != EOF);
++	if (ferror(f1) || ferror(f2)) {
++		say(MANDOC_DB, "&getc");
++		goto err;
++	}
+ 	goto out;
+ 
+ err:
+@@ -2289,14 +2272,10 @@ err:
+ 	say(MANDOC_DB, "Data changed, but cannot replace database");
+ 
+ out:
+-	if (cp1 != MAP_FAILED)
+-		munmap(cp1, sb1.st_size);
+-	if (cp2 != MAP_FAILED)
+-		munmap(cp2, sb2.st_size);
+-	if (fd1 != -1)
+-		close(fd1);
+-	if (fd2 != -1)
+-		close(fd2);
++	if (f1 != NULL)
++		fclose(f1);
++	if (f2 != NULL)
++		fclose(f2);
+ 	unlink(tfn);
+ 	*strrchr(tfn, '/') = '\0';
+ 	rmdir(tfn);
+diff --git a/read.c b/read.c
+index 5b33edb..f587f9c 100644
+--- a/read.c
++++ b/read.c
+@@ -25,7 +25,6 @@
+ #include "config.h"
+ 
+ #include <sys/types.h>
+-#include <sys/mman.h>
+ #include <sys/stat.h>
+ 
+ #include <assert.h>
+@@ -69,7 +68,7 @@ static	void	  choose_parser(struct mparse *);
+ static	void	  free_buf_list(struct buf *);
+ static	void	  resize_buf(struct buf *, size_t);
+ static	int	  mparse_buf_r(struct mparse *, struct buf, size_t, int);
+-static	int	  read_whole_file(struct mparse *, int, struct buf *, int *);
++static	int	  read_whole_file(struct mparse *, int, struct buf *);
+ static	void	  mparse_end(struct mparse *);
+ 
+ 
+@@ -432,38 +431,13 @@ out:
+ }
+ 
+ static int
+-read_whole_file(struct mparse *curp, int fd, struct buf *fb, int *with_mmap)
++read_whole_file(struct mparse *curp, int fd, struct buf *fb)
+ {
+-	struct stat	 st;
+ 	gzFile		 gz;
+ 	size_t		 off;
+ 	ssize_t		 ssz;
+ 	int		 gzerrnum, retval;
+ 
+-	if (fstat(fd, &st) == -1) {
+-		mandoc_msg(MANDOCERR_FSTAT, 0, 0, "%s", strerror(errno));
+-		return -1;
+-	}
+-
+-	/*
+-	 * If we're a regular file, try just reading in the whole entry
+-	 * via mmap().  This is faster than reading it into blocks, and
+-	 * since each file is only a few bytes to begin with, I'm not
+-	 * concerned that this is going to tank any machines.
+-	 */
+-
+-	if (curp->gzip == 0 && S_ISREG(st.st_mode)) {
+-		if (st.st_size > 0x7fffffff) {
+-			mandoc_msg(MANDOCERR_TOOLARGE, 0, 0, NULL);
+-			return -1;
+-		}
+-		*with_mmap = 1;
+-		fb->sz = (size_t)st.st_size;
+-		fb->buf = mmap(NULL, fb->sz, PROT_READ, MAP_SHARED, fd, 0);
+-		if (fb->buf != MAP_FAILED)
+-			return 0;
+-	}
+-
+ 	if (curp->gzip) {
+ 		/*
+ 		 * Duplicating the file descriptor is required
+@@ -486,12 +460,6 @@ read_whole_file(struct mparse *curp, int fd, struct buf *fb, int *with_mmap)
+ 	} else
+ 		gz = NULL;
+ 
+-	/*
+-	 * If this isn't a regular file (like, say, stdin), then we must
+-	 * go the old way and just read things in bit by bit.
+-	 */
+-
+-	*with_mmap = 0;
+ 	off = 0;
+ 	retval = -1;
+ 	fb->sz = 0;
+@@ -560,7 +528,6 @@ mparse_readfd(struct mparse *curp, int fd, const char *filename)
+ 	const char	*save_filename, *cp;
+ 	size_t		 offset;
+ 	int		 save_filenc, save_lineno;
+-	int		 with_mmap;
+ 
+ 	if (recursion_depth > 64) {
+ 		mandoc_msg(MANDOCERR_ROFFLOOP, curp->line, 0, NULL);
+@@ -572,7 +539,7 @@ mparse_readfd(struct mparse *curp, int fd, const char *filename)
+         else
+                 curp->man->filesec = '\0';
+ 
+-	if (read_whole_file(curp, fd, &blk, &with_mmap) == -1)
++	if (read_whole_file(curp, fd, &blk) == -1)
+ 		return;
+ 
+ 	/*
+@@ -608,10 +575,7 @@ mparse_readfd(struct mparse *curp, int fd, const char *filename)
+ 	 * Clean up and restore saved parent properties.
+ 	 */
+ 
+-	if (with_mmap)
+-		munmap(blk.buf, blk.sz);
+-	else
+-		free(blk.buf);
++	free(blk.buf);
+ 
+ 	curp->primary = save_primary;
+ 	curp->filenc = save_filenc;
