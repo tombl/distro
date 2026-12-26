@@ -1,0 +1,50 @@
+Start threads in a function that returns a pointer, as pthread_create() expects.
+
+Tcl casts one that returns nothing, and WebAssembly stops a program that calls
+a function through a pointer of another type.
+
+--- a/unix/tclUnixThrd.c
++++ b/unix/tclUnixThrd.c
+@@ -187,6 +187,24 @@
+ 
+ #endif /* TCL_THREADS */
+ 
++#if TCL_THREADS
++typedef struct {
++    Tcl_ThreadCreateProc *proc;
++    void *clientData;
++} ThreadStart;
++
++static void *
++StartThread(
++    void *arg)
++{
++    ThreadStart start = *(ThreadStart *)arg;
++
++    Tcl_Free(arg);
++    start.proc(start.clientData);
++    return NULL;
++}
++#endif
++
+ /*
+  *----------------------------------------------------------------------
+  *
+@@ -252,10 +270,13 @@
+ 	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+     }
+ 
+-    if (pthread_create(&theThread, &attr,
+-	    (void * (*)(void *))(void *)proc, (void *)clientData) &&
+-	    pthread_create(&theThread, NULL,
+-		    (void * (*)(void *))(void *)proc, (void *)clientData)) {
++    ThreadStart *start = (ThreadStart *)Tcl_Alloc(sizeof(ThreadStart));
++
++    start->proc = proc;
++    start->clientData = clientData;
++    if (pthread_create(&theThread, &attr, StartThread, start) &&
++	    pthread_create(&theThread, NULL, StartThread, start)) {
++	Tcl_Free(start);
+ 	result = TCL_ERROR;
+     } else {
+ 	*idPtr = (Tcl_ThreadId)theThread;

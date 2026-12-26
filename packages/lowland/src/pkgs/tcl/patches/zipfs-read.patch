@@ -1,0 +1,90 @@
+Read ZIP archives into memory where there is no mmap().
+
+Tcl already does that with those that aren't real files.
+
+diff --git a/generic/tclZipfs.c b/generic/tclZipfs.c
+index 87bcd28..a7716ad 100644
+--- a/generic/tclZipfs.c
++++ b/generic/tclZipfs.c
+@@ -31,6 +31,15 @@
+ #include <sys/mman.h>
+ #endif /* _WIN32*/
+ 
++/*
++ * Whether archives can be mapped. Where they can't, they are read into memory,
++ * as those that aren't real files always are.
++ */
++
++#ifndef __wasm__
++#define ZIPFS_MAP_ARCHIVES 1
++#endif
++
+ #ifndef MAP_FILE
+ #define MAP_FILE 0
+ #endif /* !MAP_FILE */
+@@ -455,8 +464,10 @@ static int		ZipFSFileAttrsSetProc(Tcl_Interp *interp, int index,
+ static int		ZipFSLoadFile(Tcl_Interp *interp, Tcl_Obj *path,
+ 			    Tcl_LoadHandle *loadHandle,
+ 			    Tcl_FSUnloadFileProc **unloadProcPtr, int flags);
++#ifdef ZIPFS_MAP_ARCHIVES
+ static int		ZipMapArchive(Tcl_Interp *interp, ZipFile *zf,
+ 			    void *handle);
++#endif /* ZIPFS_MAP_ARCHIVES */
+ static void		ZipfsSetup(void);
+ static int		ZipChannelClose(void *instanceData,
+ 			    Tcl_Interp *interp, int flags);
+@@ -1494,10 +1505,12 @@ ZipFSCloseArchive(
+ 	CloseHandle(zf->mountHandle);
+     }
+ #else /* !_WIN32 */
++#ifdef ZIPFS_MAP_ARCHIVES
+     if ((zf->data != MAP_FAILED) && !zf->ptrToFree) {
+ 	munmap(zf->data, zf->length);
+ 	zf->data = (unsigned char *) MAP_FAILED;
+     }
++#endif /* ZIPFS_MAP_ARCHIVES */
+ #endif /* _WIN32 */
+ 
+     if (zf->ptrToFree) {
+@@ -1741,7 +1754,6 @@ ZipFSOpenArchive(
+     ZipFile *zf)
+ {
+     size_t i;
+-    void *handle;
+ 
+     zf->nameLength = 0;
+     zf->isMemBuffer = 0;
+@@ -1775,11 +1787,16 @@ ZipFSOpenArchive(
+      * error.
+      */
+ 
++#ifdef ZIPFS_MAP_ARCHIVES
++    void *handle;
++
+     if (Tcl_GetChannelHandle(zf->chan, TCL_READABLE, &handle) == TCL_OK) {
+ 	if (ZipMapArchive(interp, zf, handle) != TCL_OK) {
+ 	    goto error;
+ 	}
+-    } else {
++    } else
++#endif /* ZIPFS_MAP_ARCHIVES */
++    {
+ 	/*
+ 	 * Not an OS file, but rather something in a Tcl VFS. Must copy into
+ 	 * memory.
+@@ -1833,6 +1850,7 @@ ZipFSOpenArchive(
+     return TCL_ERROR;
+ }
+ 
++#ifdef ZIPFS_MAP_ARCHIVES
+ /*
+  *-------------------------------------------------------------------------
+  *
+@@ -1921,6 +1939,7 @@ ZipMapArchive(
+ #endif /* _WIN32 */
+     return TCL_OK;
+ }
++#endif /* ZIPFS_MAP_ARCHIVES */
+ 
+ /*
+  *-------------------------------------------------------------------------
