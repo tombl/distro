@@ -29,12 +29,14 @@ function release_seed(name: string, integrity: string): Artifact {
 }
 
 /**
- * The two images of the {@link seed}, so that a change to one leaves what only
- * needs the other cached: BusyBox, and Clang with a musl and libc++ sysroot.
+ * The images of the {@link seed}, so that a change to one leaves what only needs
+ * the other cached: BusyBox, and Clang with a musl and libc++ sysroot. Rust is
+ * for {@link cargo} alone: rustc, cargo and the standard library.
  */
 export const seeds = {
   busybox: /* @__PURE__ */ release_seed("busybox-seed", pins.busybox),
   clang: /* @__PURE__ */ release_seed("clang-seed", pins.clang),
+  rust: /* @__PURE__ */ release_seed("rust-seed", pins.rust),
 };
 
 /**

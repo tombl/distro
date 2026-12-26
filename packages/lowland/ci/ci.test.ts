@@ -21,6 +21,7 @@ import { disk } from "../src/build/materialize.ts";
 import { derive } from "../src/build/value.ts";
 import { packTree } from "../src/erofs/index.ts";
 import { diskStore } from "../src/node/index.ts";
+import { lib } from "../src/pkgs/index.ts";
 import { type Target, build_all, downloads, packages, seed_hashes, shard_of } from "./build.ts";
 import { scratch_files, trim_scratch } from "./scratch.ts";
 import { ci_store, closure, export_results } from "./store.ts";
@@ -222,7 +223,8 @@ test("the package collection can be planned", async () => {
   const targets = packages();
   const names = targets.map(({ name }) => name);
   assert.ok(names.includes("zlib") && names.includes("sqlite3") && !names.includes("lib"));
-  const archives = await downloads(targets, memoryStore());
+  const rustenv = { name: "rustenv", artifact: lib.rustenv() };
+  const archives = await downloads([...targets, rustenv], memoryStore());
   for (const hash of seed_hashes()) assert.ok(archives.has(hash));
   assert.ok(archives.size > 5);
   for (const name of names) assert.ok(shard_of(name, 8) >= 0 && shard_of(name, 8) < 8);

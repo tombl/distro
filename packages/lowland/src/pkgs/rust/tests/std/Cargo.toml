@@ -1,0 +1,10 @@
+[package]
+name = "rust-smoke"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+libc = "0.2.192"
+
+[profile.release]
+panic = "abort"
