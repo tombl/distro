@@ -1,0 +1,22 @@
+Stop watching for changes when the watcher is closed.
+
+Closing it closes the channel of its errors, and receiving from a closed channel
+never waits. So from when "hugo server" stops until its process has exited, the
+loop that handles changes keeps a processor busy. On WebAssembly nothing can
+interrupt that loop, and the process never exits.
+
+diff --git a/commands/hugobuilder.go b/commands/hugobuilder.go
+--- a/commands/hugobuilder.go
++++ b/commands/hugobuilder.go
+@@ -417,7 +417,10 @@
+ 					livereload.ForceRefresh()
+ 				}
+ 				unlock()
+-			case err := <-watcher.Errors():
++			case err, ok := <-watcher.Errors():
++				if !ok {
++					return
++				}
+ 				if err != nil && !herrors.IsNotExist(err) {
+ 					c.r.logger.Errorln("Error while watching:", err)
+ 				}
