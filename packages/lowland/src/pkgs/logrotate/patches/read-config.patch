@@ -1,7 +1,7 @@
 Read a configuration file into memory instead of mapping it.
 
 diff --git a/config.c b/config.c
-index d988008..921691d 100644
+index d988008..e100520 100644
 --- a/config.c
 +++ b/config.c
 @@ -17,7 +17,6 @@
@@ -33,7 +33,7 @@ index d988008..921691d 100644
      if (length == 0) {
          message(MESS_DEBUG,
                  "Ignoring %s because it's empty.\n",
-@@ -1190,35 +1188,24 @@ static int readConfigFile(const char *configFile, struct logInfo *defConfig)
+@@ -1190,34 +1188,25 @@ static int readConfigFile(const char *configFile, struct logInfo *defConfig)
          return 0;
      }
  
@@ -48,7 +48,7 @@ index d988008..921691d 100644
 -    if (buf == MAP_FAILED) {
 -        message(MESS_ERROR, "Error mapping config file %s: %s\n",
 -                configFile, strerror(errno));
-+    buf = malloc(length);
++    buf = malloc(length + 1);
 +    if (buf == NULL) {
 +        message_OOM();
          close(fd);
@@ -70,18 +70,19 @@ index d988008..921691d 100644
 +            return 1;
 +        }
      }
- 
+-
 -    r = madvise(buf, length, MADV_WILLNEED);
 -    if (r == -1) {
 -        message(MESS_DEBUG, "Failed to advise willneed use of memory: %s\n",
 -                strerror(errno));
 -    }
 -#endif /* HAVE_MADVISE */
--
++    /* Messages print the rest of the file as a string. */
++    buf[length] = '\0';
+ 
      message(MESS_DEBUG, "reading config file %s\n", configFile);
  
-     for (start = buf; (size_t)(start - buf) < length; start++) {
-@@ -2283,7 +2270,7 @@ next_state: ;
+@@ -2283,7 +2272,7 @@ next_state: ;
  
      free(key);
  
@@ -90,7 +91,7 @@ index d988008..921691d 100644
      close(fd);
      free(globerr_msg);
      return logerror;
-@@ -2292,7 +2279,7 @@ error:
+@@ -2292,7 +2281,7 @@ error:
          freeTailLogs(1);
      /* free is a NULL-safe operation */
      free(key);

@@ -62,4 +62,12 @@ logrotate --state /tmp/state --mail /tmp/mail logrotate.conf`);
 
   const broken = await guest.run(["logrotate", "--state", "/tmp/state", "/tmp/missing.conf"]);
   assert.notEqual(broken.status.code, 0);
+
+  // The message quotes the file from the address to its end.
+  await guest.fs.writeTextFile("/tmp/bad.conf", "mail a b", { mode: 0o644 });
+  const bad = await guest.run(["logrotate", "--state", "/tmp/state", "/tmp/bad.conf"]);
+  assert.equal(
+    new TextDecoder().decode(bad.stderr),
+    "error: /tmp/bad.conf:1 bad mail address  a b\n",
+  );
 });
