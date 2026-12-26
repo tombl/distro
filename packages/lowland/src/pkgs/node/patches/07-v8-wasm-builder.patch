@@ -1,0 +1,318 @@
+v8-wasm-builder: import tables and memories, and return code offsets
+
+WasmModuleBuilder can import globals and functions. It can now also import
+tables and memories, which share how they are written with those that a
+module defines, and exports count from the first one that isn't imported.
+
+WriteTo() can return where the code of each function starts, for callers that
+change constants in a finished module. LEBHelper::write_padded_i32v() writes
+such a constant, as patch_u32v() does for unsigned ones.
+
+Tests: WasmModuleBuilderTest.ImportsOfTablesAndMemories,
+WasmModuleBuilderTest.CodeOffsets, LEBHelperTest.WriteAndDecode_padded_i32v
+
+diff --git a/deps/v8/src/wasm/leb-helper.h b/deps/v8/src/wasm/leb-helper.h
+index 7e18ae04abff..cab5650bd0a1 100644
+--- a/deps/v8/src/wasm/leb-helper.h
++++ b/deps/v8/src/wasm/leb-helper.h
+@@ -50,6 +50,16 @@ class LEBHelper {
+     }
+   }
+ 
++  // Write a 32-bit signed LEB, padded to {kPaddedVarInt32Size}, to {dest}, so
++  // that it can be overwritten with any other value.
++  static void write_padded_i32v(uint8_t* dest, int32_t val) {
++    for (size_t pos = 0; pos != kPaddedVarInt32Size - 1; ++pos) {
++      *(dest++) = static_cast<uint8_t>(0x80 | (val & 0x7F));
++      val >>= 7;
++    }
++    *dest = static_cast<uint8_t>(val & 0x7F);
++  }
++
+   // Write a 64-bit unsigned LEB to {dest}, updating {dest} to point after
+   // the last uint8_t written. No safety checks.
+   static void write_u64v(uint8_t** dest, uint64_t val) {
+diff --git a/deps/v8/src/wasm/wasm-module-builder.cc b/deps/v8/src/wasm/wasm-module-builder.cc
+index 606fa2732562..0bc85ea177ac 100644
+--- a/deps/v8/src/wasm/wasm-module-builder.cc
++++ b/deps/v8/src/wasm/wasm-module-builder.cc
+@@ -307,6 +307,19 @@ void WriteValueType(ZoneBuffer* buffer, const ValueType& type) {
+ }
+ }  // namespace
+ 
++namespace {
++void WriteLimits(ZoneBuffer* buffer, AddressType address_type, bool is_shared,
++                 uint32_t min, bool has_max, uint32_t max) {
++  bool is_64 = address_type == AddressType::kI64;
++  buffer->write_u8((is_64 ? 4 : 0) | (is_shared ? 2 : 0) | (has_max ? 1 : 0));
++  auto WriteValToBuffer = [&](uint32_t val) {
++    is_64 ? buffer->write_u64v(val) : buffer->write_u32v(val);
++  };
++  WriteValToBuffer(min);
++  if (has_max) WriteValToBuffer(max);
++}
++}  // namespace
++
+ void WasmFunctionBuilder::EmitHeapType(HeapType type) {
+   WriteHeapType(&body_, type);
+ }
+@@ -392,15 +405,15 @@ void WasmFunctionBuilder::WriteSignature(ZoneBuffer* buffer) const {
+   buffer->write_u32v(signature_index_);
+ }
+ 
+-void WasmFunctionBuilder::WriteBody(ZoneBuffer* buffer) const {
++size_t WasmFunctionBuilder::WriteBody(ZoneBuffer* buffer) const {
+   size_t locals_size = locals_.Size();
+   buffer->write_size(locals_size + body_.size());
+   buffer->EnsureSpace(locals_size);
+   uint8_t** ptr = buffer->pos_ptr();
+   locals_.Emit(*ptr);
+   (*ptr) += locals_size;  // UGLY: manual bump of position pointer
++  size_t base = buffer->offset();
+   if (body_.size() > 0) {
+-    size_t base = buffer->offset();
+     buffer->write(body_.begin(), body_.size());
+     for (DirectCallIndex call : direct_calls_) {
+       buffer->patch_u32v(
+@@ -409,6 +422,7 @@ void WasmFunctionBuilder::WriteBody(ZoneBuffer* buffer) const {
+               static_cast<uint32_t>(builder_->function_imports_.size()));
+     }
+   }
++  return base;
+ }
+ 
+ void WasmFunctionBuilder::WriteAsmWasmOffsetTable(ZoneBuffer* buffer) const {
+@@ -433,6 +447,8 @@ WasmModuleBuilder::WasmModuleBuilder(Zone* zone)
+       types_(zone),
+       function_imports_(zone),
+       global_imports_(zone),
++      table_imports_(zone),
++      memory_imports_(zone),
+       exports_(zone),
+       functions_(zone),
+       tables_(zone),
+@@ -623,6 +639,28 @@ uint32_t WasmModuleBuilder::AddGlobalImport(base::Vector<const char> name,
+   return static_cast<uint32_t>(global_imports_.size() - 1);
+ }
+ 
++uint32_t WasmModuleBuilder::AddTableImport(base::Vector<const char> name,
++                                           ValueType type, uint32_t min_size,
++                                           base::Vector<const char> module) {
++  table_imports_.push_back({.module = module,
++                            .name = name,
++                            .table = {.type = type, .min_size = min_size}});
++  return static_cast<uint32_t>(table_imports_.size() - 1);
++}
++
++uint32_t WasmModuleBuilder::AddMemoryImport(base::Vector<const char> name,
++                                            uint32_t min_pages,
++                                            uint32_t max_pages, bool is_shared,
++                                            base::Vector<const char> module) {
++  memory_imports_.push_back({.module = module,
++                             .name = name,
++                             .memory = {.min_pages = min_pages,
++                                        .max_pages = max_pages,
++                                        .has_max_pages = true,
++                                        .is_shared = is_shared}});
++  return static_cast<uint32_t>(memory_imports_.size() - 1);
++}
++
+ void WasmModuleBuilder::MarkStartFunction(WasmFunctionBuilder* function) {
+   start_function_index_ = function->func_index();
+ }
+@@ -660,7 +698,23 @@ uint32_t WasmModuleBuilder::AddGlobal(ValueType type, bool mutability,
+   return static_cast<uint32_t>(globals_.size() - 1);
+ }
+ 
+-void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
++// static
++void WasmModuleBuilder::WriteTableType(ZoneBuffer* buffer,
++                                       const WasmTable& table) {
++  WriteValueType(buffer, table.type);
++  WriteLimits(buffer, table.address_type, table.is_shared, table.min_size,
++              table.has_maximum, table.max_size);
++}
++
++// static
++void WasmModuleBuilder::WriteMemoryType(ZoneBuffer* buffer,
++                                        const WasmMemory& memory) {
++  WriteLimits(buffer, memory.address_type, memory.is_shared, memory.min_pages,
++              memory.has_max_pages, memory.max_pages);
++}
++
++void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer,
++                                ZoneVector<size_t>* code_offsets) const {
+   // == Emit magic =============================================================
+   buffer->write_u32(kWasmMagic);
+   buffer->write_u32(kWasmVersion);
+@@ -769,9 +823,23 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+   }
+ 
+   // == Emit imports ===========================================================
+-  if (global_imports_.size() + function_imports_.size() > 0) {
++  size_t num_imports = memory_imports_.size() + table_imports_.size() +
++                       global_imports_.size() + function_imports_.size();
++  if (num_imports > 0) {
+     size_t start = EmitSection(kImportSectionCode, buffer);
+-    buffer->write_size(global_imports_.size() + function_imports_.size());
++    buffer->write_size(num_imports);
++    for (const WasmMemoryImport& import : memory_imports_) {
++      buffer->write_string(import.module);  // module name
++      buffer->write_string(import.name);    // field name
++      buffer->write_u8(kExternalMemory);
++      WriteMemoryType(buffer, import.memory);
++    }
++    for (const WasmTableImport& import : table_imports_) {
++      buffer->write_string(import.module);  // module name
++      buffer->write_string(import.name);    // field name
++      buffer->write_u8(kExternalTable);
++      WriteTableType(buffer, import.table);
++    }
+     for (auto import : global_imports_) {
+       buffer->write_string(import.module);  // module name
+       buffer->write_string(import.name);    // field name
+@@ -809,18 +877,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+         buffer->write_u8(0x40);  // table-with-initializer
+         buffer->write_u8(0x00);  // reserved byte
+       }
+-      WriteValueType(buffer, table.type);
+-      uint8_t limits_byte = (table.is_table64() ? 4 : 0) |
+-                            (table.is_shared ? 2 : 0) |
+-                            (table.has_maximum ? 1 : 0);
+-      buffer->write_u8(limits_byte);
+-      auto WriteValToBuffer = [&](uint32_t val) {
+-        table.is_table64() ? buffer->write_u64v(val) : buffer->write_u32v(val);
+-      };
+-      WriteValToBuffer(table.min_size);
+-      if (table.has_maximum) {
+-        WriteValToBuffer(table.max_size);
+-      }
++      WriteTableType(buffer, table);
+       if (table.init) {
+         WriteInitializerExpression(buffer, *table.init);
+       }
+@@ -833,18 +890,7 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+     size_t start = EmitSection(kMemorySectionCode, buffer);
+     buffer->write_size(memories_.size());
+     for (const WasmMemory& memory : memories_) {
+-      uint8_t limits_byte = (memory.is_memory64() ? 4 : 0) |
+-                            (memory.is_shared ? 2 : 0) |
+-                            (memory.has_max_pages ? 1 : 0);
+-      buffer->write_u8(limits_byte);
+-      auto WriteValToBuffer = [&](uint32_t val) {
+-        memory.is_memory64() ? buffer->write_u64v(val)
+-                             : buffer->write_u32v(val);
+-      };
+-      WriteValToBuffer(memory.min_pages);
+-      if (memory.has_max_pages) {
+-        WriteValToBuffer(memory.max_pages);
+-      }
++      WriteMemoryType(buffer, memory);
+     }
+     FixupSection(buffer, start);
+   }
+@@ -888,10 +934,10 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+           buffer->write_size(ex.index + global_imports_.size());
+           break;
+         case kExternalMemory:
++          buffer->write_size(ex.index + memory_imports_.size());
++          break;
+         case kExternalTable:
+-          // The WasmModuleBuilder doesn't support importing tables or memories
+-          // yet, so there is no index offset to add.
+-          buffer->write_size(ex.index);
++          buffer->write_size(ex.index + table_imports_.size());
+           break;
+         case kExternalTag:
+         case kExternalExactFunction:
+@@ -967,7 +1013,8 @@ void WasmModuleBuilder::WriteTo(ZoneBuffer* buffer) const {
+     size_t start = EmitSection(kCodeSectionCode, buffer);
+     buffer->write_size(functions_.size());
+     for (auto* function : functions_) {
+-      function->WriteBody(buffer);
++      size_t code_offset = function->WriteBody(buffer);
++      if (code_offsets) code_offsets->push_back(code_offset);
+     }
+     FixupSection(buffer, start);
+   }
+diff --git a/deps/v8/src/wasm/wasm-module-builder.h b/deps/v8/src/wasm/wasm-module-builder.h
+index 7cf82f5759f9..e3eda7fe9f0b 100644
+--- a/deps/v8/src/wasm/wasm-module-builder.h
++++ b/deps/v8/src/wasm/wasm-module-builder.h
+@@ -212,9 +212,13 @@ class V8_EXPORT_PRIVATE WasmFunctionBuilder : public ZoneObject {
+     body_.patch_u8(position, value);
+   }
+   void DeleteCodeAfter(size_t position);
++  base::Vector<const uint8_t> code() const {
++    return base::VectorOf(body_.begin(), body_.size());
++  }
+ 
+   void WriteSignature(ZoneBuffer* buffer) const;
+-  void WriteBody(ZoneBuffer* buffer) const;
++  // Returns where in {buffer} the code starts, after the locals.
++  size_t WriteBody(ZoneBuffer* buffer) const;
+   void WriteAsmWasmOffsetTable(ZoneBuffer* buffer) const;
+ 
+   WasmModuleBuilder* builder() const { return builder_; }
+@@ -333,6 +337,13 @@ class V8_EXPORT_PRIVATE WasmModuleBuilder : public ZoneObject {
+   uint32_t AddGlobalImport(base::Vector<const char> name, ValueType type,
+                            bool mutability,
+                            base::Vector<const char> module = {});
++  // Imported tables and memories come before those that are added.
++  uint32_t AddTableImport(base::Vector<const char> name, ValueType type,
++                          uint32_t min_size,
++                          base::Vector<const char> module = {});
++  uint32_t AddMemoryImport(base::Vector<const char> name, uint32_t min_pages,
++                           uint32_t max_pages, bool is_shared,
++                           base::Vector<const char> module = {});
+   void AddDataSegment(const uint8_t* data, uint32_t size, uint32_t dest);
+   void AddPassiveDataSegment(const uint8_t* data, uint32_t size);
+   // Add an element segment to this {WasmModuleBuilder}. {segment}'s enties
+@@ -400,8 +411,10 @@ class V8_EXPORT_PRIVATE WasmModuleBuilder : public ZoneObject {
+     recursive_groups_.emplace_back(start, size);
+   }
+ 
+-  // Writing methods.
+-  void WriteTo(ZoneBuffer* buffer) const;
++  // Writing methods. If {code_offsets} is given, it receives where in {buffer}
++  // the code of each function starts.
++  void WriteTo(ZoneBuffer* buffer,
++               ZoneVector<size_t>* code_offsets = nullptr) const;
+   void WriteAsmJsOffsetTable(ZoneBuffer* buffer) const;
+ 
+   Zone* zone() { return zone_; }
+@@ -548,17 +561,34 @@ class V8_EXPORT_PRIVATE WasmModuleBuilder : public ZoneObject {
+     bool is_memory64() const { return address_type == AddressType::kI64; }
+   };
+ 
++  struct WasmTableImport {
++    base::Vector<const char> module;
++    base::Vector<const char> name;
++    WasmTable table;
++  };
++
++  struct WasmMemoryImport {
++    base::Vector<const char> module;
++    base::Vector<const char> name;
++    WasmMemory memory;
++  };
++
+   struct WasmDataSegment {
+     ZoneVector<uint8_t> data;
+     uint32_t dest;
+     bool is_active = true;
+   };
+ 
++  static void WriteTableType(ZoneBuffer* buffer, const WasmTable& table);
++  static void WriteMemoryType(ZoneBuffer* buffer, const WasmMemory& memory);
++
+   friend class WasmFunctionBuilder;
+   Zone* zone_;
+   ZoneVector<TypeDefinition> types_;
+   ZoneVector<WasmFunctionImport> function_imports_;
+   ZoneVector<WasmGlobalImport> global_imports_;
++  ZoneVector<WasmTableImport> table_imports_;
++  ZoneVector<WasmMemoryImport> memory_imports_;
+   ZoneVector<WasmExport> exports_;
+   ZoneVector<WasmFunctionBuilder*> functions_;
+   ZoneVector<WasmTable> tables_;

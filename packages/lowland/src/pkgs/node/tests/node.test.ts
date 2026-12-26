@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { fixture } from "../../../../test/pkgs/fixture.ts";
+import { boot } from "../../../../test/pkgs/guest.ts";
+import { host, merge, tree } from "../../../build/index.ts";
+import { busybox, lib, node } from "../../index.ts";
+
+async function start(t: TestContext) {
+  const { options } = await fixture(t);
+  const file = (name: string) => host(new URL(name, import.meta.url));
+  const root = merge(
+    lib.install(node(), busybox()),
+    tree({
+      "/batteries.mjs": file("batteries.mjs"),
+      "/contexts.mjs": file("contexts.mjs"),
+      "/hot.mjs": file("hot.mjs"),
+      "/regexps.mjs": file("regexps.mjs"),
+      "/snapshot.cjs": file("snapshot.cjs"),
+      "/webassembly.mjs": file("webassembly.mjs"),
+      "/types.ts": file("types.ts"),
+    }),
+  );
+  return boot(t, root, options, { cpus: 2 });
+}
+
+test("Node's libraries work: files, compression, crypto, HTTP, workers and child processes", async (t) => {
+  const guest = await start(t);
+  const { status, stderr } = await guest.run(["node", "/batteries.mjs"]);
+  assert.equal(new TextDecoder().decode(stderr), "");
+  assert.equal(status.code, 0);
+});
+
+test("optimized functions compute what the interpreter does", async (t) => {
+  const guest = await start(t);
+  const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
+  assert.match(interpreted, /^[0-9a-f]{8}\n$/);
+  assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+});
+
+test("compiled regular expressions match what the interpreter does", async (t) => {
+  const guest = await start(t);
+  const run = (...flags: string[]) =>
+    guest.text(["node", "--allow-natives-syntax", ...flags, "/regexps.mjs"]);
+  const [sum, compiled] = (await run("--regexp-interpret-all")).trim().split(" ");
+  assert.equal(compiled, "0/26");
+  assert.equal(await run(), `${sum} 26/26\n`);
+});
+
+test("a program starts from a snapshot that was made after its functions were compiled", async (t) => {
+  const guest = await start(t);
+  await guest.sh("node --snapshot-blob /tmp/blob --build-snapshot /snapshot.cjs");
+  assert.equal(await guest.text(["node", "--snapshot-blob", "/tmp/blob"]), "20000 right-left\n");
+});
+
+test("contexts that nothing refers to are freed", async (t) => {
+  const guest = await start(t);
+  assert.equal(await guest.text(["node", "--expose-gc", "/contexts.mjs"]), "100\n");
+});
+
+test("WebAssembly works, with fetch(), which needs it", async (t) => {
+  const guest = await start(t);
+  const { status, stderr } = await guest.run(["node", "/webassembly.mjs"]);
+  assert.equal(new TextDecoder().decode(stderr), "");
+  assert.equal(status.code, 0);
+});
+
+test("a TypeScript file runs", async (t) => {
+  const guest = await start(t);
+  assert.equal(await guest.text(["node", "/types.ts"]), "hello types\n");
+});
+
+test("Intl knows more languages than English", async (t) => {
+  const guest = await start(t);
+  const script =
+    'new Intl.NumberFormat("de").format(1234.5) + new Date(0).toLocaleDateString("fr", { month: "long", timeZone: "UTC" })';
+  assert.equal(await guest.text(["node", "-p", script]), "1.234,5janvier\n");
+});
+
+test("npm packs a package and installs it", async (t) => {
+  const guest = await start(t);
+  await guest.sh(`
+    mkdir -p /tmp/dep /tmp/app
+    cd /tmp/dep
+    echo '{"name":"dep","version":"1.0.0","main":"dep.js"}' > package.json
+    echo 'module.exports = "from dep"' > dep.js
+    npm pack --silent
+    cd /tmp/app
+    echo '{"name":"app","version":"1.0.0"}' > package.json
+    npm install --offline --silent /tmp/dep/dep-1.0.0.tgz`);
+  assert.equal(
+    await guest.text(["sh", "-c", "cd /tmp/app && node -p 'require(\"dep\")'"]),
+    "from dep\n",
+  );
+});

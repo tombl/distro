@@ -1,0 +1,314 @@
+diff --git a/deps/v8/src/d8/d8-posix.cc b/deps/v8/src/d8/d8-posix.cc
+index e50dde0e3aab..f01638eec79f 100644
+--- a/deps/v8/src/d8/d8-posix.cc
++++ b/deps/v8/src/d8/d8-posix.cc
+@@ -10,6 +10,7 @@
+ #ifndef V8_OS_ZOS
+ #include <netinet/ip.h>
+ #endif
++#include <sched.h>
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -268,6 +269,28 @@ static void ExecSubprocess(int* exec_error_fds, int* stdout_fds,
+   // Return (and exit child process).
+ }
+ 
++#if V8_HOST_ARCH_WASM32
++// Starts the child on its own stack in this process's memory, since there is no
++// fork(). Returns once the child has called exec() or exited.
++static pid_t CloneSubprocess(int* exec_error_fds, int* stdout_fds,
++                             const ExecArgs& exec_args) {
++  struct ChildArgs {
++    int* exec_error_fds;
++    int* stdout_fds;
++    const ExecArgs& exec_args;
++  } child_args{exec_error_fds, stdout_fds, exec_args};
++  constexpr size_t kStackSize = 64 * i::KB;
++  auto stack = base::OwnedVector<uint8_t>::NewForOverwrite(kStackSize);
++  return clone(
++      [](void* data) {
++        auto* args = static_cast<ChildArgs*>(data);
++        ExecSubprocess(args->exec_error_fds, args->stdout_fds, args->exec_args);
++        return 1;
++      },
++      stack.end(), CLONE_VM | CLONE_VFORK | SIGCHLD, &child_args);
++}
++#endif  // V8_HOST_ARCH_WASM32
++
+ // Runs in the parent process.  Checks that the child was able to exec (closing
+ // the file desriptor), or reports an error if it failed.
+ static bool ChildLaunchedOK(Isolate* isolate, int* exec_error_fds) {
+@@ -461,11 +484,19 @@ void Shell::System(const v8::FunctionCallbackInfo<v8::Value>& info) {
+     return;
+   }
+ 
++#if V8_HOST_ARCH_WASM32
++  pid_t pid = CloneSubprocess(exec_error_fds, stdout_fds, exec_args);
++  if (pid < 0) {
++    isolate->ThrowError(v8_strerror(isolate, errno));
++    return;
++  }
++#else
+   pid_t pid = fork();
+   if (pid == 0) {  // Child process.
+     ExecSubprocess(exec_error_fds, stdout_fds, exec_args);
+     exit(1);
+   }
++#endif  // V8_HOST_ARCH_WASM32
+ 
+   // Parent process.  Ensure that we clean up if we exit this function early.
+   ZombieProtector child_waiter(pid);
+diff --git a/deps/v8/src/d8/d8.cc b/deps/v8/src/d8/d8.cc
+index 1c33ca83c369..e121a3a65852 100644
+--- a/deps/v8/src/d8/d8.cc
++++ b/deps/v8/src/d8/d8.cc
+@@ -105,7 +105,7 @@
+ #include "unicode/locid.h"
+ #endif  // V8_INTL_SUPPORT
+ 
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+ #include <sys/mman.h>  // For MultiMappedAllocator.
+ #endif
+ 
+@@ -280,7 +280,7 @@ class MockArrayBufferAllocatiorWithLimit : public MockArrayBufferAllocator {
+   std::atomic<size_t> space_left_;
+ };
+ 
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+ 
+ // This is a mock allocator variant that provides a huge virtual allocation
+ // backed by a small real allocation that is repeatedly mapped. If you create an
+@@ -535,7 +535,9 @@ static platform::tracing::TraceConfig* CreateTraceConfigFromJSON(
+ // static variables:
+ CounterMap* Shell::counter_map_;
+ base::Mutex Shell::counter_mutex_;
++#if V8_HAS_VIRTUAL_MEMORY
+ base::OS::MemoryMappedFile* Shell::counters_file_ = nullptr;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ CounterCollection Shell::local_counters_;
+ CounterCollection* Shell::counters_ = &local_counters_;
+ base::LazyMutex Shell::context_mutex_;
+@@ -3302,7 +3304,7 @@ void Shell::ReadFile(const v8::FunctionCallbackInfo<v8::Value>& info) {
+   info.GetReturnValue().Set(source);
+ }
+ 
+-#if V8_TARGET_OS_LINUX && V8_ENABLE_WEBASSEMBLY
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY && V8_ENABLE_WEBASSEMBLY
+ void Shell::CreateWasmMemoryMapDescriptor(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+   Isolate* isolate = info.GetIsolate();
+@@ -4077,6 +4079,7 @@ Counter* CounterCollection::GetNextCounter() {
+   return &counters_[counters_in_use_++];
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void Shell::MapCounters(v8::Isolate* isolate, const char* name) {
+   counters_file_ = base::OS::MemoryMappedFile::create(
+       name, sizeof(CounterCollection), &local_counters_);
+@@ -4088,6 +4091,7 @@ void Shell::MapCounters(v8::Isolate* isolate, const char* name) {
+   }
+   counters_ = static_cast<CounterCollection*>(memory);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ Counter* Shell::GetCounter(const char* name, bool is_histogram) {
+   Counter* counter = nullptr;
+@@ -4399,7 +4403,7 @@ Local<ObjectTemplate> Shell::CreateD8Template(Isolate* isolate) {
+                        FunctionTemplate::New(isolate, Shell::ReadFile));
+     file_template->Set(isolate, "execute",
+                        FunctionTemplate::New(isolate, Shell::ExecuteFile));
+-#if V8_TARGET_OS_LINUX && V8_ENABLE_WEBASSEMBLY
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY && V8_ENABLE_WEBASSEMBLY
+     if (i::v8_flags.experimental_wasm_memory_control) {
+       file_template->Set(
+           isolate, "create_wasm_memory_map_descriptor",
+@@ -4611,9 +4615,11 @@ void Shell::InitializeMainThreadCounters(Isolate* isolate) {
+     base::MutexGuard mutex_guard(&counter_mutex_);
+     counter_map_->clear();
+   }
++#if V8_HAS_VIRTUAL_MEMORY
+   if (i::v8_flags.map_counters[0] != '\0') {
+     MapCounters(isolate, i::v8_flags.map_counters);
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   InitializeDefaultCounters(isolate);
+ }
+ 
+@@ -5017,7 +5023,9 @@ void Shell::OnExit(v8::Isolate* isolate, bool dispose) {
+   // other isolates might still be running and accessing that memory. This is a
+   // memory leak, which is OK in this case.
+   if (dispose) {
++#if V8_HAS_VIRTUAL_MEMORY
+     delete counters_file_;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     delete counter_map_;
+   }
+ }
+@@ -6484,7 +6492,7 @@ bool Shell::SetOptions(int argc, char* argv[]) {
+   options.mock_arraybuffer_allocator = i::v8_flags.mock_arraybuffer_allocator;
+   options.mock_arraybuffer_allocator_limit =
+       i::v8_flags.mock_arraybuffer_allocator_limit;
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+   options.multi_mapped_mock_allocator = i::v8_flags.multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+ 
+@@ -7249,7 +7257,7 @@ int Shell::Main(int argc, char* argv[]) {
+       memory_limit >= options.mock_arraybuffer_allocator_limit
+           ? memory_limit
+           : std::numeric_limits<size_t>::max());
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+   MultiMappedAllocator multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+   if (options.mock_arraybuffer_allocator) {
+@@ -7258,7 +7266,7 @@ int Shell::Main(int argc, char* argv[]) {
+     } else {
+       Shell::array_buffer_allocator = &mock_arraybuffer_allocator;
+     }
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+   } else if (options.multi_mapped_mock_allocator) {
+     Shell::array_buffer_allocator = &multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+@@ -7275,8 +7283,10 @@ int Shell::Main(int argc, char* argv[]) {
+   Shell::counter_map_ = new CounterMap();
+   if (options.dump_counters || options.dump_counters_nvp ||
+       i::v8_flags.trace_number_string_cache ||
+-      i::TracingFlags::is_gc_stats_enabled() ||
+-      i::v8_flags.map_counters[0] != '\0') {
++#if V8_HAS_VIRTUAL_MEMORY
++      i::v8_flags.map_counters[0] != '\0' ||
++#endif  // V8_HAS_VIRTUAL_MEMORY
++      i::TracingFlags::is_gc_stats_enabled()) {
+     create_params.counter_lookup_callback = LookupCounter;
+     create_params.create_histogram_callback = CreateHistogram;
+     create_params.add_histogram_sample_callback = AddHistogramSample;
+diff --git a/deps/v8/src/d8/d8.h b/deps/v8/src/d8/d8.h
+index 8d57ddac8240..936b16213d96 100644
+--- a/deps/v8/src/d8/d8.h
++++ b/deps/v8/src/d8/d8.h
+@@ -587,7 +587,9 @@ class Shell : public i::AllStatic {
+   static void* CreateHistogram(const char* name, int min, int max,
+                                size_t buckets);
+   static void AddHistogramSample(void* histogram, int sample);
++#if V8_HAS_VIRTUAL_MEMORY
+   static void MapCounters(v8::Isolate* isolate, const char* name);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   static double GetTimestamp();
+   static uint64_t GetTracingTimestampFromPerformanceTimestamp(
+@@ -833,7 +835,9 @@ class Shell : public i::AllStatic {
+   // don't want to store the stats in a memory-mapped file
+   static CounterCollection local_counters_;
+   static CounterCollection* counters_;
++#if V8_HAS_VIRTUAL_MEMORY
+   static base::OS::MemoryMappedFile* counters_file_;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   static base::LazyMutex context_mutex_;
+   static const base::TimeTicks kInitialTicks;
+ 
+diff --git a/deps/v8/test/unittests/wasm/leb-helper-unittest.cc b/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
+index ae1235723d8f..88238560f611 100644
+--- a/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
++++ b/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
+@@ -188,6 +188,22 @@ TEST_F(LEBHelperTest, WriteAndDecode_i64v) {
+     CheckEncodeDecode_i64v(base::bit_cast<int64_t>(val));
+   }
+ }
++
++TEST_F(LEBHelperTest, WriteAndDecode_padded_i32v) {
++  for (int32_t val : {0, 1, -1, 63, 64, -64, -65, 1 << 27, -(1 << 28),
++                      std::numeric_limits<int32_t>::max(),
++                      std::numeric_limits<int32_t>::min()}) {
++    uint8_t buffer[kPaddedVarInt32Size];
++    LEBHelper::write_padded_i32v(buffer, val);
++    Decoder decoder(buffer, buffer + kPaddedVarInt32Size);
++    auto [result, length] =
++        decoder.read_i32v<Decoder::FullValidationTag>(buffer);
++    EXPECT_TRUE(decoder.ok());
++    EXPECT_EQ(val, result);
++    EXPECT_EQ(kPaddedVarInt32Size, length);
++  }
++}
++
+ }  // namespace wasm
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc b/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
+index cb26e713f3e1..eb011e7be6b1 100644
+--- a/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
++++ b/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "src/objects/objects-inl.h"
+ #include "src/wasm/function-body-decoder.h"
++#include "src/wasm/module-decoder.h"
+ #include "src/wasm/wasm-module-builder.h"
+ 
+ #include "test/common/wasm/test-signatures.h"
+@@ -32,6 +33,61 @@ TEST_F(WasmModuleBuilderTest, Regression_647329) {
+   buffer.write(data, kSize);
+ }
+ 
++TEST_F(WasmModuleBuilderTest, ImportsOfTablesAndMemories) {
++  WasmModuleBuilder builder(zone());
++  EXPECT_EQ(0u, builder.AddMemoryImport(base::CStrVector("m"), 2, 65536, true,
++                                        base::CStrVector("env")));
++  EXPECT_EQ(0u, builder.AddTableImport(base::CStrVector("t"), kWasmFuncRef, 3,
++                                       base::CStrVector("env")));
++  // Exports count from the first one that isn't imported.
++  builder.AddExport(base::CStrVector("m"), kExternalMemory,
++                    builder.AddMemory(1));
++  builder.AddExport(base::CStrVector("t"), kExternalTable,
++                    builder.AddTable(kWasmFuncRef, 1));
++  ZoneBuffer buffer(zone());
++  builder.WriteTo(&buffer);
++
++  WasmDetectedFeatures detected_features;
++  ModuleResult result = DecodeWasmModule(
++      WasmEnabledFeatures::All(), base::VectorOf(buffer.begin(), buffer.size()),
++      true, kWasmOrigin, &detected_features);
++  ASSERT_TRUE(result.ok()) << result.error().message();
++  const WasmModule* module = result.value().get();
++  ASSERT_EQ(2u, module->memories.size());
++  EXPECT_TRUE(module->memories[0].imported);
++  EXPECT_TRUE(module->memories[0].is_shared);
++  EXPECT_EQ(2u, module->memories[0].initial_pages);
++  EXPECT_EQ(65536u, module->memories[0].maximum_pages);
++  EXPECT_FALSE(module->memories[1].imported);
++  EXPECT_TRUE(module->memories[1].exported);
++  ASSERT_EQ(2u, module->tables.size());
++  EXPECT_TRUE(module->tables[0].imported);
++  EXPECT_EQ(3u, module->tables[0].initial_size);
++  EXPECT_FALSE(module->tables[1].imported);
++  EXPECT_TRUE(module->tables[1].exported);
++}
++
++TEST_F(WasmModuleBuilderTest, CodeOffsets) {
++  TestSignatures sigs;
++  WasmModuleBuilder builder(zone());
++  WasmFunctionBuilder* functions[] = {builder.AddFunction(sigs.i_v()),
++                                      builder.AddFunction(sigs.i_v())};
++  functions[0]->AddLocal(kWasmI32);
++  functions[0]->EmitI32Const(1);
++  functions[0]->Emit(kExprEnd);
++  functions[1]->EmitI32Const(300);
++  functions[1]->Emit(kExprEnd);
++  ZoneBuffer buffer(zone());
++  ZoneVector<size_t> code_offsets(zone());
++  builder.WriteTo(&buffer, &code_offsets);
++  ASSERT_EQ(2u, code_offsets.size());
++  for (int i : {0, 1}) {
++    base::Vector<const uint8_t> code = functions[i]->code();
++    EXPECT_EQ(code,
++              base::VectorOf(buffer.begin() + code_offsets[i], code.size()));
++  }
++}
++
+ }  // namespace wasm
+ }  // namespace internal
+ }  // namespace v8

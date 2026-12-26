@@ -40,6 +40,8 @@
   `<sys/tmap.h>` maps a WebAssembly module from a file or from memory onto
   slots of the function table, which every thread of the process shares. With
   `TMAP_THREAD`, only the thread that maps it has it.
+- `lowland/pkgs` has Node 26, with npm. V8 compiles hot JavaScript, regular
+  expressions and WebAssembly to WebAssembly while they run.
 
 ### Changed
 

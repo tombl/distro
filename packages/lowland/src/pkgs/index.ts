@@ -27,6 +27,7 @@ export { default as less } from "./less/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
+export { default as node } from "./node/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";

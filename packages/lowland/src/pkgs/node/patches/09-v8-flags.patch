@@ -1,0 +1,101 @@
+v8-flags: turn off what needs machine code
+
+Node has no launcher that could pass these flags, and crashed in its first
+regular expression.
+
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index ac2f8cb33f76..f98a94eed4c7 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -947,6 +947,17 @@ DEFINE_STRING(
+     "Select which native code sequence to use for wasm trace instruction: "
+     "default or cpuid")
+ 
++// On a WebAssembly host, functions are modules of their own. They aren't in the
++// code space, regular expressions have no compiler, and C++ functions can only
++// be called with their exact type.
++#if V8_HOST_ARCH_WASM32
++// Flags for code that can't exist on such a host: there they are always off.
++#define DEFINE_NATIVE_CODE_BOOL(nam, def, cmt) \
++  DEFINE_BOOL_READONLY(nam, false, cmt)
++#else
++#define DEFINE_NATIVE_CODE_BOOL DEFINE_BOOL
++#endif
++
+ #ifdef V8_JITLESS
+ #define V8_JITLESS_BOOL true
+ DEFINE_BOOL_READONLY(jitless, true,
+@@ -1660,8 +1671,8 @@ DEFINE_BOOL_READONLY(turbo_rewrite_far_jumps, false,
+ DEFINE_BOOL(
+     stress_gc_during_compilation, false,
+     "simulate GC/compiler thread race related to https://crbug.com/v8/8520")
+-DEFINE_BOOL(turbo_fast_api_calls, V8_ENABLE_TURBOFAN_BOOL,
+-            "enable fast API calls from TurboFan")
++DEFINE_NATIVE_CODE_BOOL(turbo_fast_api_calls, V8_ENABLE_TURBOFAN_BOOL,
++                        "enable fast API calls from TurboFan")
+ 
+ DEFINE_BOOL(fast_api_allow_float_in_sim, false,
+             "allow float parameters to be passed in simulator mode")
+@@ -1680,7 +1691,7 @@ DEFINE_BOOL_READONLY(
+     turbo_compress_frame_translations, false,
+     "compress deoptimization frame translations (experimental)")
+ #endif  // V8_USE_ZLIB
+-DEFINE_BOOL(
++DEFINE_NATIVE_CODE_BOOL(
+     turbo_inline_js_wasm_calls, true,
+     "inline JS->Wasm calls (specifically: inline JS-to-Wasm wrappers and then "
+     "the body of the Wasm function, if applicable)")
+@@ -1876,9 +1887,10 @@ DEFINE_IMPLICATION(enable_slow_asserts, verify_get_js_builtin_state)
+ // Flags for WebAssembly.
+ #if V8_ENABLE_WEBASSEMBLY
+ 
+-DEFINE_BOOL(wasm_generic_wrapper, true,
+-            "allow use of the generic js-to-wasm wrapper instead of "
+-            "per-signature wrappers")
++DEFINE_NATIVE_CODE_BOOL(
++    wasm_generic_wrapper, true,
++    "allow use of the generic js-to-wasm wrapper instead of "
++    "per-signature wrappers")
+ DEFINE_INT(wasm_num_compilation_tasks, 128,
+            "maximum number of parallel compilation tasks for wasm")
+ DEFINE_VALUE_IMPLICATION(single_threaded, wasm_num_compilation_tasks, 0)
+@@ -1954,8 +1966,8 @@ DEFINE_INT(wasm_stack_switching_stack_size, V8_DEFAULT_STACK_SIZE_KB,
+ // depends on the stack limit margin and the platform's page size.
+ DEFINE_VALUE_IMPLICATION(experimental_wasm_growable_stacks,
+                          wasm_stack_switching_stack_size, 1)
+-DEFINE_BOOL(liftoff, true,
+-            "enable Liftoff, the baseline compiler for WebAssembly")
++DEFINE_NATIVE_CODE_BOOL(
++    liftoff, true, "enable Liftoff, the baseline compiler for WebAssembly")
+ DEFINE_BOOL(liftoff_only, false,
+             "disallow TurboFan compilation for WebAssembly (for testing)")
+ DEFINE_IMPLICATION(liftoff_only, liftoff)
+@@ -2617,8 +2629,8 @@ DEFINE_INT(v8_os_page_size, 0, "override OS page size (in KBytes)")
+ DEFINE_BOOL(allocation_buffer_parking, true, "allocation buffer parking")
+ DEFINE_BOOL(compact, true,
+             "Perform compaction on full GCs based on V8's default heuristics")
+-DEFINE_BOOL(compact_code_space, true,
+-            "Perform code space compaction on full collections.")
++DEFINE_NATIVE_CODE_BOOL(compact_code_space, true,
++                        "Perform code space compaction on full collections.")
+ DEFINE_BOOL(compact_on_every_full_gc, false,
+             "Perform compaction on every full GC")
+ DEFINE_BOOL(compact_with_stack, true,
+@@ -3306,7 +3318,8 @@ DEFINE_BOOL(regexp_optimization, true, "generate optimized regexp code")
+ DEFINE_BOOL(regexp_unroll, true, "unroll small {} repeats when optimizing")
+ DEFINE_BOOL(regexp_quick_check, true,
+             "generate quickcheck code when optimizing")
+-DEFINE_BOOL(regexp_interpret_all, false, "interpret all regexp code")
++DEFINE_BOOL(regexp_interpret_all, !V8_NATIVE_CODE_BOOL,
++            "interpret all regexp code")
+ #ifdef V8_TARGET_BIG_ENDIAN
+ #define REGEXP_PEEPHOLE_OPTIMIZATION_BOOL false
+ #else
+@@ -4220,6 +4233,7 @@ DEFINE_IMPLICATION(gdbjit, log)
+ #undef DEFINE_BOOL
+ #undef DEFINE_MAYBE_BOOL
+ #undef DEFINE_DEBUG_BOOL
++#undef DEFINE_NATIVE_CODE_BOOL
+ #undef DEFINE_INT
+ #undef DEFINE_STRING
+ #undef DEFINE_FLOAT

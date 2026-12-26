@@ -1,0 +1,2614 @@
+v8-memory: run V8 without virtual memory
+
+WebAssembly has one flat memory. Its pages can't be protected, shared,
+decommitted or mapped at a chosen address. Add V8_HAS_VIRTUAL_MEMORY, and
+leave out what needs those when it is 0. Code that relies on them then
+doesn't compile, instead of running with calls that do nothing.
+
+diff --git a/deps/v8/include/v8-platform.h b/deps/v8/include/v8-platform.h
+index 3484e988d9fe..61d70872a938 100644
+--- a/deps/v8/include/v8-platform.h
++++ b/deps/v8/include/v8-platform.h
+@@ -577,9 +577,12 @@ class PageAllocator {
+    * Memory permissions.
+    */
+   enum Permission {
++#if V8_HAS_VIRTUAL_MEMORY
+     kNoAccess,
+     kRead,
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     kReadWrite,
++#if V8_HAS_VIRTUAL_MEMORY
+     kReadWriteExecute,
+     kReadExecute,
+     // Set this when reserving memory that will later require kReadWriteExecute
+@@ -590,6 +593,7 @@ class PageAllocator {
+     // TODO(saelo): Remove this once all JIT pages are allocated through the
+     // VirtualAddressSpace API.
+     kNoAccessWillJitLater
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   };
+ 
+   /**
+@@ -656,6 +660,7 @@ class PageAllocator {
+   virtual bool ReleasePages(void* address, size_t length,
+                             size_t new_length) = 0;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   /**
+    * Sets permissions on pages in an allocated range.
+    */
+@@ -767,6 +772,7 @@ class PageAllocator {
+    * and RemapSharedPages must also be overridden.
+    */
+   virtual bool CanAllocateSharedPages() { return false; }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ };
+ 
+ /**
+@@ -801,6 +807,7 @@ class ThreadIsolatedAllocator {
+  * Possible permissions for memory pages.
+  */
+ enum class PagePermissions {
++#if V8_HAS_VIRTUAL_MEMORY
+   kNoAccess = 0,
+   kRead = 1,
+   kWrite = 2,
+@@ -809,6 +816,9 @@ enum class PagePermissions {
+   kReadExecute = kRead | kExecute,
+   kWriteExecute = kWrite | kExecute,
+   kReadWriteExecute = kRead | kWrite | kExecute,
++#else   // !V8_HAS_VIRTUAL_MEMORY
++  kReadWrite = 3,
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ };
+ 
+ inline constexpr PagePermissions operator|(PagePermissions lhs,
+@@ -966,6 +976,7 @@ class VirtualAddressSpace {
+    */
+   virtual void FreePages(Address address, size_t size) = 0;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   /**
+    * Sets permissions of all allocated pages in the given range.
+    *
+@@ -1180,6 +1191,7 @@ class VirtualAddressSpace {
+    */
+   virtual V8_WARN_UNUSED_RESULT bool DecommitPages(Address address,
+                                                    size_t size) = 0;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   /**
+    * Sets a name for the address space.
+diff --git a/deps/v8/include/v8config.h b/deps/v8/include/v8config.h
+index ea51952aa921..2bb967160d02 100644
+--- a/deps/v8/include/v8config.h
++++ b/deps/v8/include/v8config.h
+@@ -914,6 +914,15 @@ V8 shared library set USING_V8_SHARED.
+ #error "Host architecture was not detected as supported by v8"
+ #endif
+ 
++// Whether the host has virtual memory: pages that can be reserved, protected,
++// shared, or mapped at a given address. WebAssembly has one flat memory, which
++// is always readable and writable.
++#if V8_HOST_ARCH_WASM32
++#define V8_HAS_VIRTUAL_MEMORY 0
++#else
++#define V8_HAS_VIRTUAL_MEMORY 1
++#endif
++
+ // Target architecture detection. This corresponds to the architecture for which
+ // V8's JIT will generate code (the last stage of the canadian cross-compiler).
+ // The macros may be set externally. If not, detect in the same way as the host
+diff --git a/deps/v8/src/base/bounded-page-allocator.cc b/deps/v8/src/base/bounded-page-allocator.cc
+index de53e0d4bdb3..5458dab7f9d3 100644
+--- a/deps/v8/src/base/bounded-page-allocator.cc
++++ b/deps/v8/src/base/bounded-page-allocator.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "src/base/bounded-page-allocator.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -339,3 +341,5 @@ BoundedPageAllocator::Stats BoundedPageAllocator::RecordStats() {
+ 
+ }  // namespace base
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/base/bounded-page-allocator.h b/deps/v8/src/base/bounded-page-allocator.h
+index 13633daf6136..d834a834e7ad 100644
+--- a/deps/v8/src/base/bounded-page-allocator.h
++++ b/deps/v8/src/base/bounded-page-allocator.h
+@@ -9,6 +9,8 @@
+ #include "src/base/platform/mutex.h"
+ #include "src/base/region-allocator.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -167,4 +169,6 @@ constexpr const char* ToString(BoundedPageAllocator::AllocationStatus status) {
+ }  // namespace base
+ }  // namespace v8
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_BOUNDED_PAGE_ALLOCATOR_H_
+diff --git a/deps/v8/src/base/emulated-virtual-address-subspace.cc b/deps/v8/src/base/emulated-virtual-address-subspace.cc
+index bcaa3aeabba5..f928a244a814 100644
+--- a/deps/v8/src/base/emulated-virtual-address-subspace.cc
++++ b/deps/v8/src/base/emulated-virtual-address-subspace.cc
+@@ -7,6 +7,8 @@
+ #include "src/base/bits.h"
+ #include "src/base/platform/platform.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -199,3 +201,5 @@ bool EmulatedVirtualAddressSubspace::DecommitPages(Address address,
+ 
+ }  // namespace base
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/base/emulated-virtual-address-subspace.h b/deps/v8/src/base/emulated-virtual-address-subspace.h
+index 7789ab7c194a..27caead7de3f 100644
+--- a/deps/v8/src/base/emulated-virtual-address-subspace.h
++++ b/deps/v8/src/base/emulated-virtual-address-subspace.h
+@@ -12,6 +12,8 @@
+ #include "src/base/region-allocator.h"
+ #include "src/base/virtual-address-space.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -137,4 +139,6 @@ class V8_BASE_EXPORT EmulatedVirtualAddressSubspace final
+ }  // namespace base
+ }  // namespace v8
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_EMULATED_VIRTUAL_ADDRESS_SUBSPACE_H_
+diff --git a/deps/v8/src/base/page-allocator.cc b/deps/v8/src/base/page-allocator.cc
+index 8a0ee3cf4f3e..4c6d541dd1c3 100644
+--- a/deps/v8/src/base/page-allocator.cc
++++ b/deps/v8/src/base/page-allocator.cc
+@@ -17,16 +17,20 @@ namespace base {
+   static_assert(static_cast<int>(a) == static_cast<int>(b), \
+                 "mismatching enum: " #a)
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ STATIC_ASSERT_ENUM(PageAllocator::kNoAccess,
+                    base::OS::MemoryPermission::kNoAccess);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ STATIC_ASSERT_ENUM(PageAllocator::kReadWrite,
+                    base::OS::MemoryPermission::kReadWrite);
++#if V8_HAS_VIRTUAL_MEMORY
+ STATIC_ASSERT_ENUM(PageAllocator::kReadWriteExecute,
+                    base::OS::MemoryPermission::kReadWriteExecute);
+ STATIC_ASSERT_ENUM(PageAllocator::kReadExecute,
+                    base::OS::MemoryPermission::kReadExecute);
+ STATIC_ASSERT_ENUM(PageAllocator::kNoAccessWillJitLater,
+                    base::OS::MemoryPermission::kNoAccessWillJitLater);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #undef STATIC_ASSERT_ENUM
+ 
+@@ -44,7 +48,8 @@ void* PageAllocator::GetRandomMmapAddr() {
+ 
+ void* PageAllocator::AllocatePages(void* hint, size_t size, size_t alignment,
+                                    PageAllocator::Permission access) {
+-#if !V8_HAS_PTHREAD_JIT_WRITE_PROTECT && !V8_HAS_BECORE_JIT_WRITE_PROTECT
++#if V8_HAS_VIRTUAL_MEMORY && !V8_HAS_PTHREAD_JIT_WRITE_PROTECT && \
++    !V8_HAS_BECORE_JIT_WRITE_PROTECT
+   // kNoAccessWillJitLater is only used on Apple Silicon. Map it to regular
+   // kNoAccess on other platforms, so code doesn't have to handle both enum
+   // values.
+@@ -56,6 +61,7 @@ void* PageAllocator::AllocatePages(void* hint, size_t size, size_t alignment,
+                             static_cast<base::OS::MemoryPermission>(access));
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ class SharedMemoryMapping : public ::v8::PageAllocator::SharedMemoryMapping {
+  public:
+   explicit SharedMemoryMapping(PageAllocator* page_allocator, void* ptr,
+@@ -130,6 +136,8 @@ void* PageAllocator::RemapShared(void* old_address, void* new_address,
+ #endif
+ }
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ bool PageAllocator::FreePages(void* address, size_t size) {
+   base::OS::Free(address, size);
+   return true;
+@@ -142,6 +150,7 @@ bool PageAllocator::ReleasePages(void* address, size_t size, size_t new_size) {
+   return true;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool PageAllocator::SetPermissions(void* address, size_t size,
+                                    PageAllocator::Permission access) {
+   return base::OS::SetPermissions(
+@@ -165,6 +174,7 @@ bool PageAllocator::DecommitPages(void* address, size_t size) {
+ bool PageAllocator::SealPages(void* address, size_t size) {
+   return base::OS::SealPages(address, size);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace base
+ }  // namespace v8
+diff --git a/deps/v8/src/base/page-allocator.h b/deps/v8/src/base/page-allocator.h
+index a6084d725d1e..6fc05db6765a 100644
+--- a/deps/v8/src/base/page-allocator.h
++++ b/deps/v8/src/base/page-allocator.h
+@@ -14,7 +14,19 @@
+ namespace v8 {
+ namespace base {
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ class SharedMemory;
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
++// The permission to reserve pages with that are committed later. Without
++// virtual memory, there's no reserving: pages are committed from the start.
++#if V8_HAS_VIRTUAL_MEMORY
++constexpr v8::PageAllocator::Permission kReservedPages =
++    v8::PageAllocator::kNoAccess;
++#else
++constexpr v8::PageAllocator::Permission kReservedPages =
++    v8::PageAllocator::kReadWrite;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ class V8_BASE_EXPORT PageAllocator
+     : public NON_EXPORTED_BASE(::v8::PageAllocator) {
+@@ -33,15 +45,18 @@ class V8_BASE_EXPORT PageAllocator
+   void* AllocatePages(void* hint, size_t size, size_t alignment,
+                       PageAllocator::Permission access) override;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   bool CanAllocateSharedPages() override;
+ 
+   std::unique_ptr<v8::PageAllocator::SharedMemory> AllocateSharedPages(
+       size_t size, const void* original_address) override;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   bool FreePages(void* address, size_t size) override;
+ 
+   bool ReleasePages(void* address, size_t size, size_t new_size) override;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   bool SetPermissions(void* address, size_t size,
+                       PageAllocator::Permission access) override;
+ 
+@@ -53,11 +68,16 @@ class V8_BASE_EXPORT PageAllocator
+   bool DecommitPages(void* address, size_t size) override;
+ 
+   bool SealPages(void* address, size_t size) override;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+  private:
++#if V8_HAS_VIRTUAL_MEMORY
+   friend class v8::base::SharedMemory;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   void* RemapShared(void* old_address, void* new_address, size_t size);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   const size_t allocate_page_size_;
+   const size_t commit_page_size_;
+diff --git a/deps/v8/src/base/platform/platform-linux.cc b/deps/v8/src/base/platform/platform-linux.cc
+index f8f536ecf14c..7f8a1857e045 100644
+--- a/deps/v8/src/base/platform/platform-linux.cc
++++ b/deps/v8/src/base/platform/platform-linux.cc
+@@ -52,6 +52,7 @@ TimezoneCache* OS::CreateTimezoneCache() {
+   return new PosixDefaultTimezoneCache();
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void OS::SignalCodeMovingGC() {
+   // Support for ll_prof.py.
+   //
+@@ -73,9 +74,11 @@ void OS::SignalCodeMovingGC() {
+   Free(addr, size);
+   fclose(f);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ void OS::AdjustSchedulingParams() {}
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void* OS::RemapShared(void* old_address, void* new_address, size_t size) {
+   void* result =
+       mremap(old_address, 0, size, MREMAP_FIXED | MREMAP_MAYMOVE, new_address);
+@@ -387,6 +390,7 @@ bool SignalSafeMapsParser::ReadDecimal(uintptr_t* out_val, char* out_delim) {
+     }
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace base
+ }  // namespace v8
+diff --git a/deps/v8/src/base/platform/platform-linux.h b/deps/v8/src/base/platform/platform-linux.h
+index ada8720fad79..da08a3626576 100644
+--- a/deps/v8/src/base/platform/platform-linux.h
++++ b/deps/v8/src/base/platform/platform-linux.h
+@@ -14,6 +14,8 @@
+ #include "src/base/base-export.h"
+ #include "src/base/platform/platform.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -65,4 +67,6 @@ V8_BASE_EXPORT std::vector<OS::SharedLibraryAddress> GetSharedLibraryAddresses(
+ }  // namespace base
+ }  // namespace v8
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_PLATFORM_PLATFORM_LINUX_H_
+diff --git a/deps/v8/src/base/platform/platform-posix.cc b/deps/v8/src/base/platform/platform-posix.cc
+index 9363910367eb..b4b5617f2e3b 100644
+--- a/deps/v8/src/base/platform/platform-posix.cc
++++ b/deps/v8/src/base/platform/platform-posix.cc
+@@ -7,7 +7,10 @@
+ // Linux, MacOS, FreeBSD, OpenBSD, NetBSD and QNX.
+ 
+ #include <errno.h>
++#include <map>
+ #include <limits.h>
++
++#include <memory>
+ #include <pthread.h>
+ 
+ #include "src/base/fpu.h"
+@@ -138,6 +141,7 @@ constexpr int kAppleArmPageSize = 1 << 14;
+ 
+ const int kMmapFdOffset = 0;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ enum class PageType { kShared, kPrivate };
+ 
+ int GetFlagsForMemoryPermission(OS::MemoryPermission access, PageType page_type,
+@@ -212,11 +216,13 @@ void* Allocate(void* hint, size_t size, OS::MemoryPermission access,
+ 
+   return result;
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #endif  // !V8_OS_FUCHSIA && !V8_OS_ZOS
+ 
+ }  // namespace
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // TODO(v8:10026): Add the right permission flag to make executable pages
+ // guarded.
+ int GetProtectionFromMemoryPermission(OS::MemoryPermission access) {
+@@ -235,6 +241,7 @@ int GetProtectionFromMemoryPermission(OS::MemoryPermission access) {
+   }
+   UNREACHABLE();
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #if V8_OS_LINUX || V8_OS_FREEBSD
+ #ifdef __arm__
+@@ -310,6 +317,7 @@ void OS::EnsureAlternativeSignalStackIsAvailableForCurrentThread() {
+   // 8192). For example the profiler signal handler requires a larger stack.
+   const size_t kStackSize = 1024 * 1024;
+   CHECK_GE(kStackSize, SIGSTKSZ);
++#if V8_HAS_VIRTUAL_MEMORY
+   // Allocate the alternative stack with guard regions on both sides to
+   // ensure that we catch stack overflows (and similar issues) on that stack.
+   const size_t kPageSize = AllocatePageSize();
+@@ -319,6 +327,11 @@ void OS::EnsureAlternativeSignalStackIsAvailableForCurrentThread() {
+   CHECK_NE(ptr, nullptr);
+   void* stack_ptr = reinterpret_cast<char*>(ptr) + kPageSize;
+   CHECK(SetPermissions(stack_ptr, kStackSize, MemoryPermission::kReadWrite));
++#else
++  void* stack_ptr = Allocate(nullptr, kStackSize, AllocatePageSize(),
++                             MemoryPermission::kReadWrite);
++  CHECK_NE(stack_ptr, nullptr);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   ss.ss_sp = stack_ptr;
+   ss.ss_size = kStackSize;
+@@ -473,6 +486,50 @@ void* OS::GetRandomMmapAddr() {
+ // TODO(bbudge) Move Cygwin and Fuchsia stuff into platform-specific files.
+ #if !V8_OS_CYGWIN && !V8_OS_FUCHSIA
+ #if !V8_OS_ZOS
++#if !V8_HAS_VIRTUAL_MEMORY
++// Regions come from malloc(). V8 trims regions, so remember what each one still
++// covers and free it once nothing is left.
++namespace {
++struct Region {
++  size_t size;
++  size_t live;
++};
++using RegionMap = std::map<uintptr_t, Region>;
++DEFINE_LAZY_LEAKY_OBJECT_GETTER(RegionMap, Regions)
++LazyMutex regions_mutex = LAZY_MUTEX_INITIALIZER;
++}  // namespace
++
++// static
++void* OS::Allocate(void* hint, size_t size, size_t alignment,
++                   MemoryPermission access) {
++  void* result;
++  if (posix_memalign(&result, std::max(alignment, AllocatePageSize()), size)) {
++    return nullptr;
++  }
++  memset(result, 0, size);
++  MutexGuard guard(regions_mutex.Pointer());
++  (*Regions())[reinterpret_cast<uintptr_t>(result)] = {size, size};
++  return result;
++}
++
++// static
++void OS::Free(void* address, size_t size) {
++  uintptr_t start = reinterpret_cast<uintptr_t>(address);
++  MutexGuard guard(regions_mutex.Pointer());
++  auto it = Regions()->upper_bound(start);
++  CHECK(it != Regions()->begin());
++  --it;
++  CHECK_LE(start + size, it->first + it->second.size);
++  CHECK_LE(size, it->second.live);
++  it->second.live -= size;
++  if (it->second.live) return;
++  free(reinterpret_cast<void*>(it->first));
++  Regions()->erase(it);
++}
++
++// static
++void OS::Release(void* address, size_t size) { Free(address, size); }
++#else  // V8_HAS_VIRTUAL_MEMORY
+ // static
+ void* OS::Allocate(void* hint, size_t size, size_t alignment,
+                    MemoryPermission access,
+@@ -699,8 +756,10 @@ bool OS::DecommitPages(void* address, size_t size) {
+   return true;
+ }
+ #endif  // !defined(_AIX)
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ #endif  // !V8_OS_ZOS
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // static
+ bool OS::SealPages(void* address, size_t size) {
+ #ifdef V8_ENABLE_MEMORY_SEALING
+@@ -780,11 +839,12 @@ void OS::DestroySharedMemoryHandle(SharedMemoryHandle handle) {
+   CHECK_EQ(0, close(fd));
+ }
+ #endif  // !defined(V8_OS_DARWIN)
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #if !V8_OS_ZOS
+ // static
+ bool OS::HasLazyCommits() {
+-#if V8_OS_AIX || V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_AIX || V8_OS_LINUX || V8_OS_DARWIN)
+   return true;
+ #else
+   // TODO(bbudge) Return true for all POSIX platforms.
+@@ -834,6 +894,8 @@ void OS::DebugBreak() {
+   asm("break 0");
+ #elif V8_HOST_ARCH_PPC64
+   asm("twge 2,2");
++#elif V8_HOST_ARCH_WASM32
++  __builtin_trap();
+ #elif V8_HOST_ARCH_IA32
+   asm("int $3");
+ #elif V8_HOST_ARCH_X64
+@@ -852,6 +914,34 @@ void OS::DebugBreak() {
+ #endif
+ }
+ 
++#if !V8_HAS_VIRTUAL_MEMORY
++namespace {
++class FileContents final : public OS::MemoryMappedFile {
++ public:
++  explicit FileContents(size_t size) : memory_(malloc(size)), size_(size) {}
++  ~FileContents() final { free(memory_); }
++  void* memory() const final { return memory_; }
++  size_t size() const final { return size_; }
++
++ private:
++  void* const memory_;
++  size_t const size_;
++};
++}  // namespace
++
++OS::MemoryMappedFile* OS::MemoryMappedFile::open(const char* name,
++                                                 FileMode mode) {
++  struct stat statbuf;
++  if (stat(name, &statbuf) != 0 || !S_ISREG(statbuf.st_mode)) return nullptr;
++  FILE* file = fopen(name, "r");
++  if (!file) return nullptr;
++  auto contents = std::make_unique<FileContents>(statbuf.st_size);
++  bool ok = contents->memory() && fread(contents->memory(), 1, contents->size(),
++                                        file) == contents->size();
++  fclose(file);
++  return ok ? contents.release() : nullptr;
++}
++#else  // V8_HAS_VIRTUAL_MEMORY
+ #if !V8_OS_ZOS
+ class PosixMemoryMappedFile final : public OS::MemoryMappedFile {
+  public:
+@@ -923,6 +1013,7 @@ PosixMemoryMappedFile::~PosixMemoryMappedFile() {
+   fclose(file_);
+ }
+ #endif  // !V8_OS_ZOS
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ int OS::GetCurrentProcessId() {
+   return static_cast<int>(getpid());
+@@ -1139,7 +1230,7 @@ void OS::StrNCpy(char* dest, int length, const char* src, size_t n) {
+ // POSIX Address space reservation support.
+ //
+ 
+-#if !V8_OS_CYGWIN && !V8_OS_FUCHSIA
++#if V8_HAS_VIRTUAL_MEMORY && !V8_OS_CYGWIN && !V8_OS_FUCHSIA
+ 
+ std::optional<AddressSpaceReservation>
+ AddressSpaceReservation::CreateSubReservation(
+@@ -1221,7 +1312,7 @@ bool AddressSpaceReservation::DecommitPages(void* address, size_t size) {
+   return OS::DecommitPages(address, size);
+ }
+ 
+-#endif  // !V8_OS_CYGWIN && !V8_OS_FUCHSIA
++#endif  // V8_HAS_VIRTUAL_MEMORY && !V8_OS_CYGWIN && !V8_OS_FUCHSIA
+ 
+ // ----------------------------------------------------------------------------
+ // POSIX thread support.
+@@ -1340,6 +1431,9 @@ bool Thread::Start() {
+ #elif V8_OS_AIX
+     // Default on AIX is 96kB -- bump up to 2MB
+     stack_size = 2 * 1024 * 1024;
++#elif defined(__wasm__)
++    // Default in musl is 128kB -- bump up to 2MB
++    stack_size = 2 * 1024 * 1024;
+ #endif
+   }
+   if (stack_size > 0) {
+diff --git a/deps/v8/src/base/platform/platform.h b/deps/v8/src/base/platform/platform.h
+index af626fffc4a4..e83dcabee273 100644
+--- a/deps/v8/src/base/platform/platform.h
++++ b/deps/v8/src/base/platform/platform.h
+@@ -217,20 +217,26 @@ class V8_BASE_EXPORT OS {
+   // Memory permissions. These should be kept in sync with the ones in
+   // v8::PageAllocator and v8::PagePermissions.
+   enum class MemoryPermission {
++#if V8_HAS_VIRTUAL_MEMORY
+     kNoAccess,
+     kRead,
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     kReadWrite,
++#if V8_HAS_VIRTUAL_MEMORY
+     kReadWriteExecute,
+     kReadExecute,
+     // TODO(jkummerow): Remove this when Wasm has a platform-independent
+     // w^x implementation.
+     kNoAccessWillJitLater
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   };
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Helpers to create shared memory objects. Currently only used for testing.
+   static std::optional<SharedMemoryHandle> CreateSharedMemoryHandleForTesting(
+       size_t size);
+   static void DestroySharedMemoryHandle(SharedMemoryHandle handle);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   static bool HasLazyCommits();
+ 
+@@ -254,16 +260,25 @@ class V8_BASE_EXPORT OS {
+ 
+   class V8_BASE_EXPORT MemoryMappedFile {
+    public:
++#if V8_HAS_VIRTUAL_MEMORY
+     enum class FileMode { kReadOnly, kReadWrite };
++#else
++    enum class FileMode { kReadOnly };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+     virtual ~MemoryMappedFile() = default;
+     virtual void* memory() const = 0;
+     virtual size_t size() const = 0;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+     static MemoryMappedFile* open(const char* name,
+                                   FileMode mode = FileMode::kReadWrite);
+     static MemoryMappedFile* create(const char* name, size_t size,
+                                     void* initial);
++#else
++    // Reads the file into memory.
++    static MemoryMappedFile* open(const char* name, FileMode mode);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   };
+ 
+   // Safe formatting print. Ensures that str is always null-terminated.
+@@ -275,6 +290,7 @@ class V8_BASE_EXPORT OS {
+ 
+   static void StrNCpy(char* dest, int length, const char* src, size_t n);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Support for the profiler.  Can do nothing, in which case ticks
+   // occurring in shared libraries will not be properly accounted for.
+   struct SharedLibraryAddress {
+@@ -301,6 +317,7 @@ class V8_BASE_EXPORT OS {
+   // nothing, in which case the code objects must not move (e.g., by
+   // using --never-compact) if accurate profiling is desired.
+   static void SignalCodeMovingGC();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Support runtime detection of whether the hard float option of the
+   // EABI is used.
+@@ -318,6 +335,7 @@ class V8_BASE_EXPORT OS {
+ 
+   using Address = uintptr_t;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   struct MemoryRange {
+     uintptr_t start = 0;
+     uintptr_t end = 0;
+@@ -329,13 +347,14 @@ class V8_BASE_EXPORT OS {
+   static std::optional<MemoryRange> GetFirstFreeMemoryRangeWithin(
+       Address boundary_start, Address boundary_end, size_t minimum_size,
+       size_t alignment);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   [[noreturn]] static void ExitProcess(int exit_code);
+ 
+   // Whether the platform supports mapping a given address in another location
+   // in the address space.
+   V8_WARN_UNUSED_RESULT static constexpr bool IsRemapPageSupported() {
+-#if (defined(V8_OS_MACOS) || defined(V8_OS_LINUX)) && \
++#if V8_HAS_VIRTUAL_MEMORY && (defined(V8_OS_MACOS) || defined(V8_OS_LINUX)) && \
+     !(defined(V8_TARGET_ARCH_PPC64) || defined(V8_TARGET_ARCH_S390X))
+     return true;
+ #else
+@@ -343,6 +362,7 @@ class V8_BASE_EXPORT OS {
+ #endif
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Remaps already-mapped memory at |new_address| with |access| permissions.
+   //
+   // Both the source and target addresses must be page-aligned, and |size| must
+@@ -360,19 +380,24 @@ class V8_BASE_EXPORT OS {
+ 
+   // Make part of the process's data memory read-only.
+   static void SetDataReadOnly(void* address, size_t size);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+  private:
++#if V8_HAS_VIRTUAL_MEMORY
+   // Assign a name to a memory region.
+   //
+   // For example on Linux, if the kernel supports this, the name will
+   // afterwards show up in /proc/$pid/maps.
+   static bool SetMemoryRegionName(const void* address, size_t size,
+                                   const char* name);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   static int GetCurrentThreadIdInternal();
+ 
+   // These classes use the private memory management API below.
++#if V8_HAS_VIRTUAL_MEMORY
+   friend class AddressSpaceReservation;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   friend class MemoryMappedFile;
+   friend class PosixMemoryMappedFile;
+   friend class v8::base::PageAllocator;
+@@ -388,6 +413,7 @@ class V8_BASE_EXPORT OS {
+ 
+   static void* GetRandomMmapAddr();
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   V8_WARN_UNUSED_RESULT static void* Allocate(
+       void* address, size_t size, size_t alignment, MemoryPermission access,
+       std::optional<SharedMemoryHandle> handle = std::nullopt);
+@@ -398,9 +424,17 @@ class V8_BASE_EXPORT OS {
+   V8_WARN_UNUSED_RESULT static void* RemapShared(void* old_address,
+                                                  void* new_address,
+                                                  size_t size);
++#else
++  V8_WARN_UNUSED_RESULT static void* Allocate(void* address, size_t size,
++                                              size_t alignment,
++                                              MemoryPermission access);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   static void Free(void* address, size_t size);
+ 
++  static void Release(void* address, size_t size);
++
++#if V8_HAS_VIRTUAL_MEMORY
+   V8_WARN_UNUSED_RESULT static void* AllocateShared(void* address, size_t size,
+                                                     OS::MemoryPermission access,
+                                                     SharedMemoryHandle handle,
+@@ -408,8 +442,6 @@ class V8_BASE_EXPORT OS {
+ 
+   static void FreeShared(void* address, size_t size);
+ 
+-  static void Release(void* address, size_t size);
+-
+   V8_WARN_UNUSED_RESULT static bool SetPermissions(void* address, size_t size,
+                                                    MemoryPermission access);
+ 
+@@ -432,6 +464,7 @@ class V8_BASE_EXPORT OS {
+       std::optional<SharedMemoryHandle> handle = std::nullopt);
+ 
+   static void FreeAddressSpaceReservation(AddressSpaceReservation reservation);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   static const int msPerSecond = 1000;
+ 
+@@ -454,6 +487,7 @@ inline void EnsureConsoleOutput() {
+ #endif  // defined(V8_OS_WIN)
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // ----------------------------------------------------------------------------
+ // AddressSpaceReservation
+ //
+@@ -539,6 +573,7 @@ class V8_BASE_EXPORT AddressSpaceReservation {
+   zx_handle_t vmar_ = ZX_HANDLE_INVALID;
+ #endif  // V8_OS_FUCHSIA
+ };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ // ----------------------------------------------------------------------------
+ // Thread
+diff --git a/deps/v8/src/base/sanitizer/lsan-page-allocator.cc b/deps/v8/src/base/sanitizer/lsan-page-allocator.cc
+index c713caefca89..07f7de3bcd69 100644
+--- a/deps/v8/src/base/sanitizer/lsan-page-allocator.cc
++++ b/deps/v8/src/base/sanitizer/lsan-page-allocator.cc
+@@ -11,6 +11,8 @@
+ #include <sanitizer/lsan_interface.h>
+ #endif
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -87,3 +89,5 @@ bool LsanPageAllocator::ReleasePages(void* address, size_t size,
+ 
+ }  // namespace base
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/base/sanitizer/lsan-page-allocator.h b/deps/v8/src/base/sanitizer/lsan-page-allocator.h
+index 33fea672bbfc..cd37d37de398 100644
+--- a/deps/v8/src/base/sanitizer/lsan-page-allocator.h
++++ b/deps/v8/src/base/sanitizer/lsan-page-allocator.h
+@@ -14,6 +14,8 @@
+ #include "src/base/platform/mutex.h"
+ #endif
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -79,4 +81,6 @@ class V8_BASE_EXPORT LsanPageAllocator : public v8::PageAllocator {
+ 
+ }  // namespace base
+ }  // namespace v8
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_SANITIZER_LSAN_PAGE_ALLOCATOR_H_
+diff --git a/deps/v8/src/base/sanitizer/lsan-virtual-address-space.cc b/deps/v8/src/base/sanitizer/lsan-virtual-address-space.cc
+index 925220c798c1..250a3cb76de6 100644
+--- a/deps/v8/src/base/sanitizer/lsan-virtual-address-space.cc
++++ b/deps/v8/src/base/sanitizer/lsan-virtual-address-space.cc
+@@ -11,6 +11,8 @@
+ #include <sanitizer/lsan_interface.h>
+ #endif
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -79,3 +81,5 @@ std::unique_ptr<VirtualAddressSpace> LsanVirtualAddressSpace::AllocateSubspace(
+ 
+ }  // namespace base
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/base/sanitizer/lsan-virtual-address-space.h b/deps/v8/src/base/sanitizer/lsan-virtual-address-space.h
+index 5d2caabf0a61..903e05e20cf6 100644
+--- a/deps/v8/src/base/sanitizer/lsan-virtual-address-space.h
++++ b/deps/v8/src/base/sanitizer/lsan-virtual-address-space.h
+@@ -10,6 +10,8 @@
+ #include "src/base/compiler-specific.h"
+ #include "src/base/logging.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -87,4 +89,6 @@ class V8_BASE_EXPORT LsanVirtualAddressSpace final
+ 
+ }  // namespace base
+ }  // namespace v8
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_SANITIZER_LSAN_VIRTUAL_ADDRESS_SPACE_H_
+diff --git a/deps/v8/src/base/virtual-address-space-page-allocator.cc b/deps/v8/src/base/virtual-address-space-page-allocator.cc
+index 84e94bd075b2..e59f313c57e5 100644
+--- a/deps/v8/src/base/virtual-address-space-page-allocator.cc
++++ b/deps/v8/src/base/virtual-address-space-page-allocator.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "src/base/virtual-address-space-page-allocator.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -101,3 +103,5 @@ bool VirtualAddressSpacePageAllocator::SealPages(void* address, size_t size) {
+ 
+ }  // namespace base
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/base/virtual-address-space-page-allocator.h b/deps/v8/src/base/virtual-address-space-page-allocator.h
+index 5a3b6ab942a6..867c17ac47fd 100644
+--- a/deps/v8/src/base/virtual-address-space-page-allocator.h
++++ b/deps/v8/src/base/virtual-address-space-page-allocator.h
+@@ -12,6 +12,8 @@
+ #include "src/base/platform/mutex.h"
+ #include "src/base/platform/platform.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace base {
+ 
+@@ -75,4 +77,6 @@ class V8_BASE_EXPORT VirtualAddressSpacePageAllocator
+ }  // namespace base
+ }  // namespace v8
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_BASE_VIRTUAL_ADDRESS_SPACE_PAGE_ALLOCATOR_H_
+diff --git a/deps/v8/src/base/virtual-address-space.cc b/deps/v8/src/base/virtual-address-space.cc
+index 6c5eb9f8cedb..903946fd1638 100644
+--- a/deps/v8/src/base/virtual-address-space.cc
++++ b/deps/v8/src/base/virtual-address-space.cc
+@@ -19,34 +19,45 @@ namespace {
+ 
+ OS::MemoryPermission ToMemoryPermission(PagePermissions permissions) {
+   switch (permissions) {
++#if V8_HAS_VIRTUAL_MEMORY
+     case PagePermissions::kNoAccess:
+       return OS::MemoryPermission::kNoAccess;
+     case PagePermissions::kRead:
+       return OS::MemoryPermission::kRead;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     case PagePermissions::kReadWrite:
+       return OS::MemoryPermission::kReadWrite;
++#if V8_HAS_VIRTUAL_MEMORY
+     case PagePermissions::kReadWriteExecute:
+       return OS::MemoryPermission::kReadWriteExecute;
+     case PagePermissions::kReadExecute:
+       return OS::MemoryPermission::kReadExecute;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     default:
+       // Other combinations are currently not supported.
+       UNREACHABLE();
+   }
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool IsValidMappingName(const std::string& name) {
+   return std::all_of(name.begin(), name.end(), [](char c) {
+     return std::isalnum(static_cast<unsigned char>(c)) || c == '-';
+   });
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }  // namespace
+ 
+ VirtualAddressSpace::VirtualAddressSpace()
+     : VirtualAddressSpaceBase(OS::CommitPageSize(), OS::AllocatePageSize(),
+                               kNullAddress,
+                               std::numeric_limits<uintptr_t>::max(),
+-                              PagePermissions::kReadWriteExecute) {
++#if V8_HAS_VIRTUAL_MEMORY
++                              PagePermissions::kReadWriteExecute
++#else
++                              PagePermissions::kReadWrite
++#endif  // V8_HAS_VIRTUAL_MEMORY
++      ) {
+ #if V8_OS_WIN
+   // On Windows, this additional step is required to lookup the VirtualAlloc2
+   // and friends functions.
+@@ -85,6 +96,7 @@ void VirtualAddressSpace::FreePages(Address address, size_t size) {
+   OS::Free(reinterpret_cast<void*>(address), size);
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool VirtualAddressSpace::SetPagePermissions(Address address, size_t size,
+                                              PagePermissions permissions) {
+   DCHECK(IsAligned(address, page_size()));
+@@ -495,5 +507,7 @@ bool VirtualAddressSubspace::SetName(const std::string& name) {
+   return false;
+ }
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ }  // namespace base
+ }  // namespace v8
+diff --git a/deps/v8/src/base/virtual-address-space.h b/deps/v8/src/base/virtual-address-space.h
+index b845883be517..2176bd88efcc 100644
+--- a/deps/v8/src/base/virtual-address-space.h
++++ b/deps/v8/src/base/virtual-address-space.h
+@@ -19,6 +19,7 @@ namespace base {
+ using Address = uintptr_t;
+ constexpr Address kNullAddress = 0;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ class VirtualAddressSubspace;
+ 
+ /*
+@@ -36,6 +37,9 @@ class VirtualAddressSpaceBase
+   // in the parent space.
+   virtual void FreeSubspace(VirtualAddressSubspace* subspace) = 0;
+ };
++#else
++using VirtualAddressSpaceBase = ::v8::VirtualAddressSpace;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ /*
+  * The virtual address space of the current process. Conceptionally, there
+@@ -57,6 +61,7 @@ class V8_BASE_EXPORT VirtualAddressSpace : public VirtualAddressSpaceBase {
+ 
+   void FreePages(Address address, size_t size) override;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   bool SetPagePermissions(Address address, size_t size,
+                           PagePermissions access) override;
+ 
+@@ -87,14 +92,18 @@ class V8_BASE_EXPORT VirtualAddressSpace : public VirtualAddressSpaceBase {
+   bool DiscardSystemPages(Address address, size_t size) override;
+ 
+   bool DecommitPages(Address address, size_t size) override;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // It's not possible to assign a name to the root virtual address space.
+   bool SetName(const std::string& name) override { return false; }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+  private:
+   void FreeSubspace(VirtualAddressSubspace* subspace) override;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ };
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ /*
+  * A subspace of a parent virtual address space. This represents a reserved
+  * contiguous region of virtual address space in the current process.
+@@ -189,6 +198,7 @@ class V8_BASE_EXPORT VirtualAddressSubspace : public VirtualAddressSpaceBase {
+   // anonymous memory regions.
+   std::string name_;
+ };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace base
+ }  // namespace v8
+diff --git a/deps/v8/src/diagnostics/perf-jit.cc b/deps/v8/src/diagnostics/perf-jit.cc
+index 8c7a8cc7ede1..c291e8d42dde 100644
+--- a/deps/v8/src/diagnostics/perf-jit.cc
++++ b/deps/v8/src/diagnostics/perf-jit.cc
+@@ -31,7 +31,7 @@
+ #include "src/flags/flags.h"
+ 
+ // Only compile the {PerfJitLogger} on Linux & Darwin.
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ 
+ #include <fcntl.h>
+ #include <sys/mman.h>
+@@ -558,4 +558,4 @@ void PerfJitLogger::LogWriteHeader() {
+ }  // namespace internal
+ }  // namespace v8
+ 
+-#endif  // V8_OS_LINUX || V8_OS_DARWIN
++#endif  // V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+diff --git a/deps/v8/src/diagnostics/perf-jit.h b/deps/v8/src/diagnostics/perf-jit.h
+index 686a972c59cf..80fd2f05ffe2 100644
+--- a/deps/v8/src/diagnostics/perf-jit.h
++++ b/deps/v8/src/diagnostics/perf-jit.h
+@@ -31,7 +31,7 @@
+ #include "include/v8config.h"
+ 
+ // {PerfJitLogger} is only implemented on Linux & Darwin.
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ 
+ #include "src/logging/log.h"
+ 
+@@ -141,6 +141,6 @@ class PerfJitLogger : public CodeEventLogger {
+ }  // namespace internal
+ }  // namespace v8
+ 
+-#endif  // V8_OS_LINUX || V8_OS_DARWIN
++#endif  // V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ 
+ #endif  // V8_DIAGNOSTICS_PERF_JIT_H_
+diff --git a/deps/v8/src/execution/isolate.cc b/deps/v8/src/execution/isolate.cc
+index e94255333ac8..b421d9c4ecdf 100644
+--- a/deps/v8/src/execution/isolate.cc
++++ b/deps/v8/src/execution/isolate.cc
+@@ -5494,7 +5494,9 @@ void Isolate::CreateAndSetEmbeddedBlob() {
+     SetStickyEmbeddedBlob(code, code_size, data, data_size);
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   MaybeRemapEmbeddedBuiltinsIntoCodeRange();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   FinalizeBuiltinCodeObjects(this);
+ }
+ 
+@@ -5510,6 +5512,7 @@ void Isolate::InitializeIsShortBuiltinCallsEnabled() {
+     is_short_builtin_calls_enabled_ = (heap_.MaxOldGenerationSize() >=
+                                        kShortBuiltinCallsOldSpaceSizeThreshold);
+ #endif  // defined(V8_OS_ANDROID)
++#if V8_HAS_VIRTUAL_MEMORY
+     // Additionally, enable if there is already a process-wide CodeRange that
+     // has re-embedded builtins.
+     if (COMPRESS_POINTERS_BOOL) {
+@@ -5518,6 +5521,7 @@ void Isolate::InitializeIsShortBuiltinCallsEnabled() {
+         is_short_builtin_calls_enabled_ = true;
+       }
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     if (V8_ENABLE_NEAR_CODE_RANGE_BOOL) {
+       // The short builtin calls could still be enabled if allocated code range
+       // is close enough to embedded builtins so that the latter could be
+@@ -5528,6 +5532,7 @@ void Isolate::InitializeIsShortBuiltinCallsEnabled() {
+   }
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void Isolate::MaybeRemapEmbeddedBuiltinsIntoCodeRange() {
+   if (!is_short_builtin_calls_enabled() || !RequiresCodeRange()) {
+     return;
+@@ -5549,6 +5554,7 @@ void Isolate::MaybeRemapEmbeddedBuiltinsIntoCodeRange() {
+   // The un-embedded code blob is already a part of the registered code range
+   // so it's not necessary to register it again.
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ void Isolate::TearDownEmbeddedBlob() {
+   // Nothing to do in case the blob is embedded into the binary or unset.
+@@ -5920,12 +5926,14 @@ bool Isolate::Init(SnapshotData* startup_snapshot_data,
+   DCHECK(!heap_.HasBeenSetUp());
+   heap_.SetUp(main_thread_local_heap());
+   InitializeIsShortBuiltinCallsEnabled();
++#if V8_HAS_VIRTUAL_MEMORY
+   if (!create_heap_objects) {
+     // Must be done before deserializing RO space, since RO space may contain
+     // builtin Code objects which point into the (potentially remapped)
+     // embedded blob.
+     MaybeRemapEmbeddedBuiltinsIntoCodeRange();
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   {
+     // Must be done before deserializing RO space since the deserialization
+     // process refers to these data structures.
+@@ -6250,6 +6258,7 @@ bool Isolate::Init(SnapshotData* startup_snapshot_data,
+ #endif  // V8_STATIC_ROOTS_BOOL
+ #endif  // V8_ENABLE_WEBASSEMBLY
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   if (v8_flags.unmap_holes) {
+ // Protect the payload of each hole.
+ #define UNMAP_HOLE(CamelName, snake_name, _)                                  \
+@@ -6262,6 +6271,7 @@ bool Isolate::Init(SnapshotData* startup_snapshot_data,
+     HOLE_LIST(UNMAP_HOLE)
+ #undef UNMAP_HOLE
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Isolate initialization allocates long living objects that should be
+   // pretenured to old space.
+diff --git a/deps/v8/src/execution/isolate.h b/deps/v8/src/execution/isolate.h
+index 9e0888eab6ca..8b1d624bca34 100644
+--- a/deps/v8/src/execution/isolate.h
++++ b/deps/v8/src/execution/isolate.h
+@@ -2814,7 +2814,9 @@ class V8_EXPORT_PRIVATE Isolate final : private HiddenFactory {
+   void InitializeDefaultEmbeddedBlob();
+   void CreateAndSetEmbeddedBlob();
+   void InitializeIsShortBuiltinCallsEnabled();
++#if V8_HAS_VIRTUAL_MEMORY
+   void MaybeRemapEmbeddedBuiltinsIntoCodeRange();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   void TearDownEmbeddedBlob();
+   void SetEmbeddedBlob(const uint8_t* code, uint32_t code_size,
+                        const uint8_t* data, uint32_t data_size);
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 15d4341ff84b..8d2df0c8697f 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -1013,7 +1013,11 @@ DEFINE_BOOL(trace_compilation_dependencies, false, "trace code dependencies")
+ // Depend on --trace-deopt-verbose for reporting dependency invalidations.
+ DEFINE_IMPLICATION(trace_compilation_dependencies, trace_deopt_verbose)
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ DEFINE_BOOL(unmap_holes, true, "unmap the page containing the holes.")
++#else
++DEFINE_BOOL_READONLY(unmap_holes, false, "unmap the page containing the holes.")
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #ifdef V8_ALLOCATION_SITE_TRACKING
+ #define V8_ALLOCATION_SITE_TRACKING_BOOL true
+@@ -3655,13 +3659,15 @@ DEFINE_BOOL(slow_histograms, false,
+             "Enable slow histograms with more overhead.")
+ 
+ DEFINE_BOOL(use_external_strings, false, "Use external strings for source code")
++#if V8_HAS_VIRTUAL_MEMORY
+ DEFINE_STRING(map_counters, "", "Map counters to a file")
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ DEFINE_TEST_ONLY_FLAG(mock_arraybuffer_allocator,
+                       "Use a mock ArrayBuffer allocator for testing.")
+ DEFINE_SIZE_T(mock_arraybuffer_allocator_limit, 0,
+               "Memory limit for mock ArrayBuffer allocator used to simulate "
+               "OOM for testing.")
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+ DEFINE_BOOL(multi_mapped_mock_allocator, false,
+             "Use a multi-mapped mock ArrayBuffer allocator for testing.")
+ #endif
+@@ -3811,9 +3817,14 @@ DEFINE_BOOL(prof, false,
+ DEFINE_IMPLICATION(prof, prof_cpp)
+ DEFINE_IMPLICATION(prof, log_code)
+ 
++// These profilers find code through the mappings that it is in.
++#if V8_HAS_VIRTUAL_MEMORY
+ DEFINE_BOOL(ll_prof, false, "Enable low-level linux profiler.")
++#else
++DEFINE_BOOL_READONLY(ll_prof, false, "Enable low-level linux profiler.")
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ #define DEFINE_PERF_PROF_BOOL(nam, cmt) DEFINE_BOOL(nam, false, cmt)
+ #define DEFINE_PERF_PROF_IMPLICATION DEFINE_IMPLICATION
+ #else
+diff --git a/deps/v8/src/flags/flags.cc b/deps/v8/src/flags/flags.cc
+index ac051cb784b6..09c9fe8a6a11 100644
+--- a/deps/v8/src/flags/flags.cc
++++ b/deps/v8/src/flags/flags.cc
+@@ -864,12 +864,14 @@ int FlagList::SetFlagsFromString(const char* str, size_t len) {
+ void FlagList::FreezeFlags() {
+   // Disallow changes via the API by setting {flags_frozen}.
+   flags_frozen.store(true, std::memory_order_relaxed);
++#if V8_HAS_VIRTUAL_MEMORY
+   // Also memory-protect the memory that holds the flag values. This makes it
+   // impossible for attackers to overwrite values, except if they find a way to
+   // first unprotect the memory again.
+   // Note that for string flags we only protect the pointer itself, but not the
+   // string storage. TODO(12887): Fix this.
+   base::OS::SetDataReadOnly(&v8_flags, sizeof(v8_flags));
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ // static
+diff --git a/deps/v8/src/heap/code-range.cc b/deps/v8/src/heap/code-range.cc
+index 114db6024d02..cc6e638c75f8 100644
+--- a/deps/v8/src/heap/code-range.cc
++++ b/deps/v8/src/heap/code-range.cc
+@@ -21,6 +21,8 @@
+ #include "src/diagnostics/unwinding-info-win64.h"
+ #endif  // V8_OS_WIN64
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace internal {
+ 
+@@ -625,3 +627,5 @@ uint8_t* CodeRange::RemapEmbeddedBuiltins(Isolate* isolate,
+ 
+ }  // namespace internal
+ }  // namespace v8
++
++#endif  // V8_HAS_VIRTUAL_MEMORY
+diff --git a/deps/v8/src/heap/code-range.h b/deps/v8/src/heap/code-range.h
+index b42081b8aa1c..452576143f82 100644
+--- a/deps/v8/src/heap/code-range.h
++++ b/deps/v8/src/heap/code-range.h
+@@ -13,6 +13,8 @@
+ #include "src/common/globals.h"
+ #include "src/utils/allocation.h"
+ 
++#if V8_HAS_VIRTUAL_MEMORY
++
+ namespace v8 {
+ namespace internal {
+ 
+@@ -185,4 +187,6 @@ class CodeRange final : public VirtualMemoryCage {
+ }  // namespace internal
+ }  // namespace v8
+ 
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ #endif  // V8_HEAP_CODE_RANGE_H_
+diff --git a/deps/v8/src/heap/cppgc/gc-info-table.cc b/deps/v8/src/heap/cppgc/gc-info-table.cc
+index 671ff8c098f6..b30d0cf25deb 100644
+--- a/deps/v8/src/heap/cppgc/gc-info-table.cc
++++ b/deps/v8/src/heap/cppgc/gc-info-table.cc
+@@ -55,11 +55,13 @@ GCInfoTable::GCInfoTable(PageAllocator& page_allocator,
+       oom_handler_(oom_handler),
+       table_(static_cast<decltype(table_)>(page_allocator_.AllocatePages(
+           nullptr, MaxTableSize(), page_allocator_.AllocatePageSize(),
+-          PageAllocator::kNoAccess))),
+-      read_only_table_end_(reinterpret_cast<uint8_t*>(table_)) {
++          v8::base::kReservedPages))) {
+   if (!table_) {
+     oom_handler_("Oilpan: GCInfoTable initial reservation.");
+   }
++#if V8_HAS_VIRTUAL_MEMORY
++  read_only_table_end_ = reinterpret_cast<uint8_t*>(table_);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   Resize();
+ }
+ 
+@@ -95,6 +97,7 @@ void GCInfoTable::Resize() {
+   uint8_t* current_table_end =
+       reinterpret_cast<uint8_t*>(table_) + old_committed_size;
+   const size_t table_size_delta = new_committed_size - old_committed_size;
++#if V8_HAS_VIRTUAL_MEMORY
+   if (!page_allocator_.SetPermissions(current_table_end, table_size_delta,
+                                       PageAllocator::kReadWrite)) {
+     oom_handler_("Oilpan: GCInfoTable resize.");
+@@ -108,6 +111,7 @@ void GCInfoTable::Resize() {
+                                          PageAllocator::kRead));
+     read_only_table_end_ += read_only_delta;
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Check that newly-committed memory is zero-initialized.
+   CheckMemoryIsZeroed(reinterpret_cast<uintptr_t*>(current_table_end),
+diff --git a/deps/v8/src/heap/cppgc/gc-info-table.h b/deps/v8/src/heap/cppgc/gc-info-table.h
+index 2551dd767192..a9126e446d16 100644
+--- a/deps/v8/src/heap/cppgc/gc-info-table.h
++++ b/deps/v8/src/heap/cppgc/gc-info-table.h
+@@ -89,7 +89,9 @@ class V8_EXPORT GCInfoTable final {
+   // Holds the per-class GCInfo descriptors; each HeapObjectHeader keeps an
+   // index into this table.
+   GCInfo* table_;
++#if V8_HAS_VIRTUAL_MEMORY
+   uint8_t* read_only_table_end_;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   // Current index used when requiring a new GCInfo object.
+   GCInfoIndex current_index_ = kMinIndex;
+   // The limit (exclusive) of the currently allocated table.
+diff --git a/deps/v8/src/heap/cppgc/page-memory.cc b/deps/v8/src/heap/cppgc/page-memory.cc
+index 0ce19545015c..082d4d2127e8 100644
+--- a/deps/v8/src/heap/cppgc/page-memory.cc
++++ b/deps/v8/src/heap/cppgc/page-memory.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "include/v8config.h"
+ #include "src/base/macros.h"
++#include "src/base/page-allocator.h"
+ #include "src/base/sanitizer/asan.h"
+ #include "src/heap/cppgc/memory.h"
+ #include "src/heap/cppgc/platform.h"
+@@ -23,6 +24,7 @@ namespace internal {
+ 
+ namespace {
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ V8_WARN_UNUSED_RESULT bool TryUnprotect(PageAllocator& allocator,
+                                         const MemoryRegion& memory_region) {
+   // The allocator needs to support committing the overall range.
+@@ -30,12 +32,12 @@ V8_WARN_UNUSED_RESULT bool TryUnprotect(PageAllocator& allocator,
+   return allocator.SetPermissions(memory_region.base(), memory_region.size(),
+                                   PageAllocator::Permission::kReadWrite);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ std::optional<MemoryRegion> ReserveMemoryRegion(PageAllocator& allocator,
+                                                 size_t allocation_size) {
+-  void* region_memory =
+-      allocator.AllocatePages(nullptr, allocation_size, kPageSize,
+-                              PageAllocator::Permission::kNoAccess);
++  void* region_memory = allocator.AllocatePages(
++      nullptr, allocation_size, kPageSize, v8::base::kReservedPages);
+   if (!region_memory) {
+     return std::nullopt;
+   }
+@@ -82,9 +84,11 @@ PageMemoryRegion::~PageMemoryRegion() {
+   FreeMemoryRegion(allocator_, region());
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void PageMemoryRegion::UnprotectForTesting() {
+   CHECK(TryUnprotect(allocator_, region()));
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ PageMemoryRegionTree::PageMemoryRegionTree() = default;
+ 
+@@ -126,6 +130,7 @@ PageMemoryRegion* NormalPageMemoryPool::Take() {
+   const size_t size = entry.region->region().size();
+   ASAN_UNPOISON_MEMORY_REGION(base, size);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   if (entry.is_decommitted) {
+     // Also need to make the pages accessible.
+     CHECK(entry.region->allocator().RecommitPages(
+@@ -145,6 +150,7 @@ PageMemoryRegion* NormalPageMemoryPool::Take() {
+       CHECK(false);
+     }
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ #if DEBUG
+   CheckMemoryIsZero(base, size);
+ #endif
+@@ -154,14 +160,17 @@ PageMemoryRegion* NormalPageMemoryPool::Take() {
+ size_t NormalPageMemoryPool::PooledMemory() const {
+   size_t total_size = 0;
+   for (auto& entry : pool_) {
++#if V8_HAS_VIRTUAL_MEMORY
+     if (entry.is_decommitted || entry.is_discarded) {
+       continue;
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     total_size += entry.region->region().size();
+   }
+   return total_size;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void NormalPageMemoryPool::ReleasePooledPages(PageAllocator& page_allocator) {
+   for (auto& entry : pool_) {
+     DCHECK_NOT_NULL(entry.region);
+@@ -176,6 +185,7 @@ void NormalPageMemoryPool::ReleasePooledPages(PageAllocator& page_allocator) {
+     entry.is_decommitted = true;
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ PageBackend::PageBackend(PageAllocator& normal_page_allocator,
+                          PageAllocator& large_page_allocator)
+@@ -198,12 +208,14 @@ Address PageBackend::TryAllocateNormalPageMemory() {
+     return nullptr;
+   }
+   const auto memory_region = pmr->region();
+-  if (V8_LIKELY(TryUnprotect(normal_page_allocator_, memory_region))) {
+-    page_memory_region_tree_.Add(pmr.get());
+-    normal_page_memory_regions_.emplace(pmr.get(), std::move(pmr));
+-    return memory_region.base();
++#if V8_HAS_VIRTUAL_MEMORY
++  if (V8_UNLIKELY(!TryUnprotect(normal_page_allocator_, memory_region))) {
++    return nullptr;
+   }
+-  return nullptr;
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  page_memory_region_tree_.Add(pmr.get());
++  normal_page_memory_regions_.emplace(pmr.get(), std::move(pmr));
++  return memory_region.base();
+ }
+ 
+ void PageBackend::FreeNormalPageMemory(Address writeable_base) {
+@@ -221,12 +233,14 @@ Address PageBackend::TryAllocateLargePageMemory(size_t size) {
+     return nullptr;
+   }
+   const auto memory_region = pmr->region();
+-  if (V8_LIKELY(TryUnprotect(large_page_allocator_, memory_region))) {
+-    page_memory_region_tree_.Add(pmr.get());
+-    large_page_memory_regions_.emplace(pmr.get(), std::move(pmr));
+-    return memory_region.base();
++#if V8_HAS_VIRTUAL_MEMORY
++  if (V8_UNLIKELY(!TryUnprotect(large_page_allocator_, memory_region))) {
++    return nullptr;
+   }
+-  return nullptr;
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  page_memory_region_tree_.Add(pmr.get());
++  large_page_memory_regions_.emplace(pmr.get(), std::move(pmr));
++  return memory_region.base();
+ }
+ 
+ void PageBackend::FreeLargePageMemory(Address writeable_base) {
+@@ -238,9 +252,11 @@ void PageBackend::FreeLargePageMemory(Address writeable_base) {
+   DCHECK_EQ(1u, size);
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void PageBackend::ReleasePooledPages() {
+   page_pool_.ReleasePooledPages(normal_page_allocator_);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace internal
+ }  // namespace cppgc
+diff --git a/deps/v8/src/heap/cppgc/page-memory.h b/deps/v8/src/heap/cppgc/page-memory.h
+index 6ebfee40656d..625db6291910 100644
+--- a/deps/v8/src/heap/cppgc/page-memory.h
++++ b/deps/v8/src/heap/cppgc/page-memory.h
+@@ -65,7 +65,9 @@ class V8_EXPORT_PRIVATE PageMemoryRegion final {
+   PageMemoryRegion(const PageMemoryRegion&) = delete;
+   PageMemoryRegion& operator=(const PageMemoryRegion&) = delete;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   void UnprotectForTesting();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+  private:
+   PageAllocator& allocator_;
+@@ -106,7 +108,9 @@ class V8_EXPORT_PRIVATE NormalPageMemoryPool final {
+   // actual cost of pooled memory.
+   size_t PooledMemory() const;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   void ReleasePooledPages(PageAllocator& allocator);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   auto& get_raw_pool_for_testing() { return pool_; }
+ 
+@@ -117,10 +121,12 @@ class V8_EXPORT_PRIVATE NormalPageMemoryPool final {
+     explicit PooledPageMemoryRegion(PageMemoryRegion* region)
+         : region(region) {}
+     PageMemoryRegion* region;
++#if V8_HAS_VIRTUAL_MEMORY
+     // When a page enters the pool, it's from the heap, so it's neither
+     // decommitted nor discarded.
+     bool is_decommitted = false;
+     bool is_discarded = false;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   };
+   std::vector<PooledPageMemoryRegion> pool_;
+ };
+@@ -161,7 +167,9 @@ class V8_EXPORT_PRIVATE PageBackend final {
+   PageBackend(const PageBackend&) = delete;
+   PageBackend& operator=(const PageBackend&) = delete;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   void ReleasePooledPages();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   PageMemoryRegionTree& get_page_memory_region_tree_for_testing() {
+     return page_memory_region_tree_;
+diff --git a/deps/v8/src/heap/cppgc/sweeper.cc b/deps/v8/src/heap/cppgc/sweeper.cc
+index b12fef2806af..d664e93b6b72 100644
+--- a/deps/v8/src/heap/cppgc/sweeper.cc
++++ b/deps/v8/src/heap/cppgc/sweeper.cc
+@@ -124,6 +124,7 @@ class FreeHandlerBase {
+       std::vector<FreeList::Block>& unfinalized_free_list) = 0;
+ };
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ class DiscardingFreeHandler : public FreeHandlerBase {
+  public:
+   DiscardingFreeHandler(PageAllocator& page_allocator, FreeList& free_list,
+@@ -163,6 +164,7 @@ class DiscardingFreeHandler : public FreeHandlerBase {
+   FreeList& free_list_;
+   BasePage& page_;
+ };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ class RegularFreeHandler : public FreeHandlerBase {
+  public:
+@@ -579,11 +581,14 @@ class SweepFinalizer final {
+     // Merge freelist with finalizers.
+     if (!page_state->unfinalized_free_list.empty()) {
+       std::unique_ptr<FreeHandlerBase> handler =
++#if V8_HAS_VIRTUAL_MEMORY
+           ShouldDiscardMemory(free_memory_handling_)
+               ? std::unique_ptr<FreeHandlerBase>(new DiscardingFreeHandler(
+                     *platform_->GetPageAllocator(), space_freelist, *page))
+-              : std::unique_ptr<FreeHandlerBase>(new RegularFreeHandler(
+-                    *platform_->GetPageAllocator(), space_freelist, *page));
++              :
++#endif  // V8_HAS_VIRTUAL_MEMORY
++              std::unique_ptr<FreeHandlerBase>(new RegularFreeHandler(
++                  *platform_->GetPageAllocator(), space_freelist, *page));
+       handler->FreeFreeList(page_state->unfinalized_free_list);
+     }
+ 
+@@ -714,12 +719,15 @@ class MutatorThreadSweeper final : private HeapVisitor<MutatorThreadSweeper> {
+       page.ResetDiscardedMemory();
+     }
+     const auto result =
++#if V8_HAS_VIRTUAL_MEMORY
+         ShouldDiscardMemory(free_memory_handling_)
+             ? SweepNormalPage<
+                   InlinedFinalizationBuilder<DiscardingFreeHandler>>(
+                   &page, *platform_->GetPageAllocator(), sticky_bits_)
+-            : SweepNormalPage<InlinedFinalizationBuilder<RegularFreeHandler>>(
+-                  &page, *platform_->GetPageAllocator(), sticky_bits_);
++            :
++#endif  // V8_HAS_VIRTUAL_MEMORY
++            SweepNormalPage<InlinedFinalizationBuilder<RegularFreeHandler>>(
++                &page, *platform_->GetPageAllocator(), sticky_bits_);
+     if (result.is_empty &&
+         empty_page_handling_ == EmptyPageHandling::kDestroy) {
+       NormalPage::Destroy(&page);
+@@ -831,12 +839,15 @@ class ConcurrentSweepTask final : public cppgc::JobTask,
+       page.ResetDiscardedMemory();
+     }
+     SweepingState::SweptPageState sweep_result =
++#if V8_HAS_VIRTUAL_MEMORY
+         ShouldDiscardMemory(free_memory_handling_)
+             ? SweepNormalPage<
+                   DeferredFinalizationBuilder<DiscardingFreeHandler>>(
+                   &page, page_allocator_, sticky_bits_)
+-            : SweepNormalPage<DeferredFinalizationBuilder<RegularFreeHandler>>(
+-                  &page, page_allocator_, sticky_bits_);
++            :
++#endif  // V8_HAS_VIRTUAL_MEMORY
++            SweepNormalPage<DeferredFinalizationBuilder<RegularFreeHandler>>(
++                &page, page_allocator_, sticky_bits_);
+     current_sweeping_state_->swept_unfinalized_pages.Push(
+         std::move(sweep_result));
+     return true;
+@@ -1334,9 +1345,11 @@ class Sweeper::SweeperImpl final {
+     DCHECK(notify_done_pending_);
+     notify_done_pending_ = false;
+     stats_collector_->NotifySweepingCompleted(config_.sweeping_type);
++#if V8_HAS_VIRTUAL_MEMORY
+     if (config_.free_memory_handling == FreeMemoryHandling::kReleaseMemory) {
+       heap_.heap()->page_backend()->ReleasePooledPages();
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   }
+ 
+   void WaitForConcurrentSweepingForTesting() {
+diff --git a/deps/v8/src/heap/cppgc/sweeper.h b/deps/v8/src/heap/cppgc/sweeper.h
+index 3102d0bdac97..b5acf48690ab 100644
+--- a/deps/v8/src/heap/cppgc/sweeper.h
++++ b/deps/v8/src/heap/cppgc/sweeper.h
+@@ -34,7 +34,10 @@ class V8_EXPORT_PRIVATE Sweeper final {
+   };
+ 
+   static constexpr bool CanDiscardMemory() {
+-#if defined(V8_OS_WIN)
++#if !V8_HAS_VIRTUAL_MEMORY
++    // Memory that is discarded stays committed.
++    return false;
++#elif defined(V8_OS_WIN)
+     // Discarding memory on Windows does not decommit the memory and does not
+     // contribute to reduce the memory footprint. On the other hand, these
+     // calls become expensive the more memory is allocated in the system and
+diff --git a/deps/v8/src/heap/cppgc/virtual-memory.cc b/deps/v8/src/heap/cppgc/virtual-memory.cc
+index 9294ca19aa4e..48dc4908e465 100644
+--- a/deps/v8/src/heap/cppgc/virtual-memory.cc
++++ b/deps/v8/src/heap/cppgc/virtual-memory.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "include/cppgc/platform.h"
+ #include "src/base/macros.h"
++#include "src/base/page-allocator.h"
+ 
+ namespace cppgc {
+ namespace internal {
+@@ -19,7 +20,7 @@ VirtualMemory::VirtualMemory(PageAllocator* page_allocator, size_t size,
+   const size_t page_size = page_allocator_->AllocatePageSize();
+   start_ = page_allocator->AllocatePages(hint, RoundUp(size, page_size),
+                                          RoundUp(alignment, page_size),
+-                                         PageAllocator::kNoAccess);
++                                         v8::base::kReservedPages);
+   if (start_) {
+     size_ = RoundUp(size, page_size);
+   }
+diff --git a/deps/v8/src/heap/heap-inl.h b/deps/v8/src/heap/heap-inl.h
+index 188cd996e74f..940533ea2ae8 100644
+--- a/deps/v8/src/heap/heap-inl.h
++++ b/deps/v8/src/heap/heap-inl.h
+@@ -173,11 +173,17 @@ Space* Heap::space(AllocationSpace allocation_space) const {
+ 
+ inline const base::AddressRegion& Heap::code_region() {
+   static constexpr base::AddressRegion kEmptyRegion;
+-  return code_range_ ? code_range_->reservation()->region() : kEmptyRegion;
++#if V8_HAS_VIRTUAL_MEMORY
++  if (code_range_) return code_range_->reservation()->region();
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  return kEmptyRegion;
+ }
+ 
+ Address Heap::code_range_base() {
+-  return code_range_ ? code_range_->base() : kNullAddress;
++#if V8_HAS_VIRTUAL_MEMORY
++  if (code_range_) return code_range_->base();
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  return kNullAddress;
+ }
+ 
+ int Heap::MaxRegularHeapObjectSize(AllocationType allocation) {
+diff --git a/deps/v8/src/heap/heap.cc b/deps/v8/src/heap/heap.cc
+index 9471e5778800..223bc69f00ab 100644
+--- a/deps/v8/src/heap/heap.cc
++++ b/deps/v8/src/heap/heap.cc
+@@ -2928,9 +2928,11 @@ int Heap::GetFillToAlign(Address address, AllocationAlignment alignment) {
+   return 0;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ size_t Heap::GetCodeRangeReservedAreaSize() {
+   return CodeRange::GetWritableReservedAreaSize();
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ Tagged<HeapObject> Heap::PrecedeWithFiller(Tagged<HeapObject> object,
+                                            int filler_size) {
+@@ -5194,6 +5196,7 @@ void Heap::ConfigureHeapDefault() {
+   ConfigureHeap(constraints, nullptr);
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ namespace {
+ 
+ void RecordStatsForCage(VirtualMemoryCage* cage, CageStats* stats) {
+@@ -5207,6 +5210,7 @@ void RecordStatsForCage(VirtualMemoryCage* cage, CageStats* stats) {
+ }
+ 
+ }  // anonymous namespace
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ void Heap::RecordStats(HeapStats* stats) {
+   stats->start_marker = HeapStats::kStartMarker;
+@@ -5242,9 +5246,11 @@ void Heap::RecordStats(HeapStats* stats) {
+   RecordStatsForCage(isolate_->isolate_group()->GetTrustedPtrComprCage(),
+                      &stats->trusted_cage);
+ #endif
++#if V8_HAS_VIRTUAL_MEMORY
+   if (CodeRange* code_cage = isolate_->isolate_group()->GetCodeRange()) {
+     RecordStatsForCage(code_cage, &stats->code_cage);
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #if V8_ENABLE_WEBASSEMBLY
+   stats->malloced_memory =
+@@ -5342,10 +5348,12 @@ void Heap::ReportStatsAsCrashKeys(const HeapStats& heap_stats) {
+         isolate->AddCrashKeyString(name, CrashKeySize::Size32,
+                                    value ? "true" : "false");
+       },
++#if V8_HAS_VIRTUAL_MEMORY
+       [isolate](const char* name,
+                 base::BoundedPageAllocator::AllocationStatus value) {
+         isolate->AddCrashKeyString(name, CrashKeySize::Size64, ToString(value));
+       },
++#endif  // V8_HAS_VIRTUAL_MEMORY
+       []<typename T>(const char*, const T&) {
+         static_assert(std::is_void_v<T>);
+       });
+@@ -5354,6 +5362,7 @@ void Heap::ReportStatsAsCrashKeys(const HeapStats& heap_stats) {
+   static constexpr auto crash_key_##name = BuildCrashKeyName(#name); \
+   add_crash_key(crash_key_##name.data(), value);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ #define HANDLE_CAGE_STATS_FIELD(name, value)                 \
+   HANDLE_PRIMITIVE_FIELD(name##_start, value.start);         \
+   HANDLE_PRIMITIVE_FIELD(name##_size, value.size);           \
+@@ -5374,6 +5383,12 @@ void Heap::ReportStatsAsCrashKeys(const HeapStats& heap_stats) {
+         });                                        \
+     visitor(heap_stats.name);                      \
+   } while (false);
++#else
++#define HANDLE_GENERIC_FIELD(type, name)           \
++  do {                                             \
++    HANDLE_PRIMITIVE_FIELD(name, heap_stats.name); \
++  } while (false);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   HEAP_STATS_FIELDS(HANDLE_GENERIC_FIELD);
+ #undef HANDLE_GENERIC_FIELD
+ #undef HANDLE_CAGE_STATS_FIELD
+@@ -5884,7 +5899,8 @@ void Heap::SetUp(LocalHeap* main_thread_local_heap) {
+       reinterpret_cast<uintptr_t>(v8::internal::GetRandomMmapAddr()) &
+       ~kMmapRegionMask;
+ 
+-  v8::PageAllocator* code_page_allocator;
++  v8::PageAllocator* code_page_allocator = isolate_->page_allocator();
++#if V8_HAS_VIRTUAL_MEMORY
+   if (isolate_->RequiresCodeRange() || code_range_size_ != 0) {
+     const size_t requested_size =
+         code_range_size_ == 0 ? kMaximalCodeRangeSize : code_range_size_;
+@@ -5913,9 +5929,8 @@ void Heap::SetUp(LocalHeap* main_thread_local_heap) {
+     isolate_->AddCodeRange(code_range_->reservation()->region().begin(),
+                            code_range_->reservation()->region().size());
+     code_page_allocator = code_range_->page_allocator();
+-  } else {
+-    code_page_allocator = isolate_->page_allocator();
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   v8::PageAllocator* trusted_page_allocator;
+ #ifdef V8_ENABLE_SANDBOX
+diff --git a/deps/v8/src/heap/heap.h b/deps/v8/src/heap/heap.h
+index 8aa77cb115fe..05af1a7a481e 100644
+--- a/deps/v8/src/heap/heap.h
++++ b/deps/v8/src/heap/heap.h
+@@ -335,7 +335,9 @@ class Heap final {
+ 
+   // Returns the size of the initial area of a code-range, which is marked
+   // writable and reserved to contain unwind information.
++#if V8_HAS_VIRTUAL_MEMORY
+   static size_t GetCodeRangeReservedAreaSize();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   [[noreturn]] V8_EXPORT_PRIVATE void FatalProcessOutOfMemory(
+       const char* location);
+@@ -853,6 +855,7 @@ class Heap final {
+   // range if it exists or empty region otherwise.
+   const base::AddressRegion& code_region();
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   CodeRange* code_range() {
+ #ifdef V8_COMPRESS_POINTERS
+     return code_range_;
+@@ -860,6 +863,7 @@ class Heap final {
+     return code_range_.get();
+ #endif
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // The base of the code range if it exists or null address.
+   inline Address code_range_base();
+@@ -2296,6 +2300,7 @@ class Heap final {
+ 
+   std::shared_ptr<v8::TaskRunner> task_runner_;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // This object controls virtual space reserved for code on the V8 heap. This
+   // is only valid for 64-bit architectures where kPlatformRequiresCodeRange.
+   //
+@@ -2306,6 +2311,7 @@ class Heap final {
+ #else
+   std::unique_ptr<CodeRange> code_range_;
+ #endif
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // V8 configuration where V8 owns the heap which is either created or passed
+   // in during Isolate initialization.
+@@ -2558,6 +2564,7 @@ using HexAddress = base::StrongAlias<HexAddressTag, Address>;
+ 
+ using ByteSize = ::heap::base::ByteSize;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ #define CAGE_STATS_FIELDS(V)       \
+   V(HexAddress, start)             \
+   V(ByteSize, size)                \
+@@ -2573,6 +2580,14 @@ class CageStats {
+ #undef DECL_FIELD
+ };
+ 
++#define HEAP_CAGE_STATS_FIELDS(V) \
++  V(CageStats, main_cage)         \
++  V(CageStats, trusted_cage)      \
++  V(CageStats, code_cage)
++#else
++#define HEAP_CAGE_STATS_FIELDS(V)
++#endif  // V8_HAS_VIRTUAL_MEMORY
++
+ using TraceRingBuffer = char[Heap::kTraceRingBufferSize + 1];
+ 
+ #define HEAP_STATS_FIELDS(V)                \
+@@ -2600,9 +2615,7 @@ using TraceRingBuffer = char[Heap::kTraceRingBufferSize + 1];
+   V(size_t, isolate_count)                  \
+   V(size_t, last_os_error)                  \
+   V(bool, is_main_isolate)                  \
+-  V(CageStats, main_cage)                   \
+-  V(CageStats, trusted_cage)                \
+-  V(CageStats, code_cage)                   \
++  HEAP_CAGE_STATS_FIELDS(V)                 \
+   V(TraceRingBuffer, last_few_messages)
+ 
+ // When changing any of these fields please also update cs/crash::ReadHeapStats.
+diff --git a/deps/v8/src/heap/memory-allocator.cc b/deps/v8/src/heap/memory-allocator.cc
+index 3343696c80b8..c172746e87dc 100644
+--- a/deps/v8/src/heap/memory-allocator.cc
++++ b/deps/v8/src/heap/memory-allocator.cc
+@@ -242,6 +242,7 @@ void MemoryAllocator::PartialFreeMemory(BasePage* chunk, Address start_free,
+   DCHECK(reservation->IsReserved());
+   chunk->set_size(chunk->size() - bytes_to_free);
+   chunk->set_area_end(new_area_end);
++#if V8_HAS_VIRTUAL_MEMORY
+   if (chunk->is_executable()) {
+     // Add guard page at the end.
+     size_t page_size = GetCommitPageSize();
+@@ -259,6 +260,7 @@ void MemoryAllocator::PartialFreeMemory(BasePage* chunk, Address start_free,
+                                         PageAllocator::kNoAccess));
+     }
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   // On e.g. Windows, a reservation may be larger than a page and releasing
+   // partially starting at |start_free| will also release the potentially
+   // unused part behind the current page.
+@@ -485,11 +487,13 @@ ReadOnlyPage* MemoryAllocator::AllocateReadOnlyPage(ReadOnlySpace* space,
+   return metadata;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ std::unique_ptr<::v8::PageAllocator::SharedMemoryMapping>
+ MemoryAllocator::RemapSharedPage(
+     ::v8::PageAllocator::SharedMemory* shared_memory, Address new_address) {
+   return shared_memory->RemapTo(reinterpret_cast<void*>(new_address));
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ namespace {
+ bool IsPagePoolSupportedForLargeSpace(LargeObjectSpace* space) {
+@@ -667,6 +671,7 @@ void MemoryAllocator::InitializeOncePerProcess() {
+   commit_page_size_bits_ = base::bits::WhichPowerOfTwo(commit_page_size_);
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool MemoryAllocator::SetPermissionsOnExecutableMemoryChunk(VirtualMemory* vm,
+                                                             Address start,
+                                                             size_t chunk_size) {
+@@ -684,6 +689,7 @@ bool MemoryAllocator::SetPermissionsOnExecutableMemoryChunk(VirtualMemory* vm,
+                               MutablePage::GetCodeModificationPermission());
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ const MemoryChunk* MemoryAllocator::LookupChunkContainingAddress(
+     Address addr) const {
+diff --git a/deps/v8/src/heap/memory-allocator.h b/deps/v8/src/heap/memory-allocator.h
+index d2d681e586ca..aada23a1d83d 100644
+--- a/deps/v8/src/heap/memory-allocator.h
++++ b/deps/v8/src/heap/memory-allocator.h
+@@ -107,8 +107,10 @@ class MemoryAllocator final {
+   ReadOnlyPage* AllocateReadOnlyPage(ReadOnlySpace* space,
+                                      Address hint = kNullAddress);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   std::unique_ptr<::v8::PageAllocator::SharedMemoryMapping> RemapSharedPage(
+       ::v8::PageAllocator::SharedMemory* shared_memory, Address new_address);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   V8_EXPORT_PRIVATE void Free(MemoryAllocator::FreeMode mode,
+                               MutablePage* page_metadata);
+@@ -274,11 +276,13 @@ class MemoryAllocator final {
+                                 VirtualMemory* controller, PageSize page_size,
+                                 AllocationHint allocation_hint);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Sets memory permissions on executable memory chunks. This entails page
+   // header (RW), guard pages (no access) and the object area (code modification
+   // permissions).
+   V8_WARN_UNUSED_RESULT bool SetPermissionsOnExecutableMemoryChunk(
+       VirtualMemory* vm, Address start, size_t reserved_size);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Frees the given memory region.
+   void FreeMemoryRegion(v8::PageAllocator* page_allocator, Address addr,
+diff --git a/deps/v8/src/heap/mutable-page.h b/deps/v8/src/heap/mutable-page.h
+index 35e83380d261..5330a1fe602b 100644
+--- a/deps/v8/src/heap/mutable-page.h
++++ b/deps/v8/src/heap/mutable-page.h
+@@ -58,8 +58,10 @@ class MutablePage : public BasePage {
+   };
+ 
+   static PageAllocator::Permission GetCodeModificationPermission() {
+-    return v8_flags.jitless ? PageAllocator::kReadWrite
+-                            : PageAllocator::kReadWriteExecute;
++#if V8_HAS_VIRTUAL_MEMORY
++    if (!v8_flags.jitless) return PageAllocator::kReadWriteExecute;
++#endif  // V8_HAS_VIRTUAL_MEMORY
++    return PageAllocator::kReadWrite;
+   }
+ 
+   // Only correct if the pointer is in the first kPageSize of the MemoryChunk.
+diff --git a/deps/v8/src/heap/read-only-spaces.cc b/deps/v8/src/heap/read-only-spaces.cc
+index 919ec509f3de..7f8cc8aa662a 100644
+--- a/deps/v8/src/heap/read-only-spaces.cc
++++ b/deps/v8/src/heap/read-only-spaces.cc
+@@ -170,6 +170,7 @@ void ReadOnlyPage::MakeHeaderRelocatableAndMarkAsSealed() {
+   set_is_sealed_ro_space();
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ void ReadOnlySpace::SetPermissionsForPages(MemoryAllocator* memory_allocator,
+                                            PageAllocator::Permission access) {
+   for (BasePage* chunk : pages_) {
+@@ -181,6 +182,7 @@ void ReadOnlySpace::SetPermissionsForPages(MemoryAllocator* memory_allocator,
+                          access));
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ // After we have booted, we have created a map which represents free space
+ // on the heap.  If there was already a free list then the elements on it
+@@ -219,7 +221,9 @@ void ReadOnlySpace::Seal(SealMode ro_mode) {
+     }
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   SetPermissionsForPages(memory_allocator, PageAllocator::kRead);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ bool ReadOnlySpace::ContainsSlow(Address addr) const {
+diff --git a/deps/v8/src/heap/read-only-spaces.h b/deps/v8/src/heap/read-only-spaces.h
+index 316425889f7b..8ebaebad4c0e 100644
+--- a/deps/v8/src/heap/read-only-spaces.h
++++ b/deps/v8/src/heap/read-only-spaces.h
+@@ -223,8 +223,10 @@ class ReadOnlySpace : public BaseSpace {
+   void EnsurePage();
+ 
+  protected:
++#if V8_HAS_VIRTUAL_MEMORY
+   void SetPermissionsForPages(MemoryAllocator* memory_allocator,
+                               PageAllocator::Permission access);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   bool is_marked_read_only_ = false;
+ 
+diff --git a/deps/v8/src/heap/sweeper.cc b/deps/v8/src/heap/sweeper.cc
+index 79fce8ec8ae2..929b923f6f22 100644
+--- a/deps/v8/src/heap/sweeper.cc
++++ b/deps/v8/src/heap/sweeper.cc
+@@ -1020,6 +1020,7 @@ V8_INLINE size_t Sweeper::FreeAndProcessFreedMemory(
+   return freed_bytes;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // static
+ std::optional<base::AddressRegion> Sweeper::ComputeDiscardMemoryArea(
+     Address start, Address end) {
+@@ -1033,6 +1034,7 @@ std::optional<base::AddressRegion> Sweeper::ComputeDiscardMemoryArea(
+     return {};
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ void Sweeper::ZeroOrDiscardUnusedMemory(NormalPage* page, Address addr,
+                                         size_t size) {
+@@ -1049,6 +1051,7 @@ void Sweeper::ZeroOrDiscardUnusedMemory(NormalPage* page, Address addr,
+   if (page->is_executable()) {
+     scope.emplace("For zeroing unused memory.");
+   }
++#if V8_HAS_VIRTUAL_MEMORY
+   const std::optional<base::AddressRegion> discard_area =
+       ComputeDiscardMemoryArea(unused_start, unused_end);
+ 
+@@ -1080,7 +1083,10 @@ void Sweeper::ZeroOrDiscardUnusedMemory(NormalPage* page, Address addr,
+       memset(reinterpret_cast<void*>(discard_area->end()), 0,
+              unused_end - discard_area->end());
+     }
+-  } else if (v8_flags.zero_unused_memory) {
++    return;
++  }
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  if (v8_flags.zero_unused_memory) {
+     // Unused memory does not span a full OS page. Simply clear all of the
+     // unused memory. This helps with OS page compression.
+     memset(reinterpret_cast<void*>(unused_start), 0, unused_end - unused_start);
+diff --git a/deps/v8/src/heap/sweeper.h b/deps/v8/src/heap/sweeper.h
+index 5adc2e13323e..8f9893f22163 100644
+--- a/deps/v8/src/heap/sweeper.h
++++ b/deps/v8/src/heap/sweeper.h
+@@ -182,9 +182,11 @@ class Sweeper {
+   bool HasUnsweptPagesForMajorSweeping() const;
+ #endif  // DEBUG
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Computes OS page boundaries for unused memory.
+   V8_EXPORT_PRIVATE static std::optional<base::AddressRegion>
+   ComputeDiscardMemoryArea(Address start, Address end);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+  private:
+   NonAtomicMarkingState* marking_state() const { return marking_state_; }
+diff --git a/deps/v8/src/init/isolate-group.cc b/deps/v8/src/init/isolate-group.cc
+index cfcc23c2366f..33e8d21751dd 100644
+--- a/deps/v8/src/init/isolate-group.cc
++++ b/deps/v8/src/init/isolate-group.cc
+@@ -136,9 +136,11 @@ IsolateGroup::~IsolateGroup() {
+   trusted_range_.Free();
+ #endif  // V8_ENABLE_SANDBOX
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Reset before `reservation_` for pointer compression but disabled external
+   // code space.
+   code_range_.reset();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #ifdef V8_COMPRESS_POINTERS
+   DCHECK(reservation_.IsReserved());
+@@ -305,6 +307,7 @@ void IsolateGroup::Release() {
+   }
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ namespace {
+ void InitCodeRangeOnce(std::unique_ptr<CodeRange>* code_range_member,
+                        v8::PageAllocator* page_allocator, size_t requested_size,
+@@ -330,6 +333,7 @@ CodeRange* IsolateGroup::EnsureCodeRange(size_t requested_size) {
+                  page_allocator_, requested_size, process_wide_);
+   return code_range_.get();
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ ReadOnlyArtifacts* IsolateGroup::InitializeReadOnlyArtifacts() {
+   mutex_.AssertHeld();
+diff --git a/deps/v8/src/init/isolate-group.h b/deps/v8/src/init/isolate-group.h
+index 920bcc8aa472..5c6f25eefb0b 100644
+--- a/deps/v8/src/init/isolate-group.h
++++ b/deps/v8/src/init/isolate-group.h
+@@ -236,8 +236,10 @@ class V8_EXPORT_PRIVATE IsolateGroup final {
+   }
+ #endif  // V8_COMPRESS_POINTERS
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   CodeRange* EnsureCodeRange(size_t requested_size);
+   CodeRange* GetCodeRange() const { return code_range_.get(); }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #ifdef V8_COMPRESS_POINTERS_IN_MULTIPLE_CAGES
+ #ifdef USING_V8_SHARED_PRIVATE
+@@ -391,8 +393,10 @@ class V8_EXPORT_PRIVATE IsolateGroup final {
+ 
+   std::unique_ptr<MemoryPool> memory_pool_;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   base::OnceType init_code_range_ = V8_ONCE_INIT;
+   std::unique_ptr<CodeRange> code_range_;
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   Address external_ref_table_[ExternalReferenceTable::kSizeIsolateIndependent] =
+       {0};
+ 
+diff --git a/deps/v8/src/logging/log.cc b/deps/v8/src/logging/log.cc
+index 6de82a480d40..83e034fe9254 100644
+--- a/deps/v8/src/logging/log.cc
++++ b/deps/v8/src/logging/log.cc
+@@ -352,7 +352,7 @@ void CodeEventLogger::RegExpCodeCreateEvent(DirectHandle<AbstractCode> code,
+ }
+ 
+ // Linux & Darwin perf tool logging support.
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ class PerfBasicLogger : public CodeEventLogger {
+  public:
+   explicit PerfBasicLogger(Isolate* isolate);
+@@ -478,7 +478,7 @@ void PerfBasicLogger::LogRecordedBuffer(const wasm::WasmCode* code,
+                          code->instructions().length(), name, length);
+ }
+ #endif  // V8_ENABLE_WEBASSEMBLY
+-#endif  // V8_OS_LINUX || V8_OS_DARWIN
++#endif  // V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+ 
+ // External LogEventListener
+ ExternalLogEventListener::ExternalLogEventListener(Isolate* isolate)
+@@ -1186,12 +1186,14 @@ Profiler::Profiler(Isolate* isolate)
+ }
+ 
+ void Profiler::Engage() {
++#if V8_HAS_VIRTUAL_MEMORY
+   std::vector<base::OS::SharedLibraryAddress> addresses =
+       base::OS::GetSharedLibraryAddresses();
+   for (const auto& address : addresses) {
+     LOG(isolate_, SharedLibraryEvent(address.library_path, address.start,
+                                      address.end, address.aslr_slide));
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+   LOG(isolate_, SharedLibraryEnd());
+ 
+   // Start thread processing the profiler buffer.
+@@ -1712,8 +1714,10 @@ void V8FileLogger::SharedFunctionInfoMoveEvent(Address from, Address to) {
+ 
+ void V8FileLogger::CodeMovingGCEvent() {
+   if (!is_listening_to_code_events()) return;
++#if V8_HAS_VIRTUAL_MEMORY
+   if (!v8_flags.ll_prof) return;
+   base::OS::SignalCodeMovingGC();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ void V8FileLogger::CodeDisableOptEvent(
+@@ -2333,7 +2337,7 @@ bool V8FileLogger::SetUp(Isolate* isolate) {
+   PrepareLogFileName(log_file_name, isolate, v8_flags.logfile);
+   log_file_ = std::make_unique<LogFile>(this, log_file_name.str());
+ 
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+   if (v8_flags.perf_basic_prof) {
+     perf_basic_logger_ = std::make_unique<PerfBasicLogger>(isolate);
+     CHECK(logger()->AddListener(perf_basic_logger_.get()));
+@@ -2486,7 +2490,7 @@ FILE* V8FileLogger::TearDownAndGetLogFile() {
+   ticker_.reset();
+   timer_.Stop();
+ 
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+   if (perf_basic_logger_) {
+     CHECK(logger()->RemoveListener(perf_basic_logger_.get()));
+     perf_basic_logger_.reset();
+diff --git a/deps/v8/src/logging/log.h b/deps/v8/src/logging/log.h
+index 6885ce7cdf5b..94e2173429e0 100644
+--- a/deps/v8/src/logging/log.h
++++ b/deps/v8/src/logging/log.h
+@@ -363,7 +363,7 @@ class V8FileLogger : public LogEventListener {
+ 
+   std::atomic<bool> is_logging_;
+   std::unique_ptr<LogFile> log_file_;
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_HAS_VIRTUAL_MEMORY && (V8_OS_LINUX || V8_OS_DARWIN)
+   std::unique_ptr<PerfBasicLogger> perf_basic_logger_;
+   std::unique_ptr<PerfJitLogger> perf_jit_logger_;
+ #endif
+diff --git a/deps/v8/src/objects/backing-store.cc b/deps/v8/src/objects/backing-store.cc
+index 30e657790951..5b5659112468 100644
+--- a/deps/v8/src/objects/backing-store.cc
++++ b/deps/v8/src/objects/backing-store.cc
+@@ -350,7 +350,7 @@ std::unique_ptr<BackingStore> BackingStore::TryAllocateAndPartiallyCommitMemory(
+ #endif
+   auto allocate_pages = [&] {
+     allocation_base = AllocatePages(page_allocator, reservation_size, page_size,
+-                                    PageAllocator::kNoAccess);
++                                    base::kReservedPages);
+     return allocation_base != nullptr;
+   };
+   if (!gc_retry(allocate_pages)) {
+@@ -364,6 +364,7 @@ std::unique_ptr<BackingStore> BackingStore::TryAllocateAndPartiallyCommitMemory(
+ 
+   uint8_t* buffer_start = reinterpret_cast<uint8_t*>(allocation_base);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   //--------------------------------------------------------------------------
+   // Commit the initial pages (allow read/write).
+   //--------------------------------------------------------------------------
+@@ -381,6 +382,7 @@ std::unique_ptr<BackingStore> BackingStore::TryAllocateAndPartiallyCommitMemory(
+     // We return an empty result so that the caller can throw an exception.
+     return {};
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   if (isolate != nullptr) {
+     RecordStatus(isolate, did_retry ? AllocationStatus::kSuccessAfterRetry
+@@ -550,6 +552,7 @@ std::optional<size_t> BackingStore::GrowWasmMemoryInPlace(Isolate* isolate,
+ 
+     new_length = (current_pages + delta_pages) * wasm::kWasmPageSize;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+     // Try to adjust the permissions on the memory.
+     if (!i::SetPermissions(GetPlatformPageAllocator(), buffer_start_,
+                            new_length, PageAllocator::kReadWrite)) {
+@@ -558,6 +561,7 @@ std::optional<size_t> BackingStore::GrowWasmMemoryInPlace(Isolate* isolate,
+       wasm::WasmEngine::set_had_nondeterminism();
+       return {};
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+     if (byte_length_.compare_exchange_weak(old_length, new_length,
+                                            std::memory_order_acq_rel)) {
+       // Successfully updated both the length and permissions.
+@@ -626,6 +630,7 @@ BackingStore::ResizeOrGrowResult BackingStore::ResizeInPlace(
+     memset(reinterpret_cast<uint8_t*>(buffer_start_) + new_byte_length, 0,
+            byte_length_ - new_byte_length);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+     // Check if we can un-commit some pages.
+     size_t old_committed_pages;
+     round_return_value =
+@@ -644,6 +649,7 @@ BackingStore::ResizeOrGrowResult BackingStore::ResizeInPlace(
+         return kFailure;
+       }
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+     // Changing the byte length wouldn't strictly speaking be needed, since
+     // the JSArrayBuffer already stores the updated length. This is to keep
+@@ -657,11 +663,13 @@ BackingStore::ResizeOrGrowResult BackingStore::ResizeInPlace(
+     return kSuccess;
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Try to adjust the permissions on the memory.
+   if (!i::SetPermissions(GetPlatformPageAllocator(), buffer_start_,
+                          new_committed_length, PageAllocator::kReadWrite)) {
+     return kFailure;
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   byte_length_ = new_byte_length;
+   return kSuccess;
+@@ -701,11 +709,13 @@ BackingStore::ResizeOrGrowResult BackingStore::GrowInPlace(
+       return kSuccess;
+     }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+     // Try to adjust the permissions on the memory.
+     if (!i::SetPermissions(GetPlatformPageAllocator(), buffer_start_,
+                            new_committed_length, PageAllocator::kReadWrite)) {
+       return kFailure;
+     }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+     // compare_exchange_weak updates old_byte_length.
+     if (byte_length_.compare_exchange_weak(old_byte_length, new_byte_length,
+diff --git a/deps/v8/src/runtime/runtime-typedarray.cc b/deps/v8/src/runtime/runtime-typedarray.cc
+index 50f4b04c215d..5bcf514ead49 100644
+--- a/deps/v8/src/runtime/runtime-typedarray.cc
++++ b/deps/v8/src/runtime/runtime-typedarray.cc
+@@ -112,7 +112,7 @@ RUNTIME_FUNCTION(Runtime_TypedArraySortFast) {
+   DCHECK(!array->WasDetached());
+   DCHECK(!array->IsOutOfBounds());
+ 
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && V8_HAS_VIRTUAL_MEMORY
+   if (v8_flags.multi_mapped_mock_allocator) {
+     // Sorting is meaningless with the mock allocator, and std::sort
+     // might crash (because aliasing elements violate its assumptions).
+diff --git a/deps/v8/src/sandbox/external-entity-table-inl.h b/deps/v8/src/sandbox/external-entity-table-inl.h
+index 18096fa31358..7f054f33145c 100644
+--- a/deps/v8/src/sandbox/external-entity-table-inl.h
++++ b/deps/v8/src/sandbox/external-entity-table-inl.h
+@@ -49,6 +49,7 @@ template <typename Entry, size_t size>
+ void ExternalEntityTable<Entry, size>::Initialize() {
+   Base::Initialize();
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   if (!ExternalEntityTable::kUseContiguousMemory) return;
+ 
+   // Allocate the read-only segments of the table. These segments are always
+@@ -75,6 +76,7 @@ void ExternalEntityTable<Entry, size>::Initialize() {
+   if constexpr (Base::kUseSegmentPool) {
+     Base::FillSegmentsPool(false);
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ template <typename Entry, size_t size>
+@@ -108,6 +110,7 @@ void ExternalEntityTable<Entry, size>::TearDownSpace(Space* space) {
+   space->segments_.clear();
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ template <typename Entry, size_t size>
+ void ExternalEntityTable<Entry, size>::ZeroInternalNullEntry() {
+   std::conditional_t<Base::kIsWriteProtected, CFIMetadataWriteScope,
+@@ -168,6 +171,7 @@ void ExternalEntityTable<Entry, size>::SealReadOnlySegments() {
+       PagePermissions::kRead);
+   CHECK(success);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ template <typename Entry, size_t size>
+ uint32_t ExternalEntityTable<Entry, size>::AllocateEntry(Space* space) {
+diff --git a/deps/v8/src/sandbox/external-entity-table.h b/deps/v8/src/sandbox/external-entity-table.h
+index 1c06bba63a66..378bc3fc617d 100644
+--- a/deps/v8/src/sandbox/external-entity-table.h
++++ b/deps/v8/src/sandbox/external-entity-table.h
+@@ -248,6 +248,7 @@ class V8_EXPORT_PRIVATE ExternalEntityTable
+   // Deallocates all segments owned by the given space.
+   void TearDownSpace(Space* space);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Attaches/detaches the given space to the internal read-only segment. Note
+   // the lifetime of the underlying segment itself is managed by the table.
+   void AttachSpaceToReadOnlySegments(Space* space);
+@@ -268,6 +269,7 @@ class V8_EXPORT_PRIVATE ExternalEntityTable
+    private:
+     ExternalEntityTable<Entry, size>* const table_;
+   };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ #ifdef OBJECT_PRINT
+   template <typename EntryCallback>
+@@ -285,10 +287,12 @@ class V8_EXPORT_PRIVATE ExternalEntityTable
+   // Required for Isolate::CheckIsolateLayout().
+   friend class Isolate;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Helpers to toggle the first segment's permissions between kRead (sealed)
+   // and kReadWrite (unsealed).
+   void UnsealReadOnlySegments();
+   void SealReadOnlySegments();
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Extends the given space with the given segment.
+   void Extend(Space* space, Segment segment, FreelistHead freelist);
+diff --git a/deps/v8/src/snapshot/embedded/embedded-data.cc b/deps/v8/src/snapshot/embedded/embedded-data.cc
+index 6323ee498259..5ef77bd28225 100644
+--- a/deps/v8/src/snapshot/embedded/embedded-data.cc
++++ b/deps/v8/src/snapshot/embedded/embedded-data.cc
+@@ -147,12 +147,16 @@ void OffHeapInstructionStream::CreateOffHeapOffHeapInstructionStream(
+   if (v8_flags.experimental_flush_embedded_blob_icache) {
+     FlushInstructionCache(allocated_code_bytes, d.code_size());
+   }
++#if V8_HAS_VIRTUAL_MEMORY
+   CHECK(SetPermissions(page_allocator, allocated_code_bytes,
+                        allocation_code_size, PageAllocator::kReadExecute));
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   std::memcpy(allocated_data_bytes, d.data(), d.data_size());
++#if V8_HAS_VIRTUAL_MEMORY
+   CHECK(SetPermissions(page_allocator, allocated_data_bytes,
+                        allocation_data_size, PageAllocator::kRead));
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   *code = allocated_code_bytes;
+   *code_size = d.code_size();
+diff --git a/deps/v8/src/snapshot/embedded/embedded-data.h b/deps/v8/src/snapshot/embedded/embedded-data.h
+index 2f2380a1dccb..7840f19b3c98 100644
+--- a/deps/v8/src/snapshot/embedded/embedded-data.h
++++ b/deps/v8/src/snapshot/embedded/embedded-data.h
+@@ -74,6 +74,7 @@ class EmbeddedData final {
+         isolate->embedded_blob_data(), isolate->embedded_blob_data_size());
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Returns a potentially remapped embedded blob (see also
+   // MaybeRemapEmbeddedBuiltinsIntoCodeRange).
+   static EmbeddedData FromBlob(CodeRange* code_range) {
+@@ -82,6 +83,7 @@ class EmbeddedData final {
+                         Isolate::CurrentEmbeddedBlobData(),
+                         Isolate::CurrentEmbeddedBlobDataSize());
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // When short builtin calls optimization is enabled for the Isolate, there
+   // will be two builtins instruction streams executed: the embedded one and
+diff --git a/deps/v8/src/utils/allocation.cc b/deps/v8/src/utils/allocation.cc
+index 9fe80b267d2c..a64e38af9c84 100644
+--- a/deps/v8/src/utils/allocation.cc
++++ b/deps/v8/src/utils/allocation.cc
+@@ -200,11 +200,13 @@ void ReleasePages(v8::PageAllocator* page_allocator, void* address, size_t size,
+   CHECK(page_allocator->ReleasePages(address, size, new_size));
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool SetPermissions(v8::PageAllocator* page_allocator, void* address,
+                     size_t size, PageAllocator::Permission access) {
+   DCHECK_NOT_NULL(page_allocator);
+   return page_allocator->SetPermissions(address, size, access);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ void OnCriticalMemoryPressure() {
+   if (v8_flags.memory_pool_release_on_malloc_failures) {
+@@ -243,6 +245,7 @@ void VirtualMemory::Reset() {
+   region_ = base::AddressRegion();
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool VirtualMemory::SetPermissions(Address address, size_t size,
+                                    PageAllocator::Permission access) {
+   CHECK(InVM(address, size));
+@@ -258,6 +261,7 @@ bool VirtualMemory::RecommitPages(Address address, size_t size,
+                                                size, access);
+   return result;
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ bool VirtualMemory::Resize(Address address, size_t new_size,
+                            PageAllocator::Permission access) {
+@@ -271,6 +275,7 @@ bool VirtualMemory::Resize(Address address, size_t new_size,
+   return true;
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ bool VirtualMemory::DiscardSystemPages(Address address, size_t size) {
+   CHECK(InVM(address, size));
+   bool result = page_allocator_->DiscardSystemPages(
+@@ -278,6 +283,7 @@ bool VirtualMemory::DiscardSystemPages(Address address, size_t size) {
+   DCHECK(result);
+   return result;
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ size_t VirtualMemory::Release(Address free_start) {
+   DCHECK(IsReserved());
+@@ -307,6 +313,7 @@ void VirtualMemory::Free() {
+             RoundUp(region.size(), page_allocator->AllocatePageSize()));
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ VirtualMemoryCage::VirtualMemoryCage() = default;
+ 
+ VirtualMemoryCage::~VirtualMemoryCage() { Free(); }
+@@ -382,6 +389,7 @@ void VirtualMemoryCage::Free() {
+     reservation_.Free();
+   }
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/src/utils/allocation.h b/deps/v8/src/utils/allocation.h
+index 3dd395e0d6af..aee91c56ed31 100644
+--- a/deps/v8/src/utils/allocation.h
++++ b/deps/v8/src/utils/allocation.h
+@@ -11,6 +11,7 @@
+ #include "src/base/address-region.h"
+ #include "src/base/bounded-page-allocator.h"
+ #include "src/base/compiler-specific.h"
++#include "src/base/page-allocator.h"
+ #include "src/base/platform/memory.h"
+ #include "src/init/v8.h"
+ 
+@@ -171,6 +172,7 @@ V8_EXPORT_PRIVATE
+ void ReleasePages(v8::PageAllocator* page_allocator, void* address, size_t size,
+                   size_t new_size);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // Sets permissions according to |access|. |address| and |size| must be
+ // multiples of CommitPageSize(). Setting permission to kNoAccess may
+ // cause the memory contents to be lost. Returns true on success, otherwise
+@@ -184,6 +186,7 @@ inline bool SetPermissions(v8::PageAllocator* page_allocator, Address address,
+   return SetPermissions(page_allocator, reinterpret_cast<void*>(address), size,
+                         access);
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ // Defines whether the address space reservation is going to be used for
+ // allocating executable pages.
+@@ -205,7 +208,7 @@ class VirtualMemory final {
+   V8_EXPORT_PRIVATE VirtualMemory(
+       v8::PageAllocator* page_allocator, size_t size,
+       PageAllocator::AllocationHint hint = {}, size_t alignment = 1,
+-      PageAllocator::Permission permissions = PageAllocator::kNoAccess);
++      PageAllocator::Permission permissions = base::kReservedPages);
+ 
+   // Construct a virtual memory by assigning it some already mapped address
+   // and size.
+@@ -262,6 +265,7 @@ class VirtualMemory final {
+   // than the requested size.
+   size_t size() const { return region_.size(); }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Sets permissions according to the access argument. address and size must be
+   // multiples of CommitPageSize(). Returns true on success, otherwise false.
+   V8_EXPORT_PRIVATE V8_WARN_UNUSED_RESULT bool SetPermissions(
+@@ -273,18 +277,21 @@ class VirtualMemory final {
+   // CommitPageSize(). Returns true on success, otherwise false.
+   V8_EXPORT_PRIVATE V8_WARN_UNUSED_RESULT bool RecommitPages(
+       Address address, size_t size, PageAllocator::Permission access);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Resizes the reservation starting at |address| to |new_size| and commits the
+   // additional memory range with the |access| permissions.
+   V8_EXPORT_PRIVATE V8_WARN_UNUSED_RESULT bool Resize(
+       Address address, size_t new_size, PageAllocator::Permission access);
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   // Frees memory in the given [address, address + size) range. address and size
+   // should be operating system page-aligned. The next write to this
+   // memory area brings the memory transparently back. This should be treated as
+   // a hint to the OS that the pages are no longer needed. It does not guarantee
+   // that the pages will be discarded immediately or at all.
+   V8_EXPORT_PRIVATE bool DiscardSystemPages(Address address, size_t size);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+   // Releases memory after |free_start|. Returns the number of bytes released.
+   V8_EXPORT_PRIVATE size_t Release(Address free_start);
+@@ -302,6 +309,7 @@ class VirtualMemory final {
+   base::AddressRegion region_;
+ };
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // Represents a VirtualMemory reservation along with a BoundedPageAllocator that
+ // can be used to allocate within the reservation.
+ //
+@@ -417,6 +425,7 @@ class VirtualMemoryCage {
+   std::unique_ptr<base::BoundedPageAllocator> page_allocator_;
+   VirtualMemory reservation_;
+ };
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/src/wasm/stacks.cc b/deps/v8/src/wasm/stacks.cc
+index 2ea3cc11f129..e5313617dc79 100644
+--- a/deps/v8/src/wasm/stacks.cc
++++ b/deps/v8/src/wasm/stacks.cc
+@@ -72,6 +72,7 @@ StackMemory::StackSegment::StackSegment(size_t pages) {
+   PageAllocator* allocator = GetPlatformPageAllocator();
+   size_t page_size = allocator->AllocatePageSize();
+   size_ = pages * page_size;
++#if V8_HAS_VIRTUAL_MEMORY
+   // Reserve one guard page before and after the stack memory.
+   limit_ = static_cast<uint8_t*>(allocator->AllocatePages(
+       nullptr, size_ + 2 * page_size, allocator->AllocatePageSize(),
+@@ -82,6 +83,14 @@ StackMemory::StackSegment::StackSegment(size_t pages) {
+                                 "StackMemory::StackSegment::StackSegment");
+   }
+   limit_ += page_size;
++#else
++  limit_ = static_cast<uint8_t*>(allocator->AllocatePages(
++      nullptr, size_, page_size, PageAllocator::kReadWrite));
++  if (limit_ == nullptr) {
++    V8::FatalProcessOutOfMemory(nullptr,
++                                "StackMemory::StackSegment::StackSegment");
++  }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ #ifdef V8_ENABLE_SANDBOX_HARDWARE_SUPPORT
+   // The actual stack memory must be accessible to sandboxed code, so we need
+   // to register it as sandbox extension memory here.
+@@ -94,10 +103,14 @@ StackMemory::StackSegment::StackSegment(size_t pages) {
+ 
+ StackMemory::StackSegment::~StackSegment() {
+   PageAllocator* allocator = GetPlatformPageAllocator();
++#if V8_HAS_VIRTUAL_MEMORY
+   size_t page_size = allocator->AllocatePageSize();
+   if (!allocator->DecommitPages(limit_ - page_size, size_ + 2 * page_size)) {
+     V8::FatalProcessOutOfMemory(nullptr, "Decommit stack memory");
+   }
++#else
++  allocator->FreePages(limit_, size_);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ void StackMemory::Iterate(v8::internal::RootVisitor* v, Isolate* isolate,
+diff --git a/deps/v8/src/wasm/wasm-code-manager.cc b/deps/v8/src/wasm/wasm-code-manager.cc
+index 2ae4851b0f6f..705ea3e56be5 100644
+--- a/deps/v8/src/wasm/wasm-code-manager.cc
++++ b/deps/v8/src/wasm/wasm-code-manager.cc
+@@ -2237,6 +2237,7 @@ void WasmCodeManager::Commit(base::AddressRegion region) {
+     }
+   }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   TRACE_HEAP("Setting rwx permissions for 0x%" PRIxPTR ":0x%" PRIxPTR "\n",
+              region.begin(), region.end());
+   bool success = GetPageAllocator()->RecommitPages(
+@@ -2250,6 +2251,7 @@ void WasmCodeManager::Commit(base::AddressRegion region) {
+                                 {.detail = oom_detail.PrintToArray().data()});
+     UNREACHABLE();
+   }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ }
+ 
+ void WasmCodeManager::Decommit(base::AddressRegion region) {
+@@ -2261,7 +2263,9 @@ void WasmCodeManager::Decommit(base::AddressRegion region) {
+   DCHECK_LE(region.size(), old_committed);
+   TRACE_HEAP("Decommitting system pages 0x%" PRIxPTR ":0x%" PRIxPTR "\n",
+              region.begin(), region.end());
+-#ifdef V8_OS_IOS
++#if !V8_HAS_VIRTUAL_MEMORY
++  // The pages stay committed.
++#elif defined(V8_OS_IOS)
+   // iOS devices do not support toggling the page permissions after a MAP_JIT
+   // call. See https://developer.apple.com/forums/thread/672804
+   // Use DiscardSystemPages instead, which uses madvise() to release
+@@ -2302,7 +2306,12 @@ VirtualMemory WasmCodeManager::TryAllocate(size_t size) {
+                     PageAllocator::AllocationHint().WithAddress(
+                         reinterpret_cast<void*>(hint)),
+                     allocate_page_size,
+-                    PageAllocator::Permission::kNoAccessWillJitLater);
++#if V8_HAS_VIRTUAL_MEMORY
++                    PageAllocator::Permission::kNoAccessWillJitLater
++#else
++                    PageAllocator::Permission::kReadWrite
++#endif  // V8_HAS_VIRTUAL_MEMORY
++  );
+   if (!mem.IsReserved()) {
+     // Try resetting {next_code_space_hint_}, which might fail if another thread
+     // bumped it in the meantime.
+@@ -2325,7 +2334,7 @@ VirtualMemory WasmCodeManager::TryAllocate(size_t size) {
+   // required for recommit.
+   // iOS cannot adjust page permissions for MAP_JIT'd pages, they are set as RWX
+   // at the start.
+-#if !defined(V8_OS_WIN) && !defined(V8_OS_IOS)
++#if V8_HAS_VIRTUAL_MEMORY && !defined(V8_OS_WIN) && !defined(V8_OS_IOS)
+   if (MemoryProtectionKeysEnabled()) {
+ #if V8_HAS_PKU_JIT_WRITE_PROTECT
+     if (ThreadIsolation::Enabled()) {
+@@ -2344,7 +2353,8 @@ VirtualMemory WasmCodeManager::TryAllocate(size_t size) {
+   }
+   page_allocator->DiscardSystemPages(reinterpret_cast<void*>(mem.address()),
+                                      mem.size());
+-#endif  // !defined(V8_OS_WIN) && !defined(V8_OS_IOS)
++#endif  // V8_HAS_VIRTUAL_MEMORY && !defined(V8_OS_WIN) &&
++        // !defined(V8_OS_IOS)
+ 
+   ThreadIsolation::RegisterJitPage(mem.address(), mem.size());
+ 
