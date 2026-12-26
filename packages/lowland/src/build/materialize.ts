@@ -55,8 +55,8 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
     }
     const blob = await store.get(hash, signal);
     if (!blob) throw new MissingObject(`the store has no file ${hash}`);
-    if (blob.size !== size)
-      throw await damaged(store, [hash], `file ${hash} has ${blob.size} bytes, not ${size}`);
+    if (blob.size !== size || (await platform.sha256_blob(blob)) !== hash)
+      throw await damaged(store, [hash], `the file ${hash} is damaged`);
     return blob;
   };
 }

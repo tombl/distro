@@ -324,6 +324,27 @@ test("a tree or index that lost an entry is rebuilt, not built from", async (t) 
   }
 });
 
+test("a file with other bytes of the same length is replaced, not built from", async (t) => {
+  const dir = await temporary(t);
+  const executor: Executor = {
+    identity: "copy/1",
+    async run({ root }, { store, trees }) {
+      const image = await disk(root, store, trees);
+      const bytes = new Uint8Array(image.capacity);
+      await image.read(0, bytes);
+      const [text] = /abc|def/.exec(new TextDecoder().decode(bytes))!;
+      return (await b.build(b.file(text), { store })).built;
+    },
+  };
+  const store = diskStore(dir);
+  const input = b.tree({ "/input": b.file("abc") });
+  await b.build(input, { store });
+  await writeFile(join(dir, "objects", sha256("abc")), "def");
+  const copy = b.exec({ root: input, argv: ["cp"] });
+  assert.equal(await (await (await b.build(copy, { store, executor })).read()).text(), "abc");
+  assert.equal(await readFile(join(dir, "objects", sha256("abc")), "utf8"), "abc");
+});
+
 test("a pinned download is never the wrong bytes, even in a store that keeps them", async () => {
   const url = "https://example.invalid/source";
   const hash = sha256("whole");
