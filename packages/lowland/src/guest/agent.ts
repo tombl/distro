@@ -31,8 +31,13 @@ function load_agent_initramfs() {
   }));
 }
 
-async function collect(stream: ReadableStream<Uint8Array>) {
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+async function collect(stream: ReadableStream<Uint8Array>, signal?: AbortSignal) {
+  const chunks: BlobPart[] = [];
+  const sink = new WritableStream<Uint8Array<ArrayBuffer>>({
+    write: (chunk) => void chunks.push(chunk),
+  });
+  await stream.pipeTo(sink, { signal });
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
 /** The collected result of a guest command. Nonzero exit status does not reject `run()`. */
@@ -240,8 +245,10 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
       const child = await client.exec(argv, options);
       const [status, stdout, stderr] = await Promise.all([
         child.status,
-        collect(child.stdout),
-        collect(child.stderr),
+        // A process left in the background can hold these open after the command
+        // has ended, when aborting it does nothing.
+        collect(child.stdout, options?.signal),
+        collect(child.stderr, options?.signal),
         child.stdin.close(),
       ]);
       return { status, stdout, stderr };
