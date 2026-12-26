@@ -257,6 +257,17 @@
         };
       }
 
+      const bootDirectory = opfs
+        ? await opfs.getDirectoryHandle("boot", { create: true })
+        : undefined;
+      // install-lowland removes this file once it is done. Without that, the disk
+      // can't boot, whatever is on it, and the live system can install to it again.
+      const unfinished = await bootDirectory?.getFileHandle("installing").then(
+        () => true,
+        () => false,
+      );
+      if (unfinished) bootMode = "live";
+
       async function openInstallDisk({ directory, requireFilesystem }) {
         const handle = await directory.getFileHandle("root.ext4", { create: true });
         const file = await handle.getFile();
@@ -268,7 +279,7 @@
         if (requireFilesystem && !hasFilesystem) {
           throw new Error("persistent disk is not a valid ext4 image");
         }
-        if (!requireFilesystem && hasFilesystem) return undefined;
+        if (!requireFilesystem && hasFilesystem && !unfinished) return undefined;
 
         const worker = new Worker("./static/__ASSET_DIRECTORY__/opfs-disk-worker.js", {
           type: "module",
@@ -299,15 +310,16 @@
         bootMode === "live"
           ? await openLiveDisk()
           : await openInstallDisk({ directory: opfs, requireFilesystem: true });
-      // A ?live=1 recovery boot leaves an existing installation alone: only an
-      // unformatted device is attached to a live installer.
+      // A ?live=1 recovery boot leaves an existing installation alone: only a
+      // device without a finished one is attached to a live installer.
       const installDisk =
         bootMode === "live" && persistentInstallSupported && opfs
-          ? await openInstallDisk({ directory: opfs, requireFilesystem: false })
+          ? await openInstallDisk({ directory: opfs, requireFilesystem: false }).catch((error) => {
+              // Another tab can have it open. The live system works without.
+              console.warn("Continuing without a disk to install to", error);
+              return undefined;
+            })
           : undefined;
-      const bootDirectory = opfs
-        ? await opfs.getDirectoryHandle("boot", { create: true })
-        : undefined;
       const agent = guestAgent();
       const networkAttachment = network.attach(agent);
 
