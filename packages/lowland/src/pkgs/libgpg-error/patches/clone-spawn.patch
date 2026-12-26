@@ -1,0 +1,223 @@
+Start programs with clone().
+
+The library is used from programs that may set up the child in a callback, so
+the child stays a copy of the process. Starting a detached program takes two
+children, as before. A call without a program, whose child would go on in the
+caller, fails as it does on Windows.
+
+diff --git a/src/spawn-posix.c b/src/spawn-posix.c
+index ac19761..b512612 100644
+--- a/src/spawn-posix.c
++++ b/src/spawn-posix.c
+@@ -40,6 +40,9 @@
+ 
+ #include <sys/socket.h>
+ #include <sys/wait.h>
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ 
+ #ifdef HAVE_GETRLIMIT
+ #include <sys/time.h>
+@@ -426,11 +429,103 @@ my_exec (const char *pgmname, const char *argv[], gpgrt_spawn_actions_t act)
+ }
+ 
+ 
++/* What the child of a spawn needs to run its program.  */
++struct spawn_child
++{
++  const char *pgmname;
++  const char **argv;
++  gpgrt_spawn_actions_t act;
++  const int *fd_in;
++  const int *fd_out;
++  const int *fd_err;
++};
++
++
++/* Start a child process which runs FN with ARG and exits with the
++ * value returned.  Returns the pid of the child or -1.  */
++static pid_t
++start_child (int (*fn)(void *), void *arg)
++{
++#ifdef __wasm__
++  /* A WebAssembly function can't return a second time in the child, as
++   * fork needs.  clone copies the process too, but starts the child in
++   * a function.  The parent can free the stack: the child has a copy.  */
++  size_t stacksize = 64*1024;
++  char *stack;
++  pid_t pid;
++
++  stack = xtrymalloc (stacksize);
++  if (!stack)
++    return (pid_t)(-1);
++  pid = clone (fn, stack + stacksize, SIGCHLD, arg);
++  xfree (stack);
++  return pid;
++#else
++  pid_t pid;
++
++  pid = fork ();
++  if (!pid)
++    _exit (fn (arg));
++  return pid;
++#endif
++}
++
++
++/* The final child of spawn_detached.  */
++static int
++detached_child (void *arg)
++{
++  struct spawn_child *child = arg;
++
++  return my_exec (child->pgmname, child->argv, child->act);
++}
++
++
++/* The intermediate child of spawn_detached.  */
++static int
++detaching_child (void *arg)
++{
++  if (setsid() == -1 || chdir ("/"))
++    return 1;
++
++  /* Double fork to let init take over the new child.  */
++  if (start_child (detached_child, arg) == (pid_t)(-1))
++    return 1;
++  return 0;  /* Let the parent exit immediately. */
++}
++
++
++/* The child of _gpgrt_process_spawn.  */
++static int
++spawned_child (void *arg)
++{
++  struct spawn_child *child = arg;
++  gpgrt_spawn_actions_t act = child->act;
++
++  if (child->fd_in[1] >= 0)
++    close (child->fd_in[1]);
++  if (child->fd_out[0] >= 0)
++    close (child->fd_out[0]);
++  if (child->fd_err[0] >= 0)
++    close (child->fd_err[0]);
++
++  if (act->fd[0] < 0)
++    act->fd[0] = child->fd_in[0];
++  if (act->fd[1] < 0)
++    act->fd[1] = child->fd_out[1];
++  if (act->fd[2] < 0)
++    act->fd[2] = child->fd_err[1];
++
++  return my_exec (child->pgmname, child->argv, act);
++}
++
++
+ static gpg_err_code_t
+ spawn_detached (const char *pgmname, const char *argv[],
+                 gpgrt_spawn_actions_t act)
+ {
+   gpg_err_code_t ec;
++  struct spawn_child child = { pgmname, argv, act };
+   pid_t pid;
+ 
+   if (access (pgmname, X_OK))
+@@ -441,7 +536,7 @@ spawn_detached (const char *pgmname, const char *argv[],
+     }
+ 
+   _gpgrt_pre_syscall ();
+-  pid = fork ();
++  pid = start_child (detaching_child, &child);
+   _gpgrt_post_syscall ();
+   if (pid == (pid_t)(-1))
+     {
+@@ -451,23 +546,6 @@ spawn_detached (const char *pgmname, const char *argv[],
+       return ec;
+     }
+ 
+-  if (!pid)
+-    {
+-      pid_t pid2;
+-
+-      if (setsid() == -1 || chdir ("/"))
+-        _exit (1);
+-
+-      pid2 = fork (); /* Double fork to let init take over the new child. */
+-      if (pid2 == (pid_t)(-1))
+-        _exit (1);
+-      if (pid2)
+-        _exit (0);  /* Let the parent exit immediately. */
+-
+-      my_exec (pgmname, argv, act);
+-      /*NOTREACHED*/
+-    }
+-
+   xfree (argv);
+   _gpgrt_pre_syscall ();
+   if (waitpid (pid, NULL, 0) == -1)
+@@ -565,6 +643,7 @@ _gpgrt_process_spawn (const char *pgmname, const char *argv1[],
+   const char **argv;
+   int i, j;
+   struct gpgrt_spawn_actions act_default;
++  struct spawn_child child;
+ 
+   if (!act)
+     {
+@@ -577,6 +656,12 @@ _gpgrt_process_spawn (const char *pgmname, const char *argv1[],
+   if (r_process)
+     *r_process = NULL;
+ 
++#ifdef __wasm__
++  /* Without a program the child would go on in the caller.  */
++  if (!pgmname)
++    return GPG_ERR_INV_ARG;
++#endif
++
+   /* Create the command line argument array.  */
+   i = 0;
+   if (argv1)
+@@ -723,8 +808,19 @@ _gpgrt_process_spawn (const char *pgmname, const char *argv1[],
+       fd_err[1] = -1;
+     }
+ 
++  child.pgmname = pgmname;
++  child.argv = argv;
++  child.act = act;
++  child.fd_in = fd_in;
++  child.fd_out = fd_out;
++  child.fd_err = fd_err;
++
+   _gpgrt_pre_syscall ();
++#ifdef __wasm__
++  pid = start_child (spawned_child, &child);
++#else
+   pid = fork ();
++#endif
+   _gpgrt_post_syscall ();
+   if (pid == (pid_t)(-1))
+     {
+@@ -749,22 +845,8 @@ _gpgrt_process_spawn (const char *pgmname, const char *argv1[],
+ 
+   if (!pid)
+     {
+-      if (fd_in[1] >= 0)
+-        close (fd_in[1]);
+-      if (fd_out[0] >= 0)
+-        close (fd_out[0]);
+-      if (fd_err[0] >= 0)
+-        close (fd_err[0]);
+-
+-      if (act->fd[0] < 0)
+-        act->fd[0] = fd_in[0];
+-      if (act->fd[1] < 0)
+-        act->fd[1] = fd_out[1];
+-      if (act->fd[2] < 0)
+-        act->fd[2] = fd_err[1];
+-
+       /* Run child. */
+-      if (!my_exec (pgmname, argv, act))
++      if (!spawned_child (&child))
+         {
+           xfree (process);
+           xfree (argv);
