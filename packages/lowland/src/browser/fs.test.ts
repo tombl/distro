@@ -263,3 +263,47 @@ test("a write during a directory rename reaches the renamed descendant", async (
   assert.ok(e);
   assert.equal(await contents(fs, e, "f"), "new");
 });
+
+test("a rename that fails keeps the file it would have replaced", async (t) => {
+  const fs = browser_fs();
+  for (const [name, data] of [
+    ["new", "new data"],
+    ["old", "old data"],
+  ] as const) {
+    const { node, handle } = await fs.create(fs.root, name, 0, context);
+    await fs.write(node, handle, 0n, text.encode(data));
+  }
+
+  const full = t.mock.method(FakeFile.prototype, "createWritable", async () => {
+    throw new DOMException("disk full", "QuotaExceededError");
+  });
+  await assert.rejects(fs.rename(fs.root, "new", fs.root, "old"), { message: "disk full" });
+  full.mock.restore();
+  assert.equal(await contents(fs, fs.root, "old"), "old data");
+  assert.equal(await contents(fs, fs.root, "new"), "new data");
+
+  await fs.rename(fs.root, "new", fs.root, "old");
+  assert.equal(await contents(fs, fs.root, "old"), "new data");
+  assert.equal(await fs.lookup(fs.root, "new"), undefined);
+});
+
+test("a write to a file does not reach the one that replaces it", async () => {
+  const fs = browser_fs();
+  const { node: old, handle } = await fs.create(fs.root, "old", 0, context);
+  const created = await fs.create(fs.root, "new", 0, context);
+  await fs.write(created.node, created.handle, 0n, text.encode("new data"));
+
+  // One write has opened old's writable when the rename starts, and one follows.
+  const release = hold("createWritable", "old");
+  const write = fs.write(old, handle, 0n, text.encode("late"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const rename = fs.rename(fs.root, "new", fs.root, "old");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const stale = assert.rejects(fs.write(old, handle, 0n, text.encode("later")), { errno: 2 });
+  release();
+
+  assert.equal(await write, 4);
+  await rename;
+  await stale;
+  assert.equal(await contents(fs, fs.root, "old"), "new data");
+});
