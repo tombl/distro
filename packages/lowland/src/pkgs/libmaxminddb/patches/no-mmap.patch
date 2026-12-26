@@ -1,0 +1,110 @@
+Read the database into memory where there is no mmap(). configure already
+looks for it, but nothing used the answer.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4f999fd..5c80344 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -33,6 +33,9 @@ else()
+   set(MMDB_UINT128_IS_BYTE_ARRAY 1)
+ endif()
+ 
++include(CheckFunctionExists)
++check_function_exists(mmap HAVE_MMAP)
++
+ include (TestBigEndian)
+ TEST_BIG_ENDIAN(IS_BIG_ENDIAN)
+ 
+@@ -53,6 +56,10 @@ set_target_properties(maxminddb PROPERTIES VERSION ${MAXMINDDB_SOVERSION})
+ 
+ target_compile_definitions(maxminddb PRIVATE PACKAGE_VERSION="${PROJECT_VERSION}")
+ 
++if(HAVE_MMAP)
++  target_compile_definitions(maxminddb PRIVATE HAVE_MMAP=1)
++endif()
++
+ if(NOT IS_BIG_ENDIAN)
+   target_compile_definitions(maxminddb PRIVATE MMDB_LITTLE_ENDIAN=1)
+ endif()
+diff --git a/src/maxminddb.c b/src/maxminddb.c
+index 95ca7a7..176bcc8 100644
+--- a/src/maxminddb.c
++++ b/src/maxminddb.c
+@@ -29,7 +29,9 @@
+ typedef ADDRESS_FAMILY sa_family_t;
+ #else
+     #include <arpa/inet.h>
+-    #include <sys/mman.h>
++    #ifdef HAVE_MMAP
++        #include <sys/mman.h>
++    #endif
+     #include <unistd.h>
+ #endif
+ 
+@@ -486,6 +488,32 @@ cleanup:;
+ 
+ #else // _WIN32
+ 
++    #ifndef HAVE_MMAP
++// Without mmap(), the whole database goes into allocated memory.
++static int read_file(int fd, size_t size, uint8_t **const file_content) {
++    uint8_t *buffer = malloc(size);
++    if (NULL == buffer) {
++        return MMDB_OUT_OF_MEMORY_ERROR;
++    }
++
++    size_t offset = 0;
++    while (offset < size) {
++        ssize_t count = read(fd, buffer + offset, size - offset);
++        if (count < 0 && EINTR == errno) {
++            continue;
++        }
++        if (count <= 0) {
++            free(buffer);
++            return MMDB_IO_ERROR;
++        }
++        offset += (size_t)count;
++    }
++
++    *file_content = buffer;
++    return MMDB_SUCCESS;
++}
++    #endif
++
+ static int map_file(MMDB_s *const mmdb) {
+     int status = MMDB_SUCCESS;
+ 
+@@ -518,6 +546,7 @@ static int map_file(MMDB_s *const mmdb) {
+         goto cleanup;
+     }
+ 
++    #ifdef HAVE_MMAP
+     uint8_t *file_content =
+         (uint8_t *)mmap(NULL, (size_t)size, PROT_READ, MAP_SHARED, fd, 0);
+     if (MAP_FAILED == file_content) {
+@@ -528,6 +557,13 @@ static int map_file(MMDB_s *const mmdb) {
+         }
+         goto cleanup;
+     }
++    #else
++    uint8_t *file_content;
++    status = read_file(fd, (size_t)size, &file_content);
++    if (MMDB_SUCCESS != status) {
++        goto cleanup;
++    }
++    #endif
+ 
+     mmdb->file_size = (ssize_t)size;
+     mmdb->file_content = file_content;
+@@ -2062,7 +2098,11 @@ static void free_mmdb_struct(MMDB_s *const mmdb) {
+         #pragma clang diagnostic push
+         #pragma clang diagnostic ignored "-Wcast-qual"
+     #endif
++    #ifdef HAVE_MMAP
+         munmap((void *)mmdb->file_content, (size_t)mmdb->file_size);
++    #else
++        free((void *)mmdb->file_content);
++    #endif
+     #if defined(__clang__)
+         #pragma clang diagnostic pop
+     #endif
