@@ -114,6 +114,8 @@
   of waiting forever.
 - `abort()` on the writer of a TCP connection resets it at once, also while the
   guest has no room for a write.
+- Writing to the `stdin` of a process after `close()` fails. The data was dropped,
+  and a stream piped there went on forever.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.

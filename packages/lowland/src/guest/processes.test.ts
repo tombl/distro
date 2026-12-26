@@ -193,6 +193,13 @@ guest_test("processes", async (t, fixture) => {
       await assert.rejects(run, { name: "TimeoutError" });
     });
 
+    await t.test("rejects input for a closed process", async () => {
+      const closed = await guest.exec(["cat"]);
+      await closed.close();
+      const written = closed.stdin.getWriter().write(new Uint8Array(1));
+      await assert.rejects(written, /the process is closed/);
+    });
+
     await t.test("settles buffered stdin before its descriptor is reused", async () => {
       // The short-lived background process keeps the old stdin pipe open
       // after close kills the tracked process, holding one injected write in
