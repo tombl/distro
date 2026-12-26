@@ -102,6 +102,8 @@
   emptied the directory that the link points to, and then failed.
 - Two hard links to one file in a `NodeFS` share have the same inode number in the
   guest. Copying one onto the other, as with `guest.fs.copyFile`, emptied both.
+- Overlapping reads of a vsock connection each get their own bytes, in order,
+  instead of taking each other's.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
