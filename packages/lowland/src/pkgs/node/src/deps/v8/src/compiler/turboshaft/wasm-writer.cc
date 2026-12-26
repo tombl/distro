@@ -9,6 +9,7 @@
 #include "src/compiler/turboshaft/wasm-writer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -1733,6 +1734,28 @@ class WasmWriter {
                                      : kExprI32UConvertSatF32);
   }
 
+  // Like Saturate(), but a number above the range gives the smallest integer.
+  // Callers find out about overflow by converting back, and the largest integer
+  // would round up to the first number above the range.
+  void TruncateOverflowToMin(bool from_f64, bool is_signed, bool wide) {
+    ValueType from = from_f64 ? kWasmF64 : kWasmF32;
+    double limit = std::ldexp(1.0, (wide ? 64 : 32) - is_signed);
+    uint32_t x = AcquireTemp(from);
+    out_->EmitTeeLocal(x);
+    Saturate(from_f64, is_signed, wide);
+    out_->EmitGetLocal(x);
+    if (from_f64) {
+      out_->EmitF64Const(limit);
+      out_->Emit(kExprF64Ge);
+    } else {
+      out_->EmitF32Const(static_cast<float>(limit));
+      out_->Emit(kExprF32Ge);
+    }
+    if (wide) out_->Emit(kExprI64UConvertI32);
+    out_->Emit(wide ? kExprI64Add : kExprI32Add);
+    ReleaseTemp(from, x);
+  }
+
   void PushChange(const ChangeOp& c) {
     using K = ChangeOp::Kind;
     using R = RegisterRepresentation;
@@ -1765,9 +1788,15 @@ class WasmWriter {
         out_->Emit(kExprI64ShrU);
         return out_->Emit(kExprI32ConvertI64);
       case K::kSignedFloatTruncateOverflowToMin:
-        return Saturate(from64, true, c.to == R::Word64());
-      case K::kUnsignedFloatTruncateOverflowToMin:
-        return Saturate(from64, false, c.to == R::Word64());
+      case K::kUnsignedFloatTruncateOverflowToMin: {
+        bool is_signed = c.kind == K::kSignedFloatTruncateOverflowToMin;
+        bool wide = c.to == R::Word64();
+        // The other assumptions rule out an overflow.
+        if (c.assumption != ChangeOp::Assumption::kNoAssumption) {
+          return Saturate(from64, is_signed, wide);
+        }
+        return TruncateOverflowToMin(from64, is_signed, wide);
+      }
       case K::kJSFloatTruncate: {
         // The low half of a wider conversion, unless even that is too narrow.
         uint32_t x = AcquireTemp(kWasmF64), t = AcquireTemp(kWasmI64);
@@ -2536,7 +2565,10 @@ class WasmWriter {
     if (op.HasFrameState()) {
       auto result = [&](size_t i) {
         if (i >= op.results_rep().size()) return exception_;
-        if (TypeOf(op.results_rep()[i]) != kWasmI32) return kNoLocal;
+        // The deoptimizer takes only words. Other results come from
+        // WebAssembly, which JavaScript doesn't call directly here: see
+        // turbo_inline_js_wasm_calls.
+        CHECK_EQ(TypeOf(op.results_rep()[i]), kWasmI32);
         return LocalOf(op, static_cast<int>(i));
       };
       EmitLazyCheck(op, call, exit, result(0), result(1),
@@ -2565,19 +2597,13 @@ class WasmWriter {
     EmitLazyDeopt(op, exit, r0, r1, kind);
     Close();
   }
-  // Without a local for a result that isn't a word.
   void EmitLazyDeopt(const CallOp& op, int exit, uint32_t r0, uint32_t r1,
                      uint32_t kind) {
     EmitRawValues(op.frame_state().value(), false);
     out_->EmitI32Const(kind);
     PatchedConst(Patch::kLazy, exit);
-    for (uint32_t r : {r0, r1}) {
-      if (r == kNoLocal) {
-        out_->EmitI32Const(0);
-      } else {
-        out_->EmitGetLocal(r);
-      }
-    }
+    out_->EmitGetLocal(r0);
+    out_->EmitGetLocal(r1);
     ReturnCallDeoptimizer();
   }
 

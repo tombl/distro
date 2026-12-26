@@ -915,14 +915,11 @@ u32 v8_take_exception() { return v8_exception; }
 u32 v8_builtin_entry(u32 smi) {
   return (u32)iso()->builtin_entry_table()[SmiValue(smi)];
 }
-void v8_pointer_barrier(u32 object, u32 slot, u32 value) {
+void v8_barrier(u32 object, u32 slot, u32 value) {
   if ((value & 1) == 0 || value == kClearedWeakValue.ptr()) return;
   WriteBarrier::ForValue(UncheckedCast<HeapObject>(Tagged<Object>(object)),
                          MaybeObjectSlot(slot),
                          Tagged<MaybeObject>(value), UPDATE_WRITE_BARRIER);
-}
-void v8_barrier(u32 object, u32 slot, u32 value) {
-  v8_pointer_barrier(object, slot, value);
 }
 void v8_ephemeron_barrier(u32 object, u32 slot, u32 value) {
   if ((value & 1) == 0) return;

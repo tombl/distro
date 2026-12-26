@@ -101,7 +101,6 @@ extern "C" void v8_set_native_sp(u32 sp);
 u32 v8_deoptimize(u32 kind, u32 from, u32 r0, u32 r1);
 u32 v8_builtin_entry(u32 builtin_smi);
 void v8_barrier(u32 object, u32 slot, u32 value);
-void v8_pointer_barrier(u32 object, u32 slot, u32 value);
 void v8_ephemeron_barrier(u32 object, u32 slot, u32 value);
 u32 v8_js_truncate_slow(f64 x);
 f64 v8_f64_mod(f64 a, f64 b);
