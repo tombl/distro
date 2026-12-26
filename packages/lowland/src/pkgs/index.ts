@@ -9,6 +9,7 @@ export { default as btop } from "./btop/recipe.ts";
 export { default as busybox } from "./busybox/recipe.ts";
 export { default as bzip2 } from "./bzip2/recipe.ts";
 export { default as caCertificates } from "./ca-certificates/recipe.ts";
+export { default as caddy } from "./caddy/recipe.ts";
 export { default as ccache } from "./ccache/recipe.ts";
 export { default as clang } from "./clang/recipe.ts";
 export { default as coreutils } from "./coreutils/recipe.ts";
