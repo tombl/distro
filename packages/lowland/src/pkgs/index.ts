@@ -21,6 +21,7 @@ export { default as dust } from "./dust/recipe.ts";
 export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as eza } from "./eza/recipe.ts";
+export { default as fd } from "./fd/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as filesystem } from "./filesystem/recipe.ts";
 export { default as findutils } from "./findutils/recipe.ts";
