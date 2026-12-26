@@ -34,9 +34,19 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- `blockDevice()` takes a `serial`. The guest agent links the disk at
+  `/dev/disk/by-id/virtio-<serial>`, a name that doesn't depend on the order of
+  the devices as `/dev/vda` does.
+- `memoryStorage()`, `blobStorage()`, `fileStorage()` and `opfsStorage()` make a
+  disk from bytes, a `Blob`, a file or a file in the browser's private storage.
+  The guest can only write to it with `writable: true`.
 
 ### Changed
 
+- A `SystemError` says what failed, as Node's errors do: `ENOENT: no such file or
+  directory, open '/tmp/missing'`, with `errno`, `syscall`, `path` and `dest`.
+  `guest.exec()` tells a missing `cwd` from a missing program. `FSError` has a
+  `code`.
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
   Chrome and Edge 137, Firefox 131 or Safari 27.0 or later, and Node needs
@@ -121,6 +131,30 @@
 - A program that writes to a pipe nobody reads ends quietly, as `yes | head` does.
   It used to carry on with an error, because it ignored `SIGPIPE`.
 - `guest.spawn()` no longer looks successful when a program cannot start on a
+- `guest.fs.remove("link/", { recursive: true })` removes the symlink. It
+  emptied the directory that the link points to, and then failed.
+- Two hard links to one file in a `NodeFS` share have the same inode number in the
+  guest. Copying one onto the other, as with `guest.fs.copyFile`, emptied both.
+- A rename over an existing file in a `BrowserFS` that fails, such as for lack of
+  space, no longer loses that file.
+- Overlapping reads of a vsock connection each get their own bytes, in order,
+  instead of taking each other's.
+- `new NodeFS()` throws if the directory does not exist. The error came later,
+  where nothing could catch it, and ended the Node process.
+- Aborting `guest.exec` or `guest.run` before the process has started keeps it
+  from starting. It ran anyway, and while eight others were running, the call
+  went on waiting for one of them to end.
+- `guest.fs.writeFile` with a stream fails when the machine or the session ends,
+  and cancels the stream. It waited for data that the stream might never have.
+- Aborting `guest.run` works while it waits for a background process that has the
+  command's output open.
+- Reading `FsFile.readable` with a BYOB reader ends at the end of the file instead
+  of waiting forever.
+- `abort()` on the writer of a TCP connection resets it at once, also while the
+  guest has no room for a write.
+- Writing to the `stdin` of a process after `close()` fails. The data was dropped,
+  and a stream piped there went on forever.
+- `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
 - A guest that sends faster than the host reads no longer has to send most of

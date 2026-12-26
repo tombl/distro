@@ -11,7 +11,7 @@ import {
   type FSStat,
   validate_name,
 } from "../devices/fs.ts";
-import { constants, type BigIntStats, type Dirent } from "node:fs";
+import { constants, realpathSync, type BigIntStats, type Dirent } from "node:fs";
 import {
   access,
   chmod,
@@ -79,6 +79,9 @@ function attributes(stats: BigIntStats): FSAttributes {
   return {
     mode: Number(stats.mode),
     size: stats.size,
+    // Only a file can have several names. Another disk below the root may use
+    // the same inode number.
+    fileId: stats.isDirectory() ? undefined : `${stats.dev}:${stats.ino}`,
     blocks: stats.blocks,
     nlink: Number(stats.nlink),
     uid: Number(stats.uid),
@@ -229,15 +232,16 @@ export interface NodeFSOptions {
 export class NodeFS implements FS<Node, Handle> {
   readonly root: Node;
   readonly readOnly: boolean;
-  readonly #root_path: Promise<string>;
+  readonly #root_path: string;
   readonly #nodes = new Map<string, Node>();
   #path_tail = Promise.resolve();
 
+  /** Throws if `root` does not exist. */
   constructor(root: string, options: NodeFSOptions = {}) {
     this.root = new Node([]);
     this.readOnly = options.readOnly ?? false;
     this.#nodes.set("", this.root);
-    this.#root_path = node_call(realpath(path.resolve(root)));
+    this.#root_path = realpathSync(root);
   }
 
   // Keep validation and its later pathname syscall together relative to every
@@ -282,8 +286,8 @@ export class NodeFS implements FS<Node, Handle> {
     return [...this.#parts(parent), validate_name(name)];
   }
 
-  async #path(parts: readonly string[]) {
-    const root = await this.#root_path;
+  #path(parts: readonly string[]) {
+    const root = this.#root_path;
     const result = path.resolve(root, ...parts);
     const relative = path.relative(root, result);
     if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
@@ -297,8 +301,8 @@ export class NodeFS implements FS<Node, Handle> {
     // Node pathname syscall resolves ancestors again, so this cannot be a
     // security boundary against concurrent host mutation. Closing that race
     // requires descriptor-relative/openat2 operations Node does not expose.
-    const root = await this.#root_path;
-    const result = await this.#path(parts);
+    const root = this.#root_path;
+    const result = this.#path(parts);
     const parent = parts.length === 0 ? result : path.dirname(result);
     const actual_parent = await node_call(realpath(parent));
     const relative = path.relative(root, actual_parent);
@@ -572,7 +576,7 @@ export class NodeFS implements FS<Node, Handle> {
   }
 
   async statfs(_node: Node): Promise<FSStat> {
-    const stats = await node_call(statfs(await this.#root_path, { bigint: true }));
+    const stats = await node_call(statfs(this.#root_path, { bigint: true }));
     return {
       blocks: stats.blocks,
       blocksFree: stats.bfree,

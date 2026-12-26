@@ -114,6 +114,14 @@ const nr = scalar_group("__NR_", {
 /** asm-generic syscall numbers, e.g. `NR.openat === 56`. */
 export const NR = nr.values;
 
+/** What to call a syscall in an error: `open` for `openat`, `stat` for `fstatat64`. */
+export const syscall_names = new Map<number, string>(
+  Object.entries(NR).map(([name, number]) => [
+    number,
+    name.replace(/(at)?(64|2)?$/, "").replace(/^(f(?=stat|chmod|chown)|l(?=lseek))/, ""),
+  ]),
+);
+
 // ---------------------------------------------------------------------------
 // Open flags and *at() flags.
 // O_* : include/uapi/asm-generic/fcntl.h (octal literals).
@@ -208,19 +216,30 @@ const e = scalar_group("E", {
   SRCH: 3,
   INTR: 4,
   IO: 5,
+  NXIO: 6,
   "2BIG": 7,
+  NOEXEC: 8,
   BADF: 9,
+  CHILD: 10,
   AGAIN: 11,
   NOMEM: 12,
   ACCES: 13,
+  NOTBLK: 15,
   BUSY: 16,
   EXIST: 17,
   XDEV: 18,
+  NODEV: 19,
   NOTDIR: 20,
   ISDIR: 21,
   INVAL: 22,
+  NFILE: 23,
+  MFILE: 24,
+  TXTBSY: 26,
+  FBIG: 27,
   NOSPC: 28,
+  SPIPE: 29,
   ROFS: 30,
+  MLINK: 31,
   PIPE: 32,
   NAMETOOLONG: 36,
   NOSYS: 38,
@@ -228,15 +247,62 @@ const e = scalar_group("E", {
   LOOP: 40,
   PROTO: 71,
   OVERFLOW: 75,
+  OPNOTSUPP: 95,
   CONNRESET: 104,
   ALREADY: 114,
+  STALE: 116,
+  DQUOT: 122,
 });
 
 /** Errno numbers, e.g. `E.NOENT === 2` (E2BIG is `E["2BIG"]`). */
 export const E = e.values;
 
-const errno_names = new Map<number, `E${keyof typeof E}`>(
-  Object.entries(E).map(([name, value]) => [value, `E${name as keyof typeof E}`]),
+const errno_messages: Record<keyof typeof E, string> = {
+  PERM: "operation not permitted",
+  NOENT: "no such file or directory",
+  SRCH: "no such process",
+  INTR: "interrupted",
+  IO: "I/O error",
+  NXIO: "no such device or address",
+  "2BIG": "argument list too long",
+  NOEXEC: "not a program that can run here",
+  BADF: "bad file descriptor",
+  CHILD: "no child processes",
+  AGAIN: "resource temporarily unavailable",
+  NOMEM: "not enough memory",
+  ACCES: "permission denied",
+  NOTBLK: "not a block device",
+  BUSY: "device or resource busy",
+  EXIST: "file already exists",
+  XDEV: "not on the same filesystem",
+  NODEV: "no such device or filesystem type",
+  NOTDIR: "not a directory",
+  ISDIR: "is a directory",
+  INVAL: "invalid argument",
+  NFILE: "too many open files in the system",
+  MFILE: "too many open files",
+  TXTBSY: "the program is running",
+  FBIG: "file too large",
+  NOSPC: "no space left on device",
+  SPIPE: "cannot seek in a pipe or socket",
+  ROFS: "read-only filesystem",
+  MLINK: "too many links",
+  PIPE: "broken pipe",
+  NAMETOOLONG: "name too long",
+  NOSYS: "not implemented",
+  NOTEMPTY: "directory not empty",
+  LOOP: "too many symbolic links",
+  PROTO: "protocol error",
+  OVERFLOW: "value too large",
+  OPNOTSUPP: "operation not supported",
+  CONNRESET: "connection reset",
+  ALREADY: "already in progress",
+  STALE: "stale file handle",
+  DQUOT: "disk quota exceeded",
+};
+
+const errno_names = new Map<number, keyof typeof E>(
+  Object.entries(E).map(([name, value]) => [value, name as keyof typeof E]),
 );
 
 // ---------------------------------------------------------------------------
@@ -264,7 +330,8 @@ export const SIG = sig.values;
 // ---------------------------------------------------------------------------
 
 /**
- * A guest syscall failed. Carries the errno code.
+ * A system call failed in the guest. The message says which one, and on what:
+ * `ENOENT: no such file or directory, open '/tmp/missing'`.
  *
  * @example Handle a missing file
  * ```ts
@@ -280,13 +347,31 @@ export const SIG = sig.values;
  * ```
  */
 export class SystemError extends Error {
+  /** The errno's number, such as 2. */
+  readonly errno: number;
+  /** The errno's name, such as `"ENOENT"`, or `undefined` for one that isn't listed here. */
   readonly code?: `E${keyof typeof E}`;
+  /** What failed, such as `"open"`, `"mount"` or `"spawn"`. */
+  readonly syscall?: string;
+  /** The file it was about, or the first of two. */
+  readonly path?: string;
+  /** The second file, such as a rename's new name or the directory to mount on. */
+  readonly dest?: string;
 
-  constructor(errno: number) {
-    const code = errno_names.get(errno);
-    super(code ?? `E${errno}`);
+  constructor(errno: number, context: Pick<SystemError, "syscall" | "path" | "dest"> = {}) {
+    const name = errno_names.get(errno);
+    const { syscall, path, dest } = context;
+    let message = name ? `E${name}: ${errno_messages[name]}` : `errno ${errno}`;
+    if (syscall) message += `, ${syscall}`;
+    if (path !== undefined) message += ` '${path}'`;
+    if (dest !== undefined) message += ` -> '${dest}'`;
+    super(message);
     this.name = "SystemError";
-    this.code = code;
+    this.errno = errno;
+    if (name) this.code = `E${name}`;
+    if (syscall) this.syscall = syscall;
+    if (path !== undefined) this.path = path;
+    if (dest !== undefined) this.dest = dest;
   }
 }
 

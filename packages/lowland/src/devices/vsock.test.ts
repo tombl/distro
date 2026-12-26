@@ -18,8 +18,13 @@ test("a connection ends one direction at a time, or with its machine", async () 
     const received = Promise.withResolvers<string>();
     const listener = vsock.listen(12005, async (connection) => {
       accepted.resolve(connection);
-      const bytes = await connection.readExactly("still sending".length);
-      received.resolve(new TextDecoder().decode(bytes));
+      // The guest sends it all at once, and each read gets its part.
+      const parts = await Promise.all([
+        connection.readExactly("still".length),
+        connection.readExactly(" sending".length),
+        connection.read(),
+      ]);
+      received.resolve(parts.map((part) => new TextDecoder().decode(part)).join("|"));
     });
     const child = await guest.spawn(["/tmp/network-test", "half-close-vsock", "12005"]);
     const connection = await accepted.promise;
@@ -28,7 +33,7 @@ test("a connection ends one direction at a time, or with its machine", async () 
       for (;;) await connection.write(new Uint8Array(4096));
     }, /receive side/);
     await child.stdin.close();
-    assert.equal(await received.promise, "still sending");
+    assert.equal(await received.promise, "still| sending|");
     assert.deepEqual(await child.status, { success: true, code: 0, signal: null });
     listener.close();
     await listener.finished;

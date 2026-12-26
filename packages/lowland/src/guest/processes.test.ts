@@ -122,7 +122,7 @@ guest_test("processes", async (t, fixture) => {
       };
       assert.equal((await run(abi)).status.code, 7);
       for (const program of [abi_64_bit, abi_unknown_import, abi_copy_siginfo]) {
-        await assert.rejects(run(program), { name: "SystemError", message: "E8" }); // ENOEXEC
+        await assert.rejects(run(program), { name: "SystemError", code: "ENOEXEC" });
       }
     });
 
@@ -305,6 +305,43 @@ guest_test("processes", async (t, fixture) => {
       await assert.rejects(aborted.status, (error) => error === abort_reason);
     });
 
+    await t.test("does not start a process that is aborted first", async () => {
+      const reason = new Error("never mind");
+      const abort_run = async (delay?: number) => {
+        const controller = new AbortController();
+        const run = guest.run(["touch", `${directory}/started`], { signal: controller.signal });
+        const rejected = assert.rejects(run, (error) => error === reason);
+        if (delay !== undefined) await new Promise((resolve) => setTimeout(resolve, delay));
+        controller.abort(reason);
+        await rejected;
+      };
+      await abort_run();
+
+      // The second time shows that a call that gave up holds no place.
+      for (let i = 0; i < 2; i++) {
+        const running = await Promise.all(
+          Array.from({ length: 8 }, () => guest.spawn(["sleep", "30"])),
+        );
+        await abort_run(20);
+        await Promise.all(running.map((process) => process.kill()));
+        await Promise.all(running.map((process) => process.status));
+      }
+      await assert.rejects(guest.fs.stat(`${directory}/started`), { code: "ENOENT" });
+    });
+
+    await t.test("stops collecting the output of a background process", async () => {
+      const signal = AbortSignal.timeout(500);
+      const run = guest.run(["sh", "-c", "sleep 30 & echo done"], { signal });
+      await assert.rejects(run, { name: "TimeoutError" });
+    });
+
+    await t.test("rejects input for a closed process", async () => {
+      const closed = await guest.spawn(["cat"]);
+      await closed.close();
+      const written = closed.stdin.getWriter().write(new Uint8Array(1));
+      await assert.rejects(written, /the process is closed/);
+    });
+
     await t.test("settles buffered stdin before its descriptor is reused", async () => {
       // The short-lived background process keeps the old stdin pipe open
       // after close kills the tracked process, holding one injected write in
@@ -373,10 +410,17 @@ test("disconnecting ends everything the session started, and nothing else", asyn
     const pid = Number(new TextDecoder().decode(stdout));
     assert.ok((await guest.fs.stat(`/proc/${pid}`)).isDirectory);
     const blocked = assert.rejects(guest.fs.open("/tmp/fifo"));
+    const cancelled = Promise.withResolvers<unknown>();
+    const silent = new ReadableStream({ cancel: cancelled.resolve });
+    const writing = assert.rejects(guest.fs.writeFile("/tmp/file", silent), /session closed/);
+    while (!silent.locked) await new Promise((resolve) => setTimeout(resolve, 10));
     await assert.rejects(agent.connect(machine), /already active/);
 
     guest.disconnect();
     await blocked;
+    await writing;
+    assert.match(String(await cancelled.promise), /session closed/);
+    assert.equal(silent.locked, false);
     await assert.rejects(guest.run(["true"]));
 
     const again = await agent.connect(machine);

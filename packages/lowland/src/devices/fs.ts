@@ -116,11 +116,14 @@ export type FSErrorCode = keyof typeof Errno;
 
 /** An expected filesystem failure which should be returned to the guest. */
 export class FSError extends Error {
+  /** The errno's name, such as `"ENOENT"`. */
+  readonly code: FSErrorCode;
   readonly errno: number;
 
   constructor(code: FSErrorCode, message: string = code) {
     super(message);
     this.name = "FSError";
+    this.code = code;
     this.errno = Errno[code];
   }
 }
@@ -137,6 +140,12 @@ export interface FSTimestamp {
 export interface FSAttributes {
   mode: number;
   size: bigint;
+  /**
+   * Which file this is, if a file can have several names with a node for each.
+   * All of its nodes then get the same inode number, by which programs such as
+   * `cp` tell that two names are one file.
+   */
+  fileId?: string;
   atime?: FSTimestamp;
   mtime?: FSTimestamp;
   ctime?: FSTimestamp;
@@ -485,6 +494,8 @@ interface NodeRecord<TNode> {
   lookups: bigint;
   handles: number;
   children: number;
+  /** A file has taken `id` as its inode number. */
+  numbered: boolean;
 }
 
 interface HandleRecord<TNode, THandle> {
@@ -573,12 +584,12 @@ function timestamp(value: FSTimestamp | undefined): [bigint, number] {
 }
 
 /** The `struct fuse_attr` value for a node, derived from `FSAttributes`. */
-function attr_fields(nodeid: bigint, attributes: FSAttributes) {
+function attr_fields(ino: bigint, attributes: FSAttributes) {
   const [atime, atimensec] = timestamp(attributes.atime);
   const [mtime, mtimensec] = timestamp(attributes.mtime);
   const [ctime, ctimensec] = timestamp(attributes.ctime);
   return {
-    ino: nodeid,
+    ino,
     size: attributes.size,
     blocks: attributes.blocks ?? (attributes.size + 511n) / 512n,
     atime,
@@ -600,7 +611,7 @@ function attr_fields(nodeid: bigint, attributes: FSAttributes) {
 function write_entry<TNode>(
   payload: Bytes,
   record: NodeRecord<TNode>,
-  attributes: FSAttributes,
+  attr: ReturnType<typeof attr_fields>,
   validity: bigint,
 ) {
   payload.alloc(FuseEntryOut).value = {
@@ -610,21 +621,16 @@ function write_entry<TNode>(
     attr_valid: validity,
     entry_valid_nsec: 0,
     attr_valid_nsec: 0,
-    attr: attr_fields(record.id, attributes),
+    attr,
   };
 }
 
-function write_attr_out(
-  payload: Bytes,
-  validity: bigint,
-  nodeid: bigint,
-  attributes: FSAttributes,
-) {
+function write_attr_out(payload: Bytes, validity: bigint, attr: ReturnType<typeof attr_fields>) {
   payload.alloc(FuseAttrOut).value = {
     attr_valid: validity,
     attr_valid_nsec: 0,
     dummy: 0,
-    attr: attr_fields(nodeid, attributes),
+    attr,
   };
 }
 
@@ -683,6 +689,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     lookups: 1n,
     handles: 0,
     children: 0,
+    numbered: false,
   };
   root.parent = root;
   records.set(root.id, root);
@@ -702,12 +709,34 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         lookups: 0n,
         handles: 0,
         children: 0,
+        numbered: false,
       };
       records.set(record.id, record);
       by_node.set(node, record);
       parent.children += 1;
     }
     return record;
+  }
+
+  // A file keeps its number for good: the guest may remember it from one name
+  // when it asks about another, and must not take them for two files.
+  const inode_numbers = new Map<string, bigint>();
+
+  function numbered_attributes(record: NodeRecord<TNode>, attributes: FSAttributes) {
+    const { fileId } = attributes;
+    if (fileId === undefined) return attr_fields(record.id, attributes);
+    let ino = inode_numbers.get(fileId);
+    if (ino === undefined) {
+      // The node may have led to another file before, which can still have other names.
+      ino = record.numbered ? next_nodeid++ : record.id;
+      record.numbered = true;
+      inode_numbers.set(fileId, ino);
+    }
+    return attr_fields(ino, attributes);
+  }
+
+  async function getattr(record: NodeRecord<TNode>, handle?: THandle) {
+    return numbered_attributes(record, await filesystem.getattr(record.node, handle));
   }
 
   function collect_record(record: NodeRecord<TNode>) {
@@ -839,7 +868,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       }
       case FuseOpcode.LOOKUP: {
         const record = await lookup(node!, body.cstring());
-        write_entry(payload, record, await filesystem.getattr(record.node), validity);
+        write_entry(payload, record, await getattr(record), validity);
         break;
       }
       case FuseOpcode.FORGET: {
@@ -864,7 +893,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           request.getattr_flags & FuseGetattrFlags.FH
             ? handle_record(request.fh, undefined, node!).handle
             : undefined;
-        write_attr_out(payload, validity, node!.id, await filesystem.getattr(node!.node, handle));
+        write_attr_out(payload, validity, await getattr(node!, handle));
         break;
       }
       case FuseOpcode.SETATTR: {
@@ -895,7 +924,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
             ? handle_record(request.fh, undefined, node!).handle
             : undefined;
         const attributes = await filesystem.setattr(node!.node, changes, open);
-        write_attr_out(payload, validity, node!.id, attributes);
+        write_attr_out(payload, validity, numbered_attributes(node!, attributes));
         break;
       }
       case FuseOpcode.READLINK: {
@@ -915,7 +944,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         );
         const record = record_for_node(linked, node!);
         record.lookups += 1n;
-        write_entry(payload, record, await filesystem.getattr(linked), validity);
+        write_entry(payload, record, await getattr(record), validity);
         break;
       }
       case FuseOpcode.MKDIR: {
@@ -928,7 +957,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         );
         const record = record_for_node(made, node!);
         record.lookups += 1n;
-        write_entry(payload, record, await filesystem.getattr(made), validity);
+        write_entry(payload, record, await getattr(record), validity);
         break;
       }
       case FuseOpcode.UNLINK:
@@ -989,7 +1018,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         );
         const record = record_for_node(created.node, node!);
         record.lookups += 1n;
-        write_entry(payload, record, await filesystem.getattr(created.node), validity);
+        write_entry(payload, record, await getattr(record), validity);
         payload.alloc(FuseOpenOut).value = {
           fh: add_handle(record, created.handle, false),
           // CREATE returns the same open flags as OPEN; direct I/O is

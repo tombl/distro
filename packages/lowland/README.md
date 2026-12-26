@@ -20,21 +20,12 @@ npm install lowland
 ## Usage
 
 ```js
-import { blockDevice } from "lowland/devices";
+import { blobStorage, blockDevice } from "lowland/devices";
 import { bootMachine } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 
-const rootfs = new Uint8Array(
-  await fetch("/rootfs.erofs").then((response) => response.arrayBuffer()),
-);
-const root = blockDevice({
-  capacity: rootfs.byteLength,
-  read(offset, target) {
-    const source = rootfs.subarray(offset, offset + target.byteLength);
-    target.set(source);
-    return source.byteLength;
-  },
-});
+const rootfs = await fetch("/rootfs.erofs").then((response) => response.blob());
+const root = blockDevice(blobStorage(rootfs));
 
 const agent = guestAgent();
 await using machine = await bootMachine({
@@ -185,7 +176,7 @@ sandbox or native helper when that stronger boundary is required.
 `BrowserFS` accepts OPFS and user-selected `FileSystemDirectoryHandle` values.
 The browser API has no Unix inode metadata or atomic portable rename, so the
 adapter synthesizes metadata and implements rename as copy-then-remove. A
-failed rename can leave a partial destination or both names. Use `cache: false`
+failed rename can leave both names, or part of a renamed directory. Use `cache: false`
 for directories modified outside the guest; this disables metadata and name
 caching, but not the guest's data page cache.
 

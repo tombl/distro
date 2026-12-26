@@ -165,6 +165,8 @@ export class FsFile implements AsyncDisposable {
         if (length === null) {
           await this.close();
           controller.close();
+          // A reader with its own buffer waits until it gets that back.
+          controller.byobRequest?.respond(0);
         } else {
           controller.enqueue(buffer.subarray(0, length));
         }
@@ -177,7 +179,7 @@ export class FsFile implements AsyncDisposable {
         while (offset < chunk.byteLength) {
           const written = await this.write(chunk.subarray(offset));
           if (written === 0) {
-            throw new SystemError(E.IO);
+            throw new SystemError(E.IO, { syscall: "write" });
           }
           offset += written;
         }

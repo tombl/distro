@@ -15,7 +15,8 @@ import { guest_test } from "../../test/guest.ts";
 import { pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("filesystem", async (t, fixture) => {
-  const { fs } = await fixture.spawn();
+  const guest = await fixture.spawn();
+  const { fs } = guest;
 
   const directory = "/tmp/filesystem";
   await fs.mkdir(`${directory}/child`, { recursive: true });
@@ -89,6 +90,15 @@ guest_test("filesystem", async (t, fixture) => {
     assert.equal(await fs.readTextFile(`${directory}/open.txt`), "abcdefghi");
   });
 
+  await t.test("reads a file into the reader's own buffer", async () => {
+    const file = await fs.open(`${directory}/open.txt`);
+    const reader = file.readable.getReader({ mode: "byob" });
+    const { value } = await reader.read(new Uint8Array(16));
+    assert.equal(new TextDecoder().decode(value), "abcdefghi");
+    const { done } = await reader.read(new Uint8Array(16));
+    assert.equal(done, true);
+  });
+
   await t.test("finishes queued file operations before closing", async () => {
     const queued = await fs.open(`${directory}/queued.txt`, {
       create: true,
@@ -116,6 +126,23 @@ guest_test("filesystem", async (t, fixture) => {
     );
   });
 
+  await t.test("removes a symlink, not what it points to", async () => {
+    await fs.mkdir(`${directory}/target`);
+    await fs.writeTextFile(`${directory}/target/kept`, "kept");
+    for (const link of [
+      `${directory}/to-target`,
+      `${directory}/to-target/`,
+      `${directory}/to-target//`,
+    ]) {
+      await fs.symlink("target", `${directory}/to-target`);
+      await fs.remove(link, { recursive: true });
+      await assert.rejects(fs.lstat(`${directory}/to-target`), { code: "ENOENT" });
+      assert.equal(await fs.readTextFile(`${directory}/target/kept`), "kept");
+    }
+    await fs.remove(`${directory}/target/`, { recursive: true });
+    await assert.rejects(fs.stat(`${directory}/target`), { code: "ENOENT" });
+  });
+
   // Open files are plain guest fds. More opens than the agent has workers
   // must coexist with other traffic.
   await t.test("keeps many file descriptors open", async () => {
@@ -135,11 +162,35 @@ guest_test("filesystem", async (t, fixture) => {
     assert.deepEqual(await fs.readFile(`${directory}/large.bin`), large);
   });
 
-  await t.test("reports missing files", async () => {
-    await assert.rejects(
-      fs.readFile(`${directory}/missing`),
-      (error) => error instanceof SystemError && error.code === "ENOENT",
-    );
+  await t.test("says what failed", async () => {
+    const [missing, there] = [`${directory}/missing`, `${directory}/open.txt`];
+    await assert.rejects(fs.readFile(missing), {
+      name: "SystemError",
+      message: `ENOENT: no such file or directory, open '${missing}'`,
+      errno: 2,
+      code: "ENOENT",
+      syscall: "open",
+      path: missing,
+    });
+    await assert.rejects(fs.stat(missing), { code: "ENOENT", syscall: "stat", path: missing });
+    await assert.rejects(fs.rename(missing, there), {
+      message: `ENOENT: no such file or directory, rename '${missing}' -> '${there}'`,
+      path: missing,
+      dest: there,
+    });
+    await assert.rejects(guest.mount("none", directory, { type: "missing" }), {
+      message: `ENODEV: no such device or filesystem type, mount 'none' -> '${directory}'`,
+    });
+    await assert.rejects(guest.unmount(missing), { syscall: "umount", path: missing });
+    await assert.rejects(guest.spawn(["missing"]), {
+      message: "ENOENT: no such file or directory, spawn 'missing'",
+    });
+    await assert.rejects(guest.spawn(["true"], { cwd: missing }), {
+      message: `ENOENT: no such file or directory, chdir '${missing}'`,
+    });
+    await assert.rejects(guest.spawn(["true"], { cwd: there }), {
+      message: `ENOTDIR: not a directory, chdir '${there}'`,
+    });
   });
 
   await fs.remove(directory, { recursive: true });

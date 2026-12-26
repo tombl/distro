@@ -287,6 +287,7 @@ export class ChildProcess implements AsyncDisposable {
         if (this.#stdin_error !== null) {
           return Promise.reject(this.#stdin_error);
         }
+        if (this.#stdin_stopped) return Promise.reject(new Error("the process is closed"));
         // Not slice(), which on a Buffer still shares the caller's memory.
         const data = new Uint8Array(chunk);
         this.#stdin_buffered += data.byteLength;
@@ -452,8 +453,10 @@ export class ChildProcess implements AsyncDisposable {
   }
 
   /**
-   * Kills the process with `SIGKILL`, unless it has ended, and waits for it
-   * to be reaped. Idempotent, and also called when an `await using` scope ends.
+   * Kills the process with `SIGKILL` and closes its streams. Idempotent, and
+   * also called when an `await using` scope ends. It does not wait for the
+   * process to be gone, which `status` tells: a program that computes without
+   * system calls does not notice the signal.
    */
   close(): Promise<void> {
     return (this.#close ??= this.#close_all());

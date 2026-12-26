@@ -19,7 +19,7 @@
 //                    ret) bytes), or the spawn/reap reply body.
 
 import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
-import { AT, NR, O, Stat, stat_size, SystemError, TIOC, Winsize } from "./abi.ts";
+import { AT, NR, O, Stat, stat_size, syscall_names, SystemError, TIOC, Winsize } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
@@ -80,7 +80,7 @@ type Arg =
   | number
   | bigint
   | GuestFd // passed as its fd number
-  | { in: Uint8Array }
+  | { in: Uint8Array; path?: string } // `path` names it in an error
   | { out: number; ret_sized?: boolean };
 
 export async function syscall(
@@ -133,7 +133,16 @@ export async function syscall(
     return { ret: reply.ret, errno: reply.errno, out };
   });
 
-  if (ret === -1n) throw new SystemError(errno);
+  if (ret === -1n) {
+    const paths = args.flatMap((arg) =>
+      typeof arg === "object" && "path" in arg && arg.path !== undefined ? [arg.path] : [],
+    );
+    throw new SystemError(errno, {
+      syscall: syscall_names.get(nr),
+      path: paths[0],
+      dest: paths[1],
+    });
+  }
   return { ret, out };
 }
 
@@ -152,7 +161,7 @@ export async function openat(
     session,
     NR.openat,
     AT.FDCWD,
-    c_string(path),
+    path_string(path),
     flags | O.CLOEXEC,
     mode,
   );
@@ -228,7 +237,7 @@ export async function fstatat64(
     session,
     NR.fstatat64,
     AT.FDCWD,
-    c_string(path),
+    path_string(path),
     { out: stat_size },
     flags,
   );
@@ -236,15 +245,15 @@ export async function fstatat64(
 }
 
 export async function mkdirat(session: GuestSession, path: string, mode: number): Promise<void> {
-  await syscall(session, NR.mkdirat, AT.FDCWD, c_string(path), mode);
+  await syscall(session, NR.mkdirat, AT.FDCWD, path_string(path), mode);
 }
 
 export async function unlinkat(session: GuestSession, path: string, flags: number): Promise<void> {
-  await syscall(session, NR.unlinkat, AT.FDCWD, c_string(path), flags);
+  await syscall(session, NR.unlinkat, AT.FDCWD, path_string(path), flags);
 }
 
 export async function renameat(session: GuestSession, from: string, to: string): Promise<void> {
-  await syscall(session, NR.renameat, AT.FDCWD, c_string(from), AT.FDCWD, c_string(to));
+  await syscall(session, NR.renameat, AT.FDCWD, path_string(from), AT.FDCWD, path_string(to));
 }
 
 export async function symlinkat(
@@ -252,7 +261,7 @@ export async function symlinkat(
   target: string,
   path: string,
 ): Promise<void> {
-  await syscall(session, NR.symlinkat, c_string(target), AT.FDCWD, c_string(path));
+  await syscall(session, NR.symlinkat, path_string(target), AT.FDCWD, path_string(path));
 }
 
 export async function readlinkat(
@@ -264,7 +273,7 @@ export async function readlinkat(
     session,
     NR.readlinkat,
     AT.FDCWD,
-    c_string(path),
+    path_string(path),
     { out: capacity, ret_sized: true },
     capacity,
   );
@@ -272,7 +281,7 @@ export async function readlinkat(
 }
 
 export async function fchmodat(session: GuestSession, path: string, mode: number): Promise<void> {
-  await syscall(session, NR.fchmodat, AT.FDCWD, c_string(path), mode, 0);
+  await syscall(session, NR.fchmodat, AT.FDCWD, path_string(path), mode, 0);
 }
 
 export async function fchownat(
@@ -281,7 +290,7 @@ export async function fchownat(
   uid: number,
   gid: number,
 ): Promise<void> {
-  await syscall(session, NR.fchownat, AT.FDCWD, c_string(path), uid, gid, 0);
+  await syscall(session, NR.fchownat, AT.FDCWD, path_string(path), uid, gid, 0);
 }
 
 export async function mount(
@@ -295,8 +304,8 @@ export async function mount(
   await syscall(
     session,
     NR.mount,
-    nullable_c_string(source),
-    c_string(target),
+    source === null ? 0 : path_string(source),
+    path_string(target),
     nullable_c_string(type),
     flags,
     nullable_c_string(data),
@@ -304,11 +313,11 @@ export async function mount(
 }
 
 export async function umount2(session: GuestSession, target: string, flags: number): Promise<void> {
-  await syscall(session, NR.umount2, c_string(target), flags);
+  await syscall(session, NR.umount2, path_string(target), flags);
 }
 
 export async function chdir(session: GuestSession, path: string): Promise<void> {
-  await syscall(session, NR.chdir, c_string(path));
+  await syscall(session, NR.chdir, path_string(path));
 }
 
 export async function pivot_root(
@@ -316,7 +325,7 @@ export async function pivot_root(
   new_root: string,
   put_old: string,
 ): Promise<void> {
-  await syscall(session, NR.pivot_root, c_string(new_root), c_string(put_old));
+  await syscall(session, NR.pivot_root, path_string(new_root), path_string(put_old));
 }
 
 export async function kill(session: GuestSession, pid: number, signal: number): Promise<void> {
@@ -398,7 +407,19 @@ export async function spawn(
     const body = new SpawnReply(await lane.read(SpawnReply.size));
     return { body: { pid: body.pid, fds: [...body.fds] } };
   });
-  if (!result.body) throw new SystemError(result.errno);
+  if (!result.body) {
+    // The agent can't tell a bad working directory from a bad program.
+    const { errno } = result;
+    const directory = await openat(session, cwd, O.PATH | O.DIRECTORY | O.CLOEXEC, 0).catch(
+      (error: unknown) => {
+        throw error instanceof SystemError
+          ? new SystemError(error.errno, { syscall: "chdir", path: cwd })
+          : error;
+      },
+    );
+    await directory.close();
+    throw new SystemError(errno, { syscall: "spawn", path: argv[0] });
+  }
   const [stdin, stdout, stderr] = result.body.fds.map((fd) =>
     fd === STDIO_PIPE ? null : new GuestFd(session, fd),
   );
@@ -419,7 +440,7 @@ export async function reap(session: GuestSession, pid: number): Promise<number> 
     const body = await lane.read(4);
     return { status: U32LE.get(new DataView(body.buffer, body.byteOffset), 0) };
   });
-  if (result.status === undefined) throw new SystemError(result.errno);
+  if (result.status === undefined) throw new SystemError(result.errno, { syscall: "wait" });
   return result.status;
 }
 
@@ -429,6 +450,10 @@ export async function reap(session: GuestSession, pid: number): Promise<number> 
 // input on a personal system.
 function c_string(value: string): { in: Uint8Array } {
   return { in: new TextEncoder().encode(value + "\0") };
+}
+
+function path_string(value: string): { in: Uint8Array; path: string } {
+  return { ...c_string(value), path: value };
 }
 
 function nullable_c_string(value: string | null): number | { in: Uint8Array } {

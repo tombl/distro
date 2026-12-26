@@ -2,6 +2,7 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
+import { finishes_before } from "../abort.ts";
 import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import {
@@ -55,6 +56,7 @@ export interface SpawnOptions {
   env?: Readonly<Record<string, string>>;
   /**
    * Aborting kills the process, and `status` rejects with the abort reason.
+   * If the process has not started yet, it never does, and the call rejects.
    *
    * @example Give a command a time budget
    * ```ts
@@ -305,7 +307,7 @@ async function write_all(fd: GuestFd, data: Uint8Array, signal?: AbortSignal) {
   while (offset < data.byteLength) {
     signal?.throwIfAborted();
     const written = await write(fd, data.subarray(offset, offset + CHUNK));
-    if (written === 0) throw new SystemError(E.IO);
+    if (written === 0) throw new SystemError(E.IO, { syscall: "write" });
     offset += written;
   }
 }
@@ -399,32 +401,30 @@ class GuestClient {
     if (options.append) flags |= O.APPEND;
     else flags |= O.TRUNC;
     const fd = await openat(session, path, flags, options.mode ?? 0o666);
+    // The data may never come, so waiting for it ends with the session too.
+    const signal = options.signal
+      ? AbortSignal.any([session.ended, options.signal])
+      : session.ended;
     await closing(fd, async () => {
       const reader = byte_stream(data).getReader();
-      let remove_abort = () => {};
+      const abort = () => void reader.cancel(signal.reason).catch(() => {});
+      signal.addEventListener("abort", abort, { once: true });
       try {
-        if (options.signal) {
-          const abort = () => {
-            void reader.cancel(options.signal?.reason).catch(() => {});
-          };
-          options.signal.addEventListener("abort", abort, { once: true });
-          remove_abort = () => options.signal?.removeEventListener("abort", abort);
-          if (options.signal.aborted) abort();
-        }
+        if (signal.aborted) abort();
         for (;;) {
-          options.signal?.throwIfAborted();
+          signal.throwIfAborted();
           const { value, done } = await reader.read();
           if (done) break;
-          await write_all(fd, value, options.signal);
+          await write_all(fd, value, signal);
         }
         // A cancelled reader resolves `done`; ensure abort still rejects.
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
       } catch (error) {
         await reader.cancel(error).catch(() => {});
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
         throw error;
       } finally {
-        remove_abort();
+        signal.removeEventListener("abort", abort);
         reader.releaseLock();
       }
     });
@@ -485,14 +485,16 @@ class GuestClient {
         if (!(error instanceof SystemError && error.code === "EEXIST")) throw error;
         const info = await fstatat64(session, prefix, 0);
         if (!stat_to_info(info).isDirectory) {
-          throw new SystemError(E.NOTDIR);
+          throw new SystemError(E.NOTDIR, { syscall: "mkdir", path: prefix });
         }
       }
     }
   }
 
   async remove(path: string, options: { recursive?: boolean } = {}) {
-    if (options.recursive) return this.#remove_recursive(path);
+    // With a slash after it, a symlink stands for the directory it points to,
+    // and that directory would be emptied. `rm -r` in the guest ignores it too.
+    if (options.recursive) return this.#remove_recursive(path.replace(/(?<=.)\/+$/, ""));
     await this.#unlink(this.#session, path);
   }
 
@@ -533,7 +535,7 @@ class GuestClient {
       if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
     }
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
-      throw new SystemError(E.INVAL);
+      throw new SystemError(E.INVAL, { syscall: "copy", path: from, dest: to });
     }
     const src_fd = await openat(session, from, O.RDONLY, 0);
     await closing(src_fd, async () => {
@@ -560,7 +562,8 @@ class GuestClient {
 
   async readLink(path: string) {
     const target = await readlinkat(this.#session, path, 4096);
-    if (target.byteLength === 4096) throw new SystemError(E.NAMETOOLONG);
+    if (target.byteLength === 4096)
+      throw new SystemError(E.NAMETOOLONG, { syscall: "readlink", path });
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
   }
 
@@ -629,7 +632,12 @@ class GuestClient {
       if (files.some((fd) => fd && fd.session !== session)) {
         throw new TypeError("the file is from an earlier session");
       }
-      release = await this.#acquire_process_slot();
+      const slot = this.#acquire_process_slot();
+      if (options.signal && !(await finishes_before(options.signal, slot))) {
+        void slot.then((release) => release());
+        throw options.signal.reason;
+      }
+      release = await slot;
       if (stdio.includes("null")) {
         null_device = await openat(session, "/dev/null", O.RDWR, 0);
       }

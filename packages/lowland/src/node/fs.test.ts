@@ -36,6 +36,10 @@ await mkdir(shared);
 await mkdir(outside);
 after(() => rm(temporary, { recursive: true, force: true }));
 
+test("node virtio-fs adapter needs a directory that exists", () => {
+  assert.throws(() => new NodeFS(path.join(temporary, "missing")), { code: "ENOENT" });
+});
+
 test("node virtio-fs adapter rejects adversarial path components", async () => {
   const filesystem = new NodeFS(shared);
   for (const name of ["", ".", "..", "../outside", "/absolute", "nul\0byte"]) {

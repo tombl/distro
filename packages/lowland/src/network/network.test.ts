@@ -76,6 +76,19 @@ guest_test("networking", async (t, fixture) => {
     assert.deepEqual(await collect(connection.readable), pattern_bytes(50000));
   });
 
+  await t.test("aborts a write that the guest has no room for", async () => {
+    const server = await guest.spawn(["sh", "-c", "nc -l -p 12009 | sleep 30"]);
+    const connection = await connect_with_retry(() => guest.network.connect({ port: 12009 }));
+    const writer = connection.writable.getWriter();
+    const reason = new Error("enough");
+    const written = assert.rejects(writer.write(new Uint8Array(8 << 20)), (e) => e === reason);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await writer.abort(reason);
+    await written;
+    await assert.rejects(collect(connection.readable), (error) => error === reason);
+    await server.close();
+  });
+
   await t.test("backpressures host TCP output until the guest reads", async () => {
     const length = 1024 * 1024;
     const server = await guest.spawn([
