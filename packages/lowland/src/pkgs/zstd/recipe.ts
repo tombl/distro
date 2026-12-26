@@ -5,13 +5,13 @@ import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
-// The command only: nothing links libzstd yet.
 export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   name: "zstd",
   version: pin.version,
   description: "Fast compression with the Zstandard format",
   license: "BSD-3-Clause OR GPL-2.0-only",
   src: lib.source(pin, { patches: [host(new URL("./patches/mmap.patch", import.meta.url))] }),
+  outputs: { dev: true },
   // zstdgrep and zstdless are shell scripts.
   runtimeDeps: [busybox],
   cache: lib.ccache(),
@@ -22,5 +22,6 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   build: `
     make -C programs -j"$CORES" zstd
     make -C programs PREFIX=/usr DESTDIR="$out" install
+    make -C lib DESTDIR="$dev" PREFIX=/usr install-static install-includes install-pc
   `,
 }));
