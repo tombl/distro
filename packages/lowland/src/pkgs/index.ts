@@ -31,6 +31,7 @@ export { default as libuv } from "./libuv/recipe.ts";
 export { default as lighttpd } from "./lighttpd/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
+export { default as mosquitto } from "./mosquitto/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as nginx } from "./nginx/recipe.ts";
 export { default as oniguruma } from "./oniguruma/recipe.ts";
