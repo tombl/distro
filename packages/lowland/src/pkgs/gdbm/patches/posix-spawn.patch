@@ -1,0 +1,46 @@
+Runs the shell commands of gdbmtool with posix_spawn(). They need no copy of
+the process.
+
+diff --git a/tools/gdbmshell.c b/tools/gdbmshell.c
+index 849d509..210089d 100644
+--- a/tools/gdbmshell.c
++++ b/tools/gdbmshell.c
+@@ -21,6 +21,7 @@
+ #include <errno.h>
+ #include <ctype.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <pwd.h>
+ #include <sys/ioctl.h>
+ #include <sys/wait.h>
+@@ -1915,6 +1916,8 @@ debug_handler (struct command_param *param, struct command_environ *cenv)
+   return GDBMSHELL_OK;
+ }
+ 
++extern char **environ;
++
+ static int
+ shell_handler (struct command_param *param,
+ 	       struct command_environ *cenv GDBM_ARG_UNUSED)
+@@ -1937,18 +1940,12 @@ shell_handler (struct command_param *param,
+       argv[1] = NULL;
+     }
+ 
+-  pid = fork ();
+-  if (pid == -1)
++  rc = posix_spawn (&pid, argv[0], NULL, NULL, argv, environ);
++  if (rc != 0)
+     {
+-      terror ("fork: %s", strerror (errno));
++      terror ("%s: %s", argv[0], strerror (rc));
+       return GDBMSHELL_ERR;
+     }
+-  if (pid == 0)
+-    {
+-      execv (argv[0], argv);
+-      perror (argv[0]);
+-      _exit (127);
+-    }
+ 
+   rc = waitpid (pid, &status, 0);
+   if (rc == -1)
