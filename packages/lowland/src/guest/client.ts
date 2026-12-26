@@ -445,7 +445,9 @@ class GuestClient {
   }
 
   async remove(path: string, options: { recursive?: boolean } = {}) {
-    if (options.recursive) return this.#remove_recursive(path);
+    // With a slash after it, a symlink stands for the directory it points to,
+    // and that directory would be emptied. `rm -r` in the guest ignores it too.
+    if (options.recursive) return this.#remove_recursive(path.replace(/(?<=.)\/+$/, ""));
     await this.#unlink(this.#session, path);
   }
 

@@ -104,10 +104,9 @@ function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
  * them and keeps chmod/chown/timestamp changes for the lifetime of this object.
  *
  * Rename copies to the destination and then removes the source because the
- * portable API has no atomic namespace rename. Replacing a destination first
- * removes it, as required by package managers and other normal Linux software.
- * Failure can therefore lose the old destination, leave a partial new one, or
- * leave both names if removing the source fails.
+ * portable API has no atomic namespace rename. A file that it replaces keeps
+ * its old contents until the new ones are complete. Failure can leave both
+ * names, or part of a renamed directory.
  *
  * Browser handles cannot keep an unlinked file alive like a POSIX descriptor.
  * When this adapter observes removal, existing descriptors become stale and
@@ -465,9 +464,9 @@ export class BrowserFS implements FS<Node, Node> {
 
   async #copy(source: FileSystemHandle, destination: FileSystemDirectoryHandle, name: string) {
     // Portable File System handles provide no atomic recursive rename or
-    // namespace transaction. Copy only into an absent destination and never
-    // delete unrelated destination data. A failed copy may still leave the
-    // partial destination created by this operation.
+    // namespace transaction. Copy only into an absent destination, or over a
+    // file, and never delete unrelated destination data. A failed copy may
+    // still leave the partial destination created by this operation.
     if (source.kind === "file") {
       const input = await opfs_call((source as FileSystemFileHandle).getFile());
       const output = await opfs_call(destination.getFileHandle(name, { create: true }));
@@ -505,6 +504,10 @@ export class BrowserFS implements FS<Node, Node> {
     ) {
       throw new FSError("EINVAL", "cannot move a directory into itself");
     }
+    const existing = await this.#lookup(new_parent, new_name);
+    if (existing && source_node.handle.kind !== existing.handle.kind) {
+      throw new FSError(existing.handle.kind === "file" ? "ENOTDIR" : "EISDIR");
+    }
 
     // Rename copies the source and then removes it, so a write landing on the
     // source after its data was copied would be lost. Every file the copy
@@ -520,7 +523,9 @@ export class BrowserFS implements FS<Node, Node> {
     const releases: (() => void)[] = [];
     try {
       for (const [, node] of moved) releases.push(await this.#acquire(node));
-      await this.#move(old_parent, old_name, new_parent, new_name, source_node, moved);
+      // A write to the file being replaced must not land on its replacement.
+      if (existing) releases.push(await this.#acquire(existing));
+      await this.#move(old_parent, old_name, new_parent, new_name, source_node, existing, moved);
     } finally {
       for (const release of releases) release();
     }
@@ -532,39 +537,29 @@ export class BrowserFS implements FS<Node, Node> {
     new_parent: Node,
     new_name: string,
     source_node: Node,
+    existing: Node | undefined,
     moved: [string, Node][],
   ) {
     const old_parts = [...old_parent.parts, old_name];
     const new_parts = [...new_parent.parts, new_name];
-    const existing = await this.#lookup(new_parent, new_name);
-    if (existing) {
-      const existing_node = this.#as_node(existing);
-      if (source_node.handle.kind === "directory" && existing_node.handle.kind !== "directory") {
-        throw new FSError("ENOTDIR");
-      }
-      if (source_node.handle.kind === "file" && existing_node.handle.kind !== "file") {
-        throw new FSError("EISDIR");
-      }
-      // Linux applications routinely publish updates by renaming a temporary
-      // file over its destination. The portable browser API cannot make that
-      // replacement atomic, but rejecting it prevents package installation and
-      // similarly fundamental workflows. Keep the source until its replacement
-      // has been copied so a failed operation still retains the new data.
-      await opfs_call(
-        this.#directory(new_parent).removeEntry(new_name, {
-          recursive: false,
-        }),
-      );
+    const destination = this.#directory(new_parent);
+    // Linux applications routinely publish updates by renaming a temporary
+    // file over its destination. The copy replaces that file's contents only
+    // when it is complete, so the file stays, and a failed copy leaves it be.
+    const replaces_file = existing?.handle.kind === "file";
+    if (existing && !replaces_file) {
+      // Fails unless the directory is empty.
+      await opfs_call(destination.removeEntry(new_name));
       this.#forget(new_parts);
     }
-
-    const destination = this.#directory(new_parent);
-    const cleanup_destination = () =>
-      destination
+    const cleanup_destination = async () => {
+      if (replaces_file) return;
+      await destination
         .removeEntry(new_name, {
           recursive: source_node.handle.kind === "directory",
         })
         .catch(() => {});
+    };
     let copied: FileSystemHandle;
     try {
       copied = await this.#copy(source_node.handle, destination, new_name);
@@ -572,6 +567,7 @@ export class BrowserFS implements FS<Node, Node> {
       await cleanup_destination();
       throw error;
     }
+    if (replaces_file) this.#forget(new_parts);
     try {
       await opfs_call(
         this.#directory(old_parent).removeEntry(old_name, {
