@@ -113,6 +113,8 @@
   command's output open.
 - Reading `FsFile.readable` with a BYOB reader ends at the end of the file instead
   of waiting forever.
+- `abort()` on the writer of a TCP connection resets it at once, also while the
+  guest has no room for a write.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.

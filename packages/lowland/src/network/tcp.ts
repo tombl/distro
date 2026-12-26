@@ -491,6 +491,13 @@ export function tcp_endpoint({
     const writable = new WritableStream<Uint8Array>({
       start(controller) {
         flow.writable = controller;
+        const { signal } = controller;
+        // Unlike `abort()`, this does not wait for a write that is still going on.
+        signal.addEventListener("abort", () => {
+          // The stream is ending already, and `abort()` would reject if this failed it too.
+          flow.writable = undefined;
+          abort_tcp_flow(flow, signal.reason);
+        });
       },
       async write(chunk) {
         await activate?.();
@@ -499,9 +506,6 @@ export function tcp_endpoint({
       async close() {
         await activate?.();
         return send_next(flow, () => send_tcp_fin(flow));
-      },
-      abort(reason) {
-        abort_tcp_flow(flow, reason);
       },
     });
     return {
