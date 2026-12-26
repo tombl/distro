@@ -23,7 +23,7 @@ Others' work it uses: Node with JIT `8875cfea` (`packages/node-regexp`), Node wi
 
 1. Measure on a quiet machine what a server started in advance or a V8 code cache saves (`measure/start.mjs`), and what a user notices with fewer Node threads, one TypeScript server or two CPUs (`measure/feel.mjs`). Runs on a busy machine were inconclusive.
 2. Make `code .` focus an open pane on the same folder (`packages/lowland/src/pkgs/code/open`). It extends the display protocol, so it waits for Tom.
-3. Find why a second VS Code window ran out of memory in Firefox. It was not retested on the current bundle.
+3. Use less compiled code in Firefox. It allows 2044 MiB for each process (`MaxCodeBytesPerProcess` in its source). One VS Code pane with a TypeScript file takes about 1 GiB, and the page stopped responding after the fifth pane, at 2.0 GiB (`measure/panes.mjs`, twice). That is probably why a second window once failed with "out of memory", late in a long session; it opened in all of today's runs. Not looked at: whether each Node process compiles Node again.
 
 Closed: Markdown preview works in Chromium and stock Firefox 158, because `portal/build.sh` puts VS Code's three webview files in the pane's host. They belong to one VS Code version, so they have to change with it. The one-origin build (`serve.mjs`) lacks them.
 
