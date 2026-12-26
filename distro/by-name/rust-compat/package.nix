@@ -1,4 +1,4 @@
-# Exact-version compatibility sources shared by the Rust CLI matrix. rustix
+# Exact-version compatibility sources that rustc and cargo use. rustix
 # remains on its libc backend; linux-raw-sys supplies UAPI types and numbers,
 # never a WebAssembly raw-syscall implementation.
 {
@@ -35,11 +35,6 @@ let
       name = "rustix";
       version = "1.1.2";
       hash = "sha256-zRX4osVVGoTVbv3BzQSQieQJrBmjBy1QN6F/1wcZ/z4=";
-    };
-    "1.1.3" = fetchCrateSource {
-      name = "rustix";
-      version = "1.1.3";
-      hash = "sha256-FGyeJHzMGAwfYWFUM4aMmfPeOuJWowpDtJ9nwtkXHzQ=";
     };
     "1.1.4" = fetchCrateSource {
       name = "rustix";
@@ -200,11 +195,6 @@ lib.addMetaAttrs { hydraPlatforms = [ ]; } linuxRawSys."0.12.1"
       alias = "rustix_1_1_2";
       package = "rustix";
       path = rustix."1.1.2";
-    }
-    {
-      alias = "rustix_1_1_3";
-      package = "rustix";
-      path = rustix."1.1.3";
     }
     {
       alias = "rustix_1_1_4";

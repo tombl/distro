@@ -19,18 +19,6 @@ let
   inherit (platform) targetTriple;
 
   libcReleases = {
-    "0.2.177" = {
-      hash = "sha256-KHSir0eiMlwgAabm+tmxalO4AhArUoFjiFFxz5KxWXY=";
-      patches = [ ./libc-0.2.177-compat.patch ];
-    };
-    "0.2.180" = {
-      hash = "sha256-vMNaOFRKiRpffIZaylSKmCzLO4ZQpbBtD9M6ECg8Vvw=";
-      patches = [ ./libc-0.2.180-compat.patch ];
-    };
-    "0.2.182" = {
-      hash = "sha256-aAC622yyCC/9e2pn5hJbs58YeC95NSDK7oy4hGvgYRI=";
-      patches = [ ./libc-0.2.182-compat.patch ];
-    };
     "0.2.186" = {
       hash = "sha256-aKuRAX/hbGIkhoQOTIPJo3r+/5eL0jm1KT1h7OWH3mY=";
       patches = [ ./libc-0.2.186-compat.patch ];
@@ -41,8 +29,7 @@ let
     };
   };
 
-  # Patch every libc release already locked by the acceptance graphs. Cargo
-  # can then substitute an exact version without rewriting consumer locks.
+  # The releases that cargo's and rustc's own locks name.
   mkLibcSrc =
     version:
     {
