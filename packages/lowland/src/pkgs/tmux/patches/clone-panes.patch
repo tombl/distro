@@ -1,0 +1,308 @@
+Start panes with clone() on WebAssembly, which has no fork() or forkpty().
+
+What the child does moves to spawn_pane_child(), which both calls use. openpty()
+finds a terminal by itself, so there is no descriptor to open for it earlier.
+
+diff --git a/spawn.c b/spawn.c
+index a8ed5fa..5611a77 100644
+--- a/spawn.c
++++ b/spawn.c
+@@ -20,11 +20,17 @@
+ #include <sys/wait.h>
+ 
+ #include <errno.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
++#ifdef __wasm__
++#include <utmp.h>
++#endif
+ 
+ #include "tmux.h"
+ 
+@@ -239,6 +245,120 @@ spawn_window(struct spawn_context *sc, char **cause)
+ 	return (sc->wl);
+ }
+ 
++/* What the child process for a pane needs from the server. */
++struct spawn_pane_data {
++	struct session		*s;
++	struct window_pane	*wp;
++	struct environ		*environ;
++	const char		*cwd;
++	sigset_t		*oldset;
++#ifdef __wasm__
++	int			 tty;
++#endif
++};
++
++/* Run the command for a pane, in a child process on the pane's terminal. */
++static __dead void
++spawn_pane_child(struct spawn_pane_data *data)
++{
++	struct session		*s = data->s;
++	struct window_pane	*wp = data->wp;
++	struct termios		 now;
++	key_code		 key;
++	const char		*tmp;
++	char			*cp, **argvp, *argv0;
++#if defined(HAVE_SYSTEMD) && defined(ENABLE_CGROUPS)
++	char			*cause;
++
++	/*
++	 * Move the child process into a new cgroup for systemd-oomd isolation.
++	 */
++	if (systemd_move_to_new_cgroup(&cause) < 0) {
++		log_debug("%s: moving pane to new cgroup failed: %s",
++		    __func__, cause);
++		free(cause);
++	}
++#endif
++	/*
++	 * Set PWD to the working directory.
++	 */
++	if (data->cwd != NULL)
++		environ_set(data->environ, "PWD", 0, "%s", data->cwd);
++
++	/*
++	 * Update terminal escape characters from the session if available and
++	 * force VERASE to tmux's backspace.
++	 */
++	if (tcgetattr(STDIN_FILENO, &now) != 0)
++		_exit(1);
++	if (s->tio != NULL)
++		memcpy(now.c_cc, s->tio->c_cc, sizeof now.c_cc);
++	key = options_get_number(global_options, "backspace");
++	if (key >= 0x7f)
++		now.c_cc[VERASE] = '\177';
++	else
++		now.c_cc[VERASE] = key;
++#ifdef IUTF8
++	now.c_iflag |= IUTF8;
++#endif
++	if (tcsetattr(STDIN_FILENO, TCSANOW, &now) != 0)
++		_exit(1);
++
++	/* Clean up file descriptors and signals and update the environment. */
++	proc_clear_signals(server_proc, 1);
++	closefrom(STDERR_FILENO + 1);
++	sigprocmask(SIG_SETMASK, data->oldset, NULL);
++	log_close();
++	environ_push(data->environ);
++
++	/*
++	 * If given multiple arguments, use execvp(). Copy the arguments to
++	 * ensure they end in a NULL.
++	 */
++	if (wp->argc != 0 && wp->argc != 1) {
++		argvp = cmd_copy_argv(wp->argc, wp->argv);
++		execvp(argvp[0], argvp);
++		_exit(1);
++	}
++
++	/*
++	 * If one argument, pass it to $SHELL -c. Otherwise create a login
++	 * shell.
++	 */
++	cp = strrchr(wp->shell, '/');
++	if (wp->argc == 1) {
++		tmp = wp->argv[0];
++		if (cp != NULL && cp[1] != '\0')
++			xasprintf(&argv0, "%s", cp + 1);
++		else
++			xasprintf(&argv0, "%s", wp->shell);
++		execl(wp->shell, argv0, "-c", tmp, (char *)NULL);
++		_exit(1);
++	}
++	if (cp != NULL && cp[1] != '\0')
++		xasprintf(&argv0, "-%s", cp + 1);
++	else
++		xasprintf(&argv0, "-%s", wp->shell);
++	execl(wp->shell, argv0, (char *)NULL);
++	_exit(1);
++}
++
++#ifdef __wasm__
++/*
++ * WebAssembly has no fork(), which returns twice. clone() copies the process
++ * too, but the child starts in a function.
++ */
++static int
++spawn_pane_clone(void *arg)
++{
++	struct spawn_pane_data	*data = arg;
++
++	if (login_tty(data->tty) == -1)
++		_exit(1);
++	spawn_pane_child(data);
++}
++#endif
++
+ struct window_pane *
+ spawn_pane(struct spawn_context *sc, char **cause)
+ {
+@@ -250,17 +370,20 @@ spawn_pane(struct spawn_context *sc, char **cause)
+ 	struct window_pane	 *new_wp;
+ 	struct environ		 *child;
+ 	struct environ_entry	 *ee;
+-	char			**argv, *cp, **argvp, *argv0, *cwd, *new_cwd;
++	char			**argv, *cp, *cwd, *new_cwd;
+ 	char			  path[PATH_MAX];
+ 	const char		 *cmd, *tmp, *home = find_home();
+ 	const char		 *actual_cwd = NULL;
+ 	int			  argc;
+ 	u_int			  idx;
+-	struct termios		  now;
+ 	u_int			  hlimit;
+ 	struct winsize		  ws;
+ 	sigset_t		  set, oldset;
+-	key_code		  key;
++	struct spawn_pane_data	  data;
++#ifdef __wasm__
++	const size_t		  stacksize = 64 * 1024;
++	char			 *stack;
++#endif
+ 
+ 	if (item != NULL) {
+ 		ts = cmdq_get_target(item)->s;
+@@ -477,7 +600,29 @@ spawn_pane(struct spawn_context *sc, char **cause)
+ 	}
+ 
+ 	/* Fork the new process. */
++	data = (struct spawn_pane_data){
++		.s = s,
++		.wp = new_wp,
++		.environ = child,
++		.cwd = actual_cwd,
++		.oldset = &oldset
++	};
++#ifdef __wasm__
++	new_wp->pid = -1;
++	if (openpty(&new_wp->fd, &data.tty, new_wp->tty, NULL, &ws) == 0) {
++		stack = xmalloc(stacksize);
++		new_wp->pid = clone(spawn_pane_clone, stack + stacksize,
++		    SIGCHLD, &data);
++		free(stack);
++		close(data.tty);
++		if (new_wp->pid == -1)
++			close(new_wp->fd);
++	}
++#else
+ 	new_wp->pid = fdforkpty(ptm_fd, &new_wp->fd, new_wp->tty, NULL, &ws);
++	if (new_wp->pid == 0)
++		spawn_pane_child(&data);
++#endif
+ 	if (new_wp->pid == -1) {
+ 		xasprintf(cause, "fork failed: %s", strerror(errno));
+ 		new_wp->fd = -1;
+@@ -495,86 +640,10 @@ spawn_pane(struct spawn_context *sc, char **cause)
+ 	 * In the parent process, everything is done now. Change the working
+ 	 * directory back.
+ 	 */
+-	if (new_wp->pid != 0) {
+-		if (actual_cwd != NULL &&
+-		    chdir(path) != 0 &&
+-		    (home == NULL || chdir(home) != 0))
+-			chdir("/");
+-		goto complete;
+-	}
+-
+-#if defined(HAVE_SYSTEMD) && defined(ENABLE_CGROUPS)
+-	/*
+-	 * Move the child process into a new cgroup for systemd-oomd isolation.
+-	 */
+-	if (systemd_move_to_new_cgroup(cause) < 0) {
+-		log_debug("%s: moving pane to new cgroup failed: %s",
+-		    __func__, *cause);
+-		free (*cause);
+-	}
+-#endif
+-	/*
+-	 * Child process. Set PWD to the working directory.
+-	 */
+-	if (actual_cwd != NULL)
+-		environ_set(child, "PWD", 0, "%s", actual_cwd);
+-
+-	/*
+-	 * Update terminal escape characters from the session if available and
+-	 * force VERASE to tmux's backspace.
+-	 */
+-	if (tcgetattr(STDIN_FILENO, &now) != 0)
+-		_exit(1);
+-	if (s->tio != NULL)
+-		memcpy(now.c_cc, s->tio->c_cc, sizeof now.c_cc);
+-	key = options_get_number(global_options, "backspace");
+-	if (key >= 0x7f)
+-		now.c_cc[VERASE] = '\177';
+-	else
+-		now.c_cc[VERASE] = key;
+-#ifdef IUTF8
+-	now.c_iflag |= IUTF8;
+-#endif
+-	if (tcsetattr(STDIN_FILENO, TCSANOW, &now) != 0)
+-		_exit(1);
+-
+-	/* Clean up file descriptors and signals and update the environment. */
+-	proc_clear_signals(server_proc, 1);
+-	closefrom(STDERR_FILENO + 1);
+-	sigprocmask(SIG_SETMASK, &oldset, NULL);
+-	log_close();
+-	environ_push(child);
+-
+-	/*
+-	 * If given multiple arguments, use execvp(). Copy the arguments to
+-	 * ensure they end in a NULL.
+-	 */
+-	if (new_wp->argc != 0 && new_wp->argc != 1) {
+-		argvp = cmd_copy_argv(new_wp->argc, new_wp->argv);
+-		execvp(argvp[0], argvp);
+-		_exit(1);
+-	}
+-
+-	/*
+-	 * If one argument, pass it to $SHELL -c. Otherwise create a login
+-	 * shell.
+-	 */
+-	cp = strrchr(new_wp->shell, '/');
+-	if (new_wp->argc == 1) {
+-		tmp = new_wp->argv[0];
+-		if (cp != NULL && cp[1] != '\0')
+-			xasprintf(&argv0, "%s", cp + 1);
+-		else
+-			xasprintf(&argv0, "%s", new_wp->shell);
+-		execl(new_wp->shell, argv0, "-c", tmp, (char *)NULL);
+-		_exit(1);
+-	}
+-	if (cp != NULL && cp[1] != '\0')
+-		xasprintf(&argv0, "-%s", cp + 1);
+-	else
+-		xasprintf(&argv0, "-%s", new_wp->shell);
+-	execl(new_wp->shell, argv0, (char *)NULL);
+-	_exit(1);
++	if (actual_cwd != NULL &&
++	    chdir(path) != 0 &&
++	    (home == NULL || chdir(home) != 0))
++		chdir("/");
+ 
+ complete:
+ #ifdef HAVE_UTEMPTER
+diff --git a/tmux.c b/tmux.c
+index ab7c513..dc0dead 100644
+--- a/tmux.c
++++ b/tmux.c
+@@ -493,8 +493,10 @@ main(int argc, char **argv)
+ 	if ((flags & CLIENT_NOFORK) && argc != 0)
+ 		usage(1);
+ 
++#ifndef __wasm__
+ 	if ((ptm_fd = getptmfd()) == -1)
+ 		err(1, "getptmfd");
++#endif
+ 	if (pledge("stdio rpath wpath cpath flock fattr unix getpw sendfd "
+ 	    "recvfd proc exec tty ps", NULL) != 0)
+ 		err(1, "pledge");

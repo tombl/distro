@@ -1,0 +1,269 @@
+Start jobs with clone() on WebAssembly, which has no fork() or forkpty().
+
+Jobs are the commands of run-shell, if-shell, copy-pipe, display-popup and
+#() in formats. What the child does moves to job_run_child(), which both calls
+use.
+
+diff --git a/job.c b/job.c
+index d665ede..1da753b 100644
+--- a/job.c
++++ b/job.c
+@@ -22,10 +22,16 @@
+ #include <sys/wait.h>
+ 
+ #include <fcntl.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
++#ifdef __wasm__
++#include <utmp.h>
++#endif
+ 
+ #include "tmux.h"
+ 
+@@ -67,6 +73,104 @@ struct job {
+ /* All jobs list. */
+ static LIST_HEAD(joblist, job) all_jobs = LIST_HEAD_INITIALIZER(all_jobs);
+ 
++/* What the child process for a job needs from the server. */
++struct job_run_data {
++	int		  flags;
++	int		  out[2];
++	const char	 *cwd;
++	struct environ	 *env;
++	const char	 *shell;
++	char		 *argv0;
++	const char	 *cmd;
++	int		  argc;
++	char		**argv;
++	sigset_t	 *oldset;
++#ifdef __wasm__
++	int		  tty;
++#endif
++};
++
++/* Run the command for a job, in a child process. */
++static __dead void
++job_run_child(struct job_run_data *data)
++{
++	struct environ	 *env = data->env;
++	int		  nullfd, do_close = 1, flags = data->flags;
++	int		 *out = data->out;
++	const char	 *home;
++	char		**argvp;
++
++	proc_clear_signals(server_proc, 1);
++	sigprocmask(SIG_SETMASK, data->oldset, NULL);
++
++	if (data->cwd != NULL) {
++		if (chdir(data->cwd) == 0)
++			environ_set(env, "PWD", 0, "%s", data->cwd);
++		else if ((home = find_home()) != NULL && chdir(home) == 0)
++			environ_set(env, "PWD", 0, "%s", home);
++		else if (chdir("/") == 0)
++			environ_set(env, "PWD", 0, "/");
++		else
++			_exit(1);
++	}
++
++	environ_push(env);
++	environ_free(env);
++
++	if (~flags & JOB_PTY) {
++		if (dup2(out[1], STDIN_FILENO) == -1)
++			_exit(1);
++		do_close = do_close && out[1] != STDIN_FILENO;
++		if (dup2(out[1], STDOUT_FILENO) == -1)
++			_exit(1);
++		do_close = do_close && out[1] != STDOUT_FILENO;
++		if (flags & JOB_SHOWSTDERR) {
++			if (dup2(out[1], STDERR_FILENO) == -1)
++				_exit(1);
++			do_close = do_close && out[1] != STDERR_FILENO;
++		} else {
++			nullfd = open(_PATH_DEVNULL, O_RDWR);
++			if (nullfd == -1)
++				_exit(1);
++			if (dup2(nullfd, STDERR_FILENO) == -1)
++				_exit(1);
++			if (nullfd != STDERR_FILENO)
++				close(nullfd);
++		}
++		if (do_close)
++			close(out[1]);
++		close(out[0]);
++	}
++	closefrom(STDERR_FILENO + 1);
++
++	if (data->cmd != NULL) {
++		if (flags & JOB_DEFAULTSHELL)
++			setenv("SHELL", data->shell, 1);
++		execl(data->shell, data->argv0, "-c", data->cmd, (char *)NULL);
++		_exit(1);
++	} else {
++		argvp = cmd_copy_argv(data->argc, data->argv);
++		execvp(argvp[0], argvp);
++		_exit(1);
++	}
++}
++
++#ifdef __wasm__
++/*
++ * WebAssembly has no fork(), which returns twice. clone() copies the process
++ * too, but the child starts in a function.
++ */
++static int
++job_run_clone(void *arg)
++{
++	struct job_run_data	*data = arg;
++
++	if ((data->flags & JOB_PTY) && login_tty(data->tty) == -1)
++		_exit(1);
++	job_run_child(data);
++}
++#endif
++
+ /* Start a job running. */
+ struct job *
+ job_run(const char *cmd, int argc, char **argv, struct environ *e,
+@@ -77,12 +181,17 @@ job_run(const char *cmd, int argc, char **argv, struct environ *e,
+ 	struct job	 *job;
+ 	struct environ	 *env;
+ 	pid_t		  pid;
+-	int		  nullfd, out[2], master, do_close = 1;
+-	const char	 *home, *shell;
++	int		  out[2], master;
++	const char	 *shell;
+ 	sigset_t	  set, oldset;
+ 	struct winsize	  ws;
+-	char		**argvp, tty[TTY_NAME_MAX], *argv0;
++	char		  tty[TTY_NAME_MAX], *argv0;
+ 	struct options	 *oo;
++	struct job_run_data child;
++#ifdef __wasm__
++	const size_t	  stacksize = 64 * 1024;
++	char		 *stack;
++#endif
+ 
+ 	/*
+ 	 * Do not set TERM during .tmux.conf (second argument here), it is nice
+@@ -113,12 +222,44 @@ job_run(const char *cmd, int argc, char **argv, struct environ *e,
+ 		memset(&ws, 0, sizeof ws);
+ 		ws.ws_col = sx;
+ 		ws.ws_row = sy;
+-		pid = fdforkpty(ptm_fd, &master, tty, NULL, &ws);
+ 	} else {
+ 		if (socketpair(AF_UNIX, SOCK_STREAM, PF_UNSPEC, out) != 0)
+ 			goto fail;
+-		pid = fork();
+ 	}
++
++	child = (struct job_run_data){
++		.flags = flags,
++		.cwd = cwd,
++		.env = env,
++		.shell = shell,
++		.argv0 = argv0,
++		.cmd = cmd,
++		.argc = argc,
++		.argv = argv,
++		.oldset = &oldset
++	};
++	if (~flags & JOB_PTY)
++		memcpy(child.out, out, sizeof child.out);
++#ifdef __wasm__
++	if ((flags & JOB_PTY) && openpty(&master, &child.tty, tty, NULL,
++	    &ws) != 0)
++		goto fail;
++	stack = xmalloc(stacksize);
++	pid = clone(job_run_clone, stack + stacksize, SIGCHLD, &child);
++	free(stack);
++	if (flags & JOB_PTY) {
++		close(child.tty);
++		if (pid == -1)
++			close(master);
++	}
++#else
++	if (flags & JOB_PTY)
++		pid = fdforkpty(ptm_fd, &master, tty, NULL, &ws);
++	else
++		pid = fork();
++	if (pid == 0)
++		job_run_child(&child);
++#endif
+ 	if (cmd == NULL) {
+ 		cmd_log_argv(argc, argv, "%s:", __func__);
+ 		log_debug("%s: cwd=%s, shell=%s", __func__,
+@@ -128,67 +269,12 @@ job_run(const char *cmd, int argc, char **argv, struct environ *e,
+ 		    cwd == NULL ? "" : cwd, shell);
+ 	}
+ 
+-	switch (pid) {
+-	case -1:
++	if (pid == -1) {
+ 		if (~flags & JOB_PTY) {
+ 			close(out[0]);
+ 			close(out[1]);
+ 		}
+ 		goto fail;
+-	case 0:
+-		proc_clear_signals(server_proc, 1);
+-		sigprocmask(SIG_SETMASK, &oldset, NULL);
+-
+-		if (cwd != NULL) {
+-			if (chdir(cwd) == 0)
+-				environ_set(env, "PWD", 0, "%s", cwd);
+-			else if ((home = find_home()) != NULL && chdir(home) == 0)
+-				environ_set(env, "PWD", 0, "%s", home);
+-			else if (chdir("/") == 0)
+-				environ_set(env, "PWD", 0, "/");
+-			else
+-				_exit(1);
+-		}
+-
+-		environ_push(env);
+-		environ_free(env);
+-
+-		if (~flags & JOB_PTY) {
+-			if (dup2(out[1], STDIN_FILENO) == -1)
+-				_exit(1);
+-			do_close = do_close && out[1] != STDIN_FILENO;
+-			if (dup2(out[1], STDOUT_FILENO) == -1)
+-				_exit(1);
+-			do_close = do_close && out[1] != STDOUT_FILENO;
+-			if (flags & JOB_SHOWSTDERR) {
+-				if (dup2(out[1], STDERR_FILENO) == -1)
+-					_exit(1);
+-				do_close = do_close && out[1] != STDERR_FILENO;
+-			} else {
+-				nullfd = open(_PATH_DEVNULL, O_RDWR);
+-				if (nullfd == -1)
+-					_exit(1);
+-				if (dup2(nullfd, STDERR_FILENO) == -1)
+-					_exit(1);
+-				if (nullfd != STDERR_FILENO)
+-					close(nullfd);
+-			}
+-			if (do_close)
+-				close(out[1]);
+-			close(out[0]);
+-		}
+-		closefrom(STDERR_FILENO + 1);
+-
+-		if (cmd != NULL) {
+-			if (flags & JOB_DEFAULTSHELL)
+-				setenv("SHELL", shell, 1);
+-			execl(shell, argv0, "-c", cmd, (char *)NULL);
+-			_exit(1);
+-		} else {
+-			argvp = cmd_copy_argv(argc, argv);
+-			execvp(argvp[0], argvp);
+-			_exit(1);
+-		}
+ 	}
+ 
+ 	sigprocmask(SIG_SETMASK, &oldset, NULL);

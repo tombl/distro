@@ -45,6 +45,7 @@ export { default as sed } from "./sed/recipe.ts";
 export { default as socat } from "./socat/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as tar } from "./tar/recipe.ts";
+export { default as tmux } from "./tmux/recipe.ts";
 export { default as tree } from "./tree/recipe.ts";
 export { default as tzdata } from "./tzdata/recipe.ts";
 export { default as unzip } from "./unzip/recipe.ts";
