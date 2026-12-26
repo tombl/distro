@@ -1,0 +1,17 @@
+Leaves out dbus-launch on wasm32. It forks three times to hand the bus to a
+process that watches the X server, and dbus-run-session does without that.
+
+diff --git a/tools/meson.build b/tools/meson.build
+index 8871e74..6f1747b 100644
+--- a/tools/meson.build
++++ b/tools/meson.build
+@@ -40,7 +40,8 @@ else
+     ]
+ endif
+ 
+-if message_bus
++# dbus-launch forks. dbus-run-session does the same without a babysitter.
++if message_bus and host_machine.cpu_family() != 'wasm32'
+     dbus_launch = executable('dbus-launch',
+         dbus_launch_sources,
+         include_directories: root_include,

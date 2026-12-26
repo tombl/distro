@@ -1,0 +1,385 @@
+Has dbus-daemon --fork go on in a function, as a child of clone() can't return
+into the code that called it.
+
+diff --git a/bus/bus.c b/bus/bus.c
+index de0b615..bd3f49f 100644
+--- a/bus/bus.c
++++ b/bus/bus.c
+@@ -766,7 +766,40 @@ process_config_postinit (BusContext      *context,
+   return TRUE;
+ }
+ 
+-/* Takes ownership of print_addr_pipe fds, print_pid_pipe fds and ready_event_handle */
++static BusContext* bus_context_finish_startup (BusContext       *context,
++                                               BusConfigParser  *parser,
++                                               DBusPipe         *print_pid_pipe,
++                                               DBusError        *error);
++
++typedef struct
++{
++  BusContext            *context;
++  BusConfigParser       *parser;
++  DBusPipe              *print_pid_pipe;
++  BusContextRunFunction  run_daemon;
++} BusDaemonData;
++
++static int
++bus_daemon_main (void *arg)
++{
++  BusDaemonData *data = arg;
++  BusContext *context;
++  DBusError error = DBUS_ERROR_INIT;
++
++  context = bus_context_finish_startup (data->context, data->parser,
++                                        data->print_pid_pipe, &error);
++  if (context == NULL)
++    {
++      _dbus_warn ("Failed to start message bus: %s", error.message);
++      dbus_error_free (&error);
++      return 1;
++    }
++
++  return data->run_daemon (context);
++}
++
++/* Takes ownership of print_addr_pipe fds, print_pid_pipe fds and ready_event_handle.
++ * If it becomes a daemon, that calls run_daemon, and this doesn't return. */
+ BusContext*
+ bus_context_new (const DBusString *config_file,
+                  BusContextFlags   flags,
+@@ -774,6 +807,7 @@ bus_context_new (const DBusString *config_file,
+                  DBusPipe         *print_pid_pipe,
+                  void             *ready_event_handle,
+                  const DBusString *address,
++                 BusContextRunFunction run_daemon,
+                  DBusError        *error)
+ {
+   BusContext *context;
+@@ -942,12 +976,15 @@ bus_context_new (const DBusString *config_file,
+     if (((flags & BUS_CONTEXT_FLAG_FORK_NEVER) == 0 && context->fork) ||
+         (flags & BUS_CONTEXT_FLAG_FORK_ALWAYS))
+       {
++        BusDaemonData data = { context, parser, print_pid_pipe, run_daemon };
++
+         _dbus_verbose ("Forking and becoming daemon\n");
+ 
+         if (!_dbus_become_daemon (context->pidfile ? &u : NULL,
+                                   print_pid_pipe,
+                                   error,
+-                                  context->keep_umask))
++                                  context->keep_umask,
++                                  bus_daemon_main, &data))
+           {
+             _DBUS_ASSERT_ERROR_IS_SET (error);
+             goto failed;
+@@ -972,6 +1009,28 @@ bus_context_new (const DBusString *config_file,
+       }
+   }
+ 
++  return bus_context_finish_startup (context, parser, print_pid_pipe, error);
++
++ failed:
++  if (parser != NULL)
++    bus_config_parser_unref (parser);
++  if (context != NULL)
++    bus_context_unref (context);
++
++  if (server_data_slot >= 0)
++    dbus_server_free_data_slot (&server_data_slot);
++
++  return NULL;
++}
++
++/* The rest of bus_context_new(), in the process that is going to run the bus.
++ * Takes ownership of context and parser. */
++static BusContext*
++bus_context_finish_startup (BusContext       *context,
++                            BusConfigParser  *parser,
++                            DBusPipe         *print_pid_pipe,
++                            DBusError        *error)
++{
+   if (print_pid_pipe && _dbus_pipe_is_valid (print_pid_pipe) &&
+       !_dbus_pipe_is_stdout_or_stderr (print_pid_pipe))
+     _dbus_pipe_close (print_pid_pipe, NULL);
+diff --git a/bus/bus.h b/bus/bus.h
+index b970be6..562c227 100644
+--- a/bus/bus.h
++++ b/bus/bus.h
+@@ -86,12 +86,15 @@ typedef enum
+   BUS_CONTEXT_FLAG_SYSLOG_ONLY = (1 << 7)
+ } BusContextFlags;
+ 
++typedef int (* BusContextRunFunction) (BusContext *context);
++
+ BusContext*       bus_context_new                                (const DBusString *config_file,
+                                                                   BusContextFlags   flags,
+                                                                   DBusPipe         *print_addr_pipe,
+                                                                   DBusPipe         *print_pid_pipe,
+                                                                   void             *ready_event_handle,
+                                                                   const DBusString *address,
++                                                                  BusContextRunFunction run_daemon,
+                                                                   DBusError        *error);
+ dbus_bool_t       bus_context_reload_config                      (BusContext       *context,
+ 								  DBusError        *error);
+diff --git a/bus/main.c b/bus/main.c
+index cf1abc6..131da27 100644
+--- a/bus/main.c
++++ b/bus/main.c
+@@ -394,6 +394,36 @@ close_reload_pipe (DBusWatch **watch)
+ }
+ #endif /* DBUS_UNIX */
+ 
++/* Runs the bus in the process that started it, or in the daemon. */
++static int
++run_bus (BusContext *new_context)
++{
++  context = new_context;
++
++#ifdef DBUS_UNIX
++  setup_reload_pipe (bus_context_get_loop (context));
++
++  /* POSIX signals are Unix-specific, and _dbus_set_signal_handler is
++   * unimplemented (and probably unimplementable) on Windows, so there's
++   * no point in trying to make the handler portable to non-Unix. */
++
++  _dbus_set_signal_handler (SIGTERM, signal_handler);
++  _dbus_set_signal_handler (SIGHUP, signal_handler);
++#endif /* DBUS_UNIX */
++
++  _dbus_verbose ("We are on D-Bus...\n");
++  _dbus_daemon_report_ready ();
++  _dbus_loop_run (bus_context_get_loop (context));
++
++  bus_context_shutdown (context);
++  bus_context_unref (context);
++  bus_selinux_shutdown ();
++  bus_apparmor_shutdown ();
++  bus_audit_shutdown ();
++
++  return 0;
++}
++
+ int
+ main (int argc, char **argv)
+ {
+@@ -718,7 +748,7 @@ main (int argc, char **argv)
+   context = bus_context_new (&config_file, flags,
+                              &print_addr_pipe, &print_pid_pipe, ready_event_handle,
+                              _dbus_string_get_length(&address) > 0 ? &address : NULL,
+-                             &error);
++                             run_bus, &error);
+   _dbus_string_free (&config_file);
+   _dbus_string_free (&address);
+   if (context == NULL)
+@@ -733,26 +763,5 @@ main (int argc, char **argv)
+    * print_pid_pipe
+    */
+ 
+-#ifdef DBUS_UNIX
+-  setup_reload_pipe (bus_context_get_loop (context));
+-
+-  /* POSIX signals are Unix-specific, and _dbus_set_signal_handler is
+-   * unimplemented (and probably unimplementable) on Windows, so there's
+-   * no point in trying to make the handler portable to non-Unix. */
+-
+-  _dbus_set_signal_handler (SIGTERM, signal_handler);
+-  _dbus_set_signal_handler (SIGHUP, signal_handler);
+-#endif /* DBUS_UNIX */
+-
+-  _dbus_verbose ("We are on D-Bus...\n");
+-  _dbus_daemon_report_ready ();
+-  _dbus_loop_run (bus_context_get_loop (context));
+-
+-  bus_context_shutdown (context);
+-  bus_context_unref (context);
+-  bus_selinux_shutdown ();
+-  bus_apparmor_shutdown ();
+-  bus_audit_shutdown ();
+-
+-  return 0;
++  return run_bus (context);
+ }
+diff --git a/bus/test.c b/bus/test.c
+index 6c9e62c..5d983bf 100644
+--- a/bus/test.c
++++ b/bus/test.c
+@@ -298,7 +298,7 @@ bus_context_new_test (const DBusString *test_data_dir,
+     }
+ 
+   dbus_error_init (&error);
+-  context = bus_context_new (&config_file, BUS_CONTEXT_FLAG_NONE, NULL, NULL, NULL, NULL, &error);
++  context = bus_context_new (&config_file, BUS_CONTEXT_FLAG_NONE, NULL, NULL, NULL, NULL, NULL, &error);
+   if (context == NULL)
+     {
+       _DBUS_ASSERT_ERROR_IS_SET (&error);
+diff --git a/dbus/dbus-sysdeps-util-unix.c b/dbus/dbus-sysdeps-util-unix.c
+index c1158c3..6c68ff8 100644
+--- a/dbus/dbus-sysdeps-util-unix.c
++++ b/dbus/dbus-sysdeps-util-unix.c
+@@ -73,24 +73,75 @@
+  */
+ 
+ 
++typedef struct
++{
++  dbus_bool_t   keep_umask;
++  int        (* daemon_main) (void *);
++  void         *data;
++} DaemonData;
++
++static int
++daemon_child (void *arg)
++{
++  DaemonData *data = arg;
++  const char *s;
++  DBusEnsureStandardFdsFlags flags;
++
++  _dbus_verbose ("in child, closing std file descriptors\n");
++
++  flags = DBUS_FORCE_STDIN_NULL | DBUS_FORCE_STDOUT_NULL;
++  s = _dbus_getenv ("DBUS_DEBUG_OUTPUT");
++
++  if (s == NULL || *s == '\0')
++    flags |= DBUS_FORCE_STDERR_NULL;
++  else
++    _dbus_verbose ("keeping stderr open due to DBUS_DEBUG_OUTPUT\n");
++
++  if (!_dbus_ensure_standard_fds (flags, &s))
++    {
++      _dbus_warn ("%s: %s", s, _dbus_strerror (errno));
++      _exit (1);
++    }
++
++  if (!data->keep_umask)
++    {
++      /* Get a predictable umask */
++      _dbus_verbose ("setting umask\n");
++      umask (022);
++    }
++
++  _dbus_verbose ("calling setsid()\n");
++  if (setsid () == -1)
++    _dbus_assert_not_reached ("setsid() failed");
++
++  return data->daemon_main (data->data);
++}
++
+ /**
+- * Does the chdir, fork, setsid, etc. to become a daemon process.
++ * Does the chdir, fork, setsid, etc. to become a daemon process. The daemon
++ * goes on in a function, and exits with the status that it returns. The
++ * calling process exits, unless there is an error.
+  *
+  * @param pidfile #NULL, or pidfile to create
+  * @param print_pid_pipe pipe to print daemon's pid to, or -1 for none
+  * @param error return location for errors
+  * @param keep_umask #TRUE to keep the original umask
++ * @param daemon_main what the daemon does
++ * @param data argument for daemon_main
+  * @returns #FALSE on failure
+  */
+ dbus_bool_t
+ _dbus_become_daemon (const DBusString *pidfile,
+                      DBusPipe         *print_pid_pipe,
+                      DBusError        *error,
+-                     dbus_bool_t       keep_umask)
++                     dbus_bool_t       keep_umask,
++                     int            (* daemon_main) (void *),
++                     void             *data)
+ {
+-  const char *s;
++  /* The daemon keeps running on this stack. */
++  const size_t stack_size = 8 * 1024 * 1024;
++  DaemonData child_data = { keep_umask, daemon_main, data };
+   pid_t child_pid;
+-  DBusEnsureStandardFdsFlags flags;
+ 
+   _dbus_verbose ("Becoming a daemon...\n");
+ 
+@@ -109,7 +160,7 @@ _dbus_become_daemon (const DBusString *pidfile,
+   fflush (stdout);
+   fflush (stderr);
+ 
+-  switch ((child_pid = fork ()))
++  switch ((child_pid = _dbus_start_child (daemon_child, &child_data, stack_size)))
+     {
+     case -1:
+       _dbus_verbose ("fork failed\n");
+@@ -118,36 +169,6 @@ _dbus_become_daemon (const DBusString *pidfile,
+       return FALSE;
+       break;
+ 
+-    case 0:
+-      _dbus_verbose ("in child, closing std file descriptors\n");
+-
+-      flags = DBUS_FORCE_STDIN_NULL | DBUS_FORCE_STDOUT_NULL;
+-      s = _dbus_getenv ("DBUS_DEBUG_OUTPUT");
+-
+-      if (s == NULL || *s == '\0')
+-        flags |= DBUS_FORCE_STDERR_NULL;
+-      else
+-        _dbus_verbose ("keeping stderr open due to DBUS_DEBUG_OUTPUT\n");
+-
+-      if (!_dbus_ensure_standard_fds (flags, &s))
+-        {
+-          _dbus_warn ("%s: %s", s, _dbus_strerror (errno));
+-          _exit (1);
+-        }
+-
+-      if (!keep_umask)
+-        {
+-          /* Get a predictable umask */
+-          _dbus_verbose ("setting umask\n");
+-          umask (022);
+-        }
+-
+-      _dbus_verbose ("calling setsid()\n");
+-      if (setsid () == -1)
+-        _dbus_assert_not_reached ("setsid() failed");
+-      
+-      break;
+-
+     default:
+       if (!_dbus_write_pid_to_file_and_pipe (pidfile, print_pid_pipe,
+                                              child_pid, error))
+@@ -160,10 +181,7 @@ _dbus_become_daemon (const DBusString *pidfile,
+ 
+       _dbus_verbose ("parent exiting\n");
+       _exit (0);
+-      break;
+     }
+-  
+-  return TRUE;
+ }
+ 
+ 
+diff --git a/dbus/dbus-sysdeps-util-win.c b/dbus/dbus-sysdeps-util-win.c
+index 6dd9456..5ec2dd9 100644
+--- a/dbus/dbus-sysdeps-util-win.c
++++ b/dbus/dbus-sysdeps-util-win.c
+@@ -65,7 +65,9 @@ dbus_bool_t
+ _dbus_become_daemon (const DBusString *pidfile,
+                      DBusPipe         *print_pid_pipe,
+                      DBusError        *error,
+-                     dbus_bool_t       keep_umask)
++                     dbus_bool_t       keep_umask,
++                     int            (* daemon_main) (void *),
++                     void             *data)
+ {
+   dbus_set_error (error, DBUS_ERROR_NOT_SUPPORTED,
+                   "Cannot daemonize on Windows");
+diff --git a/dbus/dbus-sysdeps.h b/dbus/dbus-sysdeps.h
+index 473667b..13ebd6e 100644
+--- a/dbus/dbus-sysdeps.h
++++ b/dbus/dbus-sysdeps.h
+@@ -608,7 +608,9 @@ void        _dbus_print_backtrace  (void);
+ dbus_bool_t _dbus_become_daemon   (const DBusString *pidfile,
+                                    DBusPipe         *print_pid_pipe,
+                                    DBusError        *error,
+-                                   dbus_bool_t       keep_umask);
++                                   dbus_bool_t       keep_umask,
++                                   int            (* daemon_main) (void *),
++                                   void             *data);
+ 
+ dbus_bool_t _dbus_verify_daemon_user    (const char *user);
+ dbus_bool_t _dbus_change_to_daemon_user (const char *user,

@@ -12,6 +12,7 @@ export { default as ccache } from "./ccache/recipe.ts";
 export { default as clang } from "./clang/recipe.ts";
 export { default as coreutils } from "./coreutils/recipe.ts";
 export { default as curl } from "./curl/recipe.ts";
+export { default as dbus } from "./dbus/recipe.ts";
 export { default as diffutils } from "./diffutils/recipe.ts";
 export { default as dropbear } from "./dropbear/recipe.ts";
 export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";

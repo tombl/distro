@@ -1,0 +1,355 @@
+Starts services and "unixexec:" programs with clone(), as wasm32 has no
+fork(). Each child branch becomes a function, which the other systems use too.
+
+diff --git a/dbus/dbus-spawn-unix.c b/dbus/dbus-spawn-unix.c
+index af90962..f599bba 100644
+--- a/dbus/dbus-spawn-unix.c
++++ b/dbus/dbus-spawn-unix.c
+@@ -1251,6 +1251,82 @@ babysit (pid_t grandchild_pid,
+   exit (1);
+ }
+ 
++typedef struct
++{
++  int                     *child_err_report_pipe;
++  DBusSocket              *babysitter_pipe;
++  int                      fd_out;
++  int                      fd_err;
++  char             * const *argv;
++  char             * const *env;
++  DBusSpawnChildSetupFunc  child_setup;
++  void                    *user_data;
++} SpawnData;
++
++/* The child that will exec () */
++static int
++exec_child (void *arg)
++{
++  SpawnData *data = arg;
++
++  /* This might not succeed in a dbus-daemon that started as root
++   * and dropped privileges, so don't log an error on failure.
++   * (Also, we can't safely log errors here anyway, because logging
++   * is not async-signal safe). */
++  _dbus_reset_oom_score_adj (NULL);
++
++  /* Go back to ignoring SIGPIPE, since it's evil
++   */
++  signal (SIGPIPE, SIG_IGN);
++
++  close_and_invalidate (&data->babysitter_pipe[1].fd);
++
++  /* Redirect stdout, stderr to systemd Journal or /dev/null
++   * as requested, if possible */
++  if (data->fd_out >= 0)
++    dup2 (data->fd_out, STDOUT_FILENO);
++  if (data->fd_err >= 0)
++    dup2 (data->fd_err, STDERR_FILENO);
++  close_and_invalidate (&data->fd_out);
++  close_and_invalidate (&data->fd_err);
++
++  do_exec (data->child_err_report_pipe[WRITE_END],
++           data->argv,
++           data->env,
++           data->child_setup, data->user_data);
++}
++
++/* Immediate child, this is the babysitter process. */
++static int
++babysitter_child (void *arg)
++{
++  SpawnData *data = arg;
++  pid_t grandchild_pid;
++
++  /* Be sure we crash if the parent exits
++   * and we write to the err_report_pipe
++   */
++  signal (SIGPIPE, SIG_DFL);
++
++  /* Close the parent's end of the pipes. */
++  close_and_invalidate (&data->child_err_report_pipe[READ_END]);
++  close_and_invalidate (&data->babysitter_pipe[0].fd);
++
++  fflush (stdout);
++  fflush (stderr);
++
++  grandchild_pid = _dbus_start_child (exec_child, data, 64 * 1024);
++
++  if (grandchild_pid < 0)
++    write_err_and_exit (data->babysitter_pipe[1].fd,
++                        CHILD_FORK_FAILED);
++
++  close_and_invalidate (&data->child_err_report_pipe[WRITE_END]);
++  close_and_invalidate (&data->fd_out);
++  close_and_invalidate (&data->fd_err);
++  babysit (grandchild_pid, data->babysitter_pipe[1].fd);
++}
++
+ /**
+  * Spawns a new process.
+  *
+@@ -1288,6 +1364,7 @@ _dbus_spawn_async_with_babysitter (DBusBabysitter          **sitter_p,
+   DBusBabysitter *sitter;
+   int child_err_report_pipe[2] = { -1, -1 };
+   DBusSocket babysitter_pipe[2] = { DBUS_SOCKET_INIT, DBUS_SOCKET_INIT };
++  SpawnData data;
+   pid_t pid;
+   int fd_out = -1;
+   int fd_err = -1;
+@@ -1414,7 +1491,16 @@ _dbus_spawn_async_with_babysitter (DBusBabysitter          **sitter_p,
+   fflush (stdout);
+   fflush (stderr);
+ 
+-  pid = fork ();
++  data.child_err_report_pipe = child_err_report_pipe;
++  data.babysitter_pipe = babysitter_pipe;
++  data.fd_out = fd_out;
++  data.fd_err = fd_err;
++  data.argv = argv;
++  data.env = env;
++  data.child_setup = child_setup;
++  data.user_data = user_data;
++
++  pid = _dbus_start_child (babysitter_child, &data, 64 * 1024);
+ 
+   if (pid < 0)
+     {
+@@ -1424,70 +1510,6 @@ _dbus_spawn_async_with_babysitter (DBusBabysitter          **sitter_p,
+ 		      _dbus_strerror (errno));
+       goto cleanup_and_fail;
+     }
+-  else if (pid == 0)
+-    {
+-      /* Immediate child, this is the babysitter process. */
+-      int grandchild_pid;
+-
+-      /* Be sure we crash if the parent exits
+-       * and we write to the err_report_pipe
+-       */
+-      signal (SIGPIPE, SIG_DFL);
+-
+-      /* Close the parent's end of the pipes. */
+-      close_and_invalidate (&child_err_report_pipe[READ_END]);
+-      close_and_invalidate (&babysitter_pipe[0].fd);
+-
+-      fflush (stdout);
+-      fflush (stderr);
+-
+-      /* Create the child that will exec () */
+-      grandchild_pid = fork ();
+-
+-      if (grandchild_pid < 0)
+-	{
+-	  write_err_and_exit (babysitter_pipe[1].fd,
+-			      CHILD_FORK_FAILED);
+-          _dbus_assert_not_reached ("Got to code after write_err_and_exit()");
+-	}
+-      else if (grandchild_pid == 0)
+-        {
+-          /* This might not succeed in a dbus-daemon that started as root
+-           * and dropped privileges, so don't log an error on failure.
+-           * (Also, we can't safely log errors here anyway, because logging
+-           * is not async-signal safe). */
+-          _dbus_reset_oom_score_adj (NULL);
+-
+-          /* Go back to ignoring SIGPIPE, since it's evil
+-           */
+-          signal (SIGPIPE, SIG_IGN);
+-
+-          close_and_invalidate (&babysitter_pipe[1].fd);
+-
+-          /* Redirect stdout, stderr to systemd Journal or /dev/null
+-           * as requested, if possible */
+-	  if (fd_out >= 0)
+-            dup2 (fd_out, STDOUT_FILENO);
+-	  if (fd_err >= 0)
+-            dup2 (fd_err, STDERR_FILENO);
+-          close_and_invalidate (&fd_out);
+-          close_and_invalidate (&fd_err);
+-
+-	  do_exec (child_err_report_pipe[WRITE_END],
+-		   argv,
+-		   env,
+-		   child_setup, user_data);
+-          _dbus_assert_not_reached ("Got to code after exec() - should have exited on error");
+-	}
+-      else
+-	{
+-          close_and_invalidate (&child_err_report_pipe[WRITE_END]);
+-          close_and_invalidate (&fd_out);
+-          close_and_invalidate (&fd_err);
+-          babysit (grandchild_pid, babysitter_pipe[1].fd);
+-          _dbus_assert_not_reached ("Got to code after babysit()");
+-	}
+-    }
+   else
+     {
+       /* Close the uncared-about ends of the pipes */
+diff --git a/dbus/dbus-sysdeps-unix.c b/dbus/dbus-sysdeps-unix.c
+index d8c1c19..d2761b3 100644
+--- a/dbus/dbus-sysdeps-unix.c
++++ b/dbus/dbus-sysdeps-unix.c
+@@ -56,6 +56,9 @@
+ #include <sys/time.h>
+ #include <sys/stat.h>
+ #include <sys/wait.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <netinet/in.h>
+ #include <netinet/tcp.h>
+ #include <netdb.h>
+@@ -1077,6 +1080,78 @@ _dbus_connect_unix_socket (const char     *path,
+   return fd;
+ }
+ 
++/**
++ * Starts a child process, a copy of this one, that runs a function and
++ * exits with the status that the function returns.
++ *
++ * On WebAssembly this can't be fork(), because a function there can't
++ * return a second time in the child. clone() starts the copy in a
++ * function instead.
++ *
++ * @param func the function to run
++ * @param arg its argument
++ * @param stack_size stack for the function, where it can't be the parent's
++ * @returns the child's process ID, or -1 with errno set
++ */
++pid_t
++_dbus_start_child (int    (* func) (void *),
++                   void    *arg,
++                   size_t   stack_size)
++{
++  pid_t pid;
++#ifdef __wasm__
++  char *stack;
++
++  stack = malloc (stack_size);
++  if (stack == NULL)
++    return -1;
++
++  /* The child has its own copy of the stack */
++  pid = clone (func, stack + stack_size, SIGCHLD, arg);
++  free (stack);
++#else
++  pid = fork ();
++  if (pid == 0)
++    _exit (func (arg));
++#endif
++
++  return pid;
++}
++
++typedef struct
++{
++  const char   *path;
++  char * const *argv;
++  int           fds[2];
++} ConnectExecData;
++
++static int
++connect_exec_child (void *arg)
++{
++  ConnectExecData *data = arg;
++
++  close (data->fds[0]);
++
++  dup2 (data->fds[1], STDIN_FILENO);
++  dup2 (data->fds[1], STDOUT_FILENO);
++
++  if (data->fds[1] != STDIN_FILENO &&
++      data->fds[1] != STDOUT_FILENO)
++    close (data->fds[1]);
++
++  /* Inherit STDERR and the controlling terminal from the
++     parent */
++
++  _dbus_close_all ();
++
++  execvp (data->path, data->argv);
++
++  fprintf (stderr, "Failed to execute process %s: %s\n",
++           data->path, _dbus_strerror (errno));
++
++  return 1;
++}
++
+ /**
+  * Creates a UNIX domain socket and connects it to the specified
+  * process to execute.
+@@ -1095,7 +1170,8 @@ _dbus_connect_exec (const char     *path,
+                     DBusError      *error)
+ {
+   DBusSocket s = DBUS_SOCKET_INIT;
+-  int fds[2];
++  ConnectExecData data = { path, argv, { -1, -1 } };
++  int *fds = data.fds;
+   pid_t pid;
+   int retval;
+   dbus_bool_t cloexec_done = 0;
+@@ -1135,7 +1211,7 @@ _dbus_connect_exec (const char     *path,
+   fflush (stdout);
+   fflush (stderr);
+ 
+-  pid = fork ();
++  pid = _dbus_start_child (connect_exec_child, &data, 64 * 1024);
+   if (pid < 0)
+     {
+       dbus_set_error (error,
+@@ -1148,30 +1224,6 @@ _dbus_connect_exec (const char     *path,
+       return s;
+     }
+ 
+-  if (pid == 0)
+-    {
+-      /* child */
+-      close (fds[0]);
+-
+-      dup2 (fds[1], STDIN_FILENO);
+-      dup2 (fds[1], STDOUT_FILENO);
+-
+-      if (fds[1] != STDIN_FILENO &&
+-          fds[1] != STDOUT_FILENO)
+-        close (fds[1]);
+-
+-      /* Inherit STDERR and the controlling terminal from the
+-         parent */
+-
+-      _dbus_close_all ();
+-
+-      execvp (path, (char * const *) argv);
+-
+-      fprintf (stderr, "Failed to execute process %s: %s\n", path, _dbus_strerror (errno));
+-
+-      _exit(1);
+-    }
+-
+   /* parent */
+   close (fds[1]);
+ 
+diff --git a/dbus/dbus-sysdeps-unix.h b/dbus/dbus-sysdeps-unix.h
+index b400cf8..d2a8c5f 100644
+--- a/dbus/dbus-sysdeps-unix.h
++++ b/dbus/dbus-sysdeps-unix.h
+@@ -27,6 +27,8 @@
+ #ifndef DBUS_SYSDEPS_UNIX_H
+ #define DBUS_SYSDEPS_UNIX_H
+ 
++#include <sys/types.h>
++
+ #include <dbus/dbus-sysdeps.h>
+ 
+ #ifdef DBUS_WIN
+@@ -68,6 +70,11 @@ _dbus_write_two (int               fd,
+                  int               start2,
+                  int               len2);
+ 
++DBUS_PRIVATE_EXPORT
++pid_t _dbus_start_child (int        (* func) (void *),
++                         void        *arg,
++                         size_t       stack_size);
++
+ int _dbus_listen_systemd_sockets (DBusSocket  **fd,
+                                   DBusError    *error);
+ 

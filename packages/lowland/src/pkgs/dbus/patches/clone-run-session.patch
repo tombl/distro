@@ -1,0 +1,95 @@
+Starts the bus and the program with clone() in dbus-run-session.
+
+diff --git a/tools/dbus-run-session.c b/tools/dbus-run-session.c
+index b70b22f..7dbe861 100644
+--- a/tools/dbus-run-session.c
++++ b/tools/dbus-run-session.c
+@@ -232,6 +232,32 @@ exec_app (int prog_arg, char **argv)
+   exit (1);
+ }
+ 
++typedef struct
++{
++  const char *dbus_daemon;
++  const char *config_file;
++  int        *bus_address_pipe;
++  char      **argv;
++  int         prog_arg;
++} SessionData;
++
++static int
++dbus_daemon_child (void *arg)
++{
++  SessionData *data = arg;
++
++  exec_dbus_daemon (data->dbus_daemon, data->bus_address_pipe, data->config_file);
++  return 127;
++}
++
++static int
++app_child (void *arg)
++{
++  SessionData *data = arg;
++
++  exec_app (data->prog_arg, data->argv);
++}
++
+ static int
+ run_session (const char *dbus_daemon,
+              const char *config_file,
+@@ -242,6 +268,7 @@ run_session (const char *dbus_daemon,
+   pid_t bus_pid;
+   pid_t app_pid;
+   int bus_address_pipe[2] = { 0, 0 };
++  SessionData data = { dbus_daemon, config_file, bus_address_pipe, argv, prog_arg };
+ 
+   if (pipe (bus_address_pipe) < 0)
+     {
+@@ -254,7 +281,7 @@ run_session (const char *dbus_daemon,
+   fflush (stdout);
+   fflush (stderr);
+ 
+-  bus_pid = fork ();
++  bus_pid = _dbus_start_child (dbus_daemon_child, &data, 64 * 1024);
+ 
+   if (bus_pid < 0)
+     {
+@@ -262,14 +289,6 @@ run_session (const char *dbus_daemon,
+       return 127;
+     }
+ 
+-  if (bus_pid == 0)
+-    {
+-      /* child */
+-      exec_dbus_daemon (dbus_daemon, bus_address_pipe, config_file);
+-      /* not reached */
+-      return 127;
+-    }
+-
+   close (bus_address_pipe[PIPE_WRITE_END]);
+ 
+   switch (read_line (bus_address_pipe[PIPE_READ_END], bus_address, MAX_ADDR_LEN))
+@@ -304,7 +323,7 @@ run_session (const char *dbus_daemon,
+   fflush (stdout);
+   fflush (stderr);
+ 
+-  app_pid = fork ();
++  app_pid = _dbus_start_child (app_child, &data, 64 * 1024);
+ 
+   if (app_pid < 0)
+     {
+@@ -312,14 +331,6 @@ run_session (const char *dbus_daemon,
+       return 127;
+     }
+ 
+-  if (app_pid == 0)
+-    {
+-      /* child */
+-      exec_app (prog_arg, argv);
+-      /* not reached */
+-      return 127;
+-    }
+-
+   while (1)
+     {
+       int child_status;
