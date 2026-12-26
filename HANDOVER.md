@@ -21,9 +21,10 @@ Others' work it uses: Node with JIT `8875cfea` (`packages/node-regexp`), Node wi
 
 ## Left, in order
 
-1. Measure on a quiet machine what a server started in advance or a V8 code cache saves (`measure/start.mjs`), and what a user notices with fewer Node threads, one TypeScript server or two CPUs (`measure/feel.mjs`). Runs on a busy machine were inconclusive.
-2. Make `code .` focus an open pane on the same folder (`packages/lowland/src/pkgs/code/open`). It extends the display protocol, so it waits for Tom.
-3. Use less compiled code in Firefox. It allows 2044 MiB for each process (`MaxCodeBytesPerProcess` in its source). One VS Code pane with a TypeScript file takes about 1 GiB, and the page stopped responding after the fifth pane, at 2.0 GiB (`measure/panes.mjs`, twice). That is probably why a second window once failed with "out of memory", late in a long session; it opened in all of today's runs. Not looked at: whether each Node process compiles Node again.
+1. Make `code .` focus an open pane on the same folder (`packages/lowland/src/pkgs/code/open`). It extends the display protocol, so it waits for Tom.
+2. Run one TypeScript server, not two (`typescript.tsserver.useSyntaxServer: never`): 0.7 GB less, and a file's first error shows 0.5 s sooner. All else a user notices stays the same.
+3. Start the server early: 1.5 s of the 5 s until the file tree. V8's code cache saves at most 0.1 s, so leave it out.
+4. Use less compiled code in Firefox, which allows 2044 MiB for each process (`MaxCodeBytesPerProcess` in its source). One pane with a TypeScript file takes about 1 GiB, and the page stopped responding after the fifth pane, at 2.0 GiB (`measure/panes.mjs`). Node processes share Node's own code. But the kernel's program cache lets go of a program 5 minutes after its last start, even while it runs, and the next Node then adds another 96 MiB. And each function that V8 optimises in the guest is a module of its own, which takes 192 KiB there, however small (`measure/share.mjs`).
 
 Closed: Markdown preview works in Chromium and stock Firefox 158, because `portal/build.sh` puts VS Code's three webview files in the pane's host. They belong to one VS Code version, so they have to change with it. The one-origin build (`serve.mjs`) lacks them.
 

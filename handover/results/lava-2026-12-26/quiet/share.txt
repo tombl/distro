@@ -1,0 +1,20 @@
+chromium: shell 529 MiB of code, cache hits 13
+chromium: node 1 633 hits 16
+chromium: node 2 633 hits 23
+chromium: node 3 633 hits 30
+chromium: node 4 633 hits 37
+chromium: cache expired 631
+chromium: node 5 631 hits 41
+chromium: node 6 631 hits 48
+chromium: 500 tiny modules add 0 MiB
+firefox: shell 1 MiB of code, cache hits 13
+firefox: node 1 126 hits 16
+firefox: node 2 129 hits 23
+firefox: node 3 131 hits 30
+firefox: node 4 134 hits 37
+firefox: cache expired 137
+firefox: node 5 233 hits 41
+firefox: node 6 235 hits 48
+firefox: 500 tiny modules add 94 MiB
+10:32:07
+
