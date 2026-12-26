@@ -88,6 +88,20 @@ let
     cpus = 2;
   };
 
+  killBusyPackage = buildInit "basic-init-kill-busy" "tests/kill-busy.c";
+  killBusyDisk = vm-test.testDisk {
+    name = "basic-init-kill-busy";
+    init = "${killBusyPackage}/bin/init";
+    contents = [ killBusyPackage ];
+  };
+
+  busyCpuPackage = buildInit "basic-init-busy-cpu" "tests/busy-cpu.c";
+  busyCpuDisk = vm-test.testDisk {
+    name = "basic-init-busy-cpu";
+    init = "${busyCpuPackage}/bin/init";
+    contents = [ busyCpuPackage ];
+  };
+
   posixSpawnStressPackage = buildInit "basic-init-posix-spawn-stress" "tests/posix-spawn-stress.c";
   posixSpawnStressDisk = vm-test.testDisk {
     name = "basic-init-posix-spawn-stress";
@@ -167,7 +181,9 @@ in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
     inherit
+      busyCpuDisk
       growWhileThreadsEndDisk
+      killBusyDisk
       posixSpawnStressDisk
       remoteMemoryDisk
       schedulerHandoffDisk
