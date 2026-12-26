@@ -36,6 +36,8 @@ class OutHeader extends Struct({ len: U32LE, error: I32LE, unique: U64LE }) {}
 /** How `fuse_read_in` and `fuse_write_in` start. Both have 40 bytes. */
 class Transfer extends Struct({ fh: U64LE, offset: U64LE, size: U32LE }) {}
 
+const FOPEN_DIRECT_IO = 1;
+
 const ROOT = 1n;
 const FILE = 2n;
 const MAX_WRITE = 64 * 1024;
@@ -47,6 +49,8 @@ class OneFile {
   contents = new Uint8Array();
   /** The size of each read and write. */
   readonly transfers: number[] = [];
+  /** What to answer an open with. */
+  open_flags = 0;
   /** Runs before each read is answered. */
   before_read = async () => {};
   readonly device: GuestFd;
@@ -112,8 +116,11 @@ class OneFile {
         out.set(this.#attributes(nodeid), 16);
         return out;
       }
-      case Op.OPEN:
-        return new Uint8Array(16);
+      case Op.OPEN: {
+        const out = new Uint8Array(16);
+        new DataView(out.buffer).setUint32(8, this.open_flags, true);
+        return out;
+      }
       case Op.READ: {
         const { offset, size } = new Transfer(body);
         await this.before_read();
@@ -191,6 +198,26 @@ test("a program serves a file system with FUSE", async (t) => {
       files.transfers.length = 0;
       assert.deepEqual(await fs.readFile("/mnt/file"), contents);
       assert.ok(files.transfers.length > 1, "there was one read");
+    });
+
+    await t.test("and whose files bypass the page cache", async () => {
+      files.open_flags = FOPEN_DIRECT_IO;
+      files.transfers.length = 0;
+      const contents = pattern_bytes(100_001);
+      const parts = [MAX_WRITE, contents.byteLength - MAX_WRITE];
+
+      const output = await openat(session, "/mnt/file", O.WRONLY | O.TRUNC, 0);
+      assert.equal(await write(output, contents), contents.byteLength);
+      assert.deepEqual(files.contents, contents);
+      assert.deepEqual(files.transfers.splice(0), parts);
+      await output.close();
+
+      const input = await openat(session, "/mnt/file", O.RDONLY, 0);
+      assert.deepEqual(await read(input, contents.byteLength), contents);
+      assert.deepEqual(files.transfers.splice(0), parts);
+      assert.equal((await read(input, 1)).byteLength, 0);
+      await input.close();
+      files.open_flags = 0;
     });
 
     await t.test("and answers one request while it works on another", async () => {
