@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, fetch, merge, tree, union } from "../../build/value.ts";
+import { type Artifact, exec, fetch, file, merge, tree, union } from "../../build/value.ts";
 import gnu_patch from "../patch/recipe.ts";
 import { BUILD_ENV, shell } from "./seed.ts";
 
@@ -8,18 +8,29 @@ import { BUILD_ENV, shell } from "./seed.ts";
  * Unpacks a source archive. An archive with one top-level directory unpacks
  * that directory's contents, as most release tarballs need, without any hidden
  * files beside it, such as macOS's `._` files. BusyBox reads tar
- * archives compressed with gzip, bzip2, lzma or xz.
+ * archives compressed with gzip, bzip2, lzma or xz. `exclude` has patterns of
+ * what to leave out, for sources larger than a step can put out.
  */
-export function unpack(archive: Artifact, options: { readonly root?: Artifact } = {}): Artifact {
+export function unpack(
+  archive: Artifact,
+  options: { readonly root?: Artifact; readonly exclude?: readonly string[] } = {},
+): Artifact {
+  const { exclude = [] } = options;
   return exec({
     label: "unpack",
-    root: union(options.root ?? shell, tree({ "/src.archive": archive })),
+    root: union(
+      options.root ?? shell,
+      tree({
+        "/src.archive": archive,
+        ...(exclude.length > 0 && { "/src.exclude": file(`${exclude.join("\n")}\n`) }),
+      }),
+    ),
     env: BUILD_ENV,
     argv: [
       "sh",
       "-ec",
       `mkdir /tmp/unpack
-tar -xf /src.archive -C /tmp/unpack
+tar -xf /src.archive -C /tmp/unpack${exclude.length > 0 ? " -X /src.exclude" : ""}
 set -- /tmp/unpack/*
 if [ $# -eq 1 ] && [ -d "$1" ]; then mv "$1" /out; else mv /tmp/unpack /out; fi`,
     ],
@@ -67,6 +78,8 @@ export interface Pin {
 export interface SourceOptions {
   /** Patches applied with `patch -p1`, in order. */
   readonly patches?: readonly Artifact[];
+  /** Patterns of files to leave out when unpacking, as `tar -X` matches them. */
+  readonly exclude?: readonly string[];
   /** What unpacking and patching run on. Defaults to the seed's BusyBox, and GNU patch. */
   readonly root?: Artifact;
 }
@@ -86,5 +99,6 @@ export function source(pin: Pin, options: SourceOptions = {}): Artifact {
     throw new TypeError("source() takes a pin: { url, integrity }");
   }
   const root = options.root === undefined ? {} : { root: options.root };
-  return patch(unpack(fetch(pin.url, pin.integrity), root), options.patches ?? [], root);
+  const { exclude, patches = [] } = options;
+  return patch(unpack(fetch(pin.url, pin.integrity), { ...root, exclude }), patches, root);
 }
