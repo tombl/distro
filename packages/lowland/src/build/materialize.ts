@@ -5,7 +5,7 @@ import type { Built, Trees } from "./build.ts";
 import { BUILD_DATE } from "./config.ts";
 import { platform } from "./platform.ts";
 import { decode_index, type PackRef } from "./records.ts";
-import { damaged, type Store } from "./store.ts";
+import { damaged, read_object, type Store } from "./store.ts";
 import { type Hash, MissingObject, ROOT_MODE } from "./tree.ts";
 
 // Open each pack and decode its index at most once per traversal. The index
@@ -19,14 +19,9 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
       signal?.throwIfAborted();
       let index = indexes.get(ref.index);
       if (!index) {
-        const blob = await store.get(ref.index, signal);
-        if (!blob) continue;
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        try {
-          index = decode_index(bytes);
-        } catch (error) {
-          throw await damaged(store, [ref.index], `cannot read the pack index ${ref.index}`, error);
-        }
+        const bytes = await read_object(store, ref.index, signal);
+        if (!bytes) continue;
+        index = decode_index(bytes);
         indexes.set(ref.index, index);
       }
       const extents = index.get(hash);

@@ -16,7 +16,7 @@ import {
   normalize_packs,
 } from "./records.ts";
 import type { Scratch } from "./scratch.ts";
-import { damaged, read_record, type Store } from "./store.ts";
+import { damaged, read_object, read_record, type Store } from "./store.ts";
 import {
   type Hash,
   MissingObject,
@@ -220,14 +220,9 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
       let entries = cache.get(hash);
       if (!entries) {
         entries = (async () => {
-          const blob = await store.get(hash, reading);
-          if (!blob) throw new MissingObject(`the store has no tree object ${hash}`);
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          try {
-            return decode_tree(bytes);
-          } catch (error) {
-            throw await damaged(store, [hash], `cannot read the tree object ${hash}`, error);
-          }
+          const bytes = await read_object(store, hash, reading);
+          if (!bytes) throw new MissingObject(`the store has no tree object ${hash}`);
+          return decode_tree(bytes);
         })();
         cache.set(hash, entries);
         entries.catch(() => cache.delete(hash));
@@ -674,11 +669,15 @@ async function build_once(
 
   const file = async (source: Artifact["source"] & { kind: "file" | "fetch" }): Promise<Built> => {
     if (source.kind === "fetch") {
-      let blob = await store.get(source.hash, signal);
       // Nothing records a download's size, so a cut-off one would go unnoticed.
-      if (blob && (await platform.sha256_blob(blob)) !== source.hash) {
+      const is_damaged = async (blob?: Blob) =>
+        blob && (await platform.sha256_blob(blob)) !== source.hash;
+      let blob = await store.get(source.hash, signal);
+      if (await is_damaged(blob)) {
         await store.discard?.(source.hash);
         blob = await store.get(source.hash, signal);
+        if (await is_damaged(blob))
+          throw new Error(`the store's copy of ${source.url.href} is damaged: ${source.hash}`);
       }
       if (!blob) {
         if (!store.writable)

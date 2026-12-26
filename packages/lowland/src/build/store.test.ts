@@ -21,6 +21,8 @@ import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import type { Executor } from "./build.ts";
 import { disk } from "./materialize.ts";
+import { decode_index } from "./records.ts";
+import { decode_tree } from "./tree.ts";
 import { diskStore } from "../node/disk-store.ts";
 import * as b from "./index.ts";
 import { packTree } from "../erofs/index.ts";
@@ -268,6 +270,63 @@ test("a store repairs any object that was cut short, and keeps the others", asyn
       assert.deepEqual(await build(name), { runs: 0, bytes }, what);
     }
   }
+});
+
+// Cut between two entries, a tree or an index still decodes. A step that reads
+// one with a file missing would cache a wrong result.
+test("a tree or index that lost an entry is rebuilt, not built from", async (t) => {
+  const dir = await temporary(t);
+  const data = (text: string) => ({ type: "file", data: new TextEncoder().encode(text) }) as const;
+  const executor: Executor = {
+    identity: "list/1",
+    async run({ label, root }, { store, trees, ingest }) {
+      if (label === "make")
+        return ingest(packTree({ type: "directory", entries: { a: data("a"), b: data("b") } }));
+      await disk(root, store, trees);
+      const names = (await trees.read(root.hash)).map(({ name }) => name).join(" ");
+      return ingest(packTree({ type: "directory", entries: { names: data(names) } }));
+    },
+  };
+  const made = b.exec({ label: "make", root: b.tree({}), argv: ["make"] });
+  const list = b.exec({ label: "list", root: made, argv: ["ls"] });
+  const names = async (store: b.Store) =>
+    (await (await b.build(list, { store, executor })).read("names")).text();
+  for (const [what, decode] of [
+    ["tree", decode_tree],
+    ["index", decode_index],
+  ] as const) {
+    const store = diskStore(join(dir, what));
+    const { built } = await b.build(made, { store, executor });
+    assert.ok(built.kind === "tree");
+    const path = join(dir, what, "objects", what === "tree" ? built.hash : built.packs[0]!.index);
+    const bytes = await readFile(path);
+    const decodes = (size: number) => {
+      try {
+        return [...decode(bytes.subarray(0, size))].length === 1;
+      } catch {
+        return false;
+      }
+    };
+    const size = [...bytes.keys()].find(decodes);
+    assert.ok(size, what);
+    await truncate(path, size);
+    assert.equal(await names(store), "a b", what);
+    assert.deepEqual(await readFile(path), bytes, what);
+  }
+});
+
+test("a pinned download is never the wrong bytes, even in a store that keeps them", async () => {
+  const url = "https://example.invalid/source";
+  const hash = sha256("whole");
+  const store: b.Store = {
+    ...b.memoryStore(),
+    writable: false,
+    get: async () => new Blob(["cut"]),
+  };
+  await assert.rejects(
+    b.build(b.fetch(url, b.integrity(hash)), { store, offline: true }),
+    /the store's copy of https:\/\/example.invalid\/source is damaged/,
+  );
 });
 
 test("a damaged copy of a remote object is copied again, not rebuilt", async (t) => {

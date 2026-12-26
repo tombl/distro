@@ -42,10 +42,27 @@ export async function damaged(
   store: Store,
   hashes: readonly Hash[],
   message: string,
-  cause?: unknown,
 ): Promise<MissingObject> {
   for (const hash of hashes) await store.discard?.(hash);
-  return new MissingObject(message, { cause });
+  return new MissingObject(message);
+}
+
+/**
+ * The bytes of a tree, record or pack index, or `undefined` if the store lacks
+ * it. One that was cut short can still decode, with entries missing, and what
+ * is built from it would be cached. So check it against its hash first.
+ */
+export async function read_object(
+  store: Store,
+  hash: Hash,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const blob = await store.get(hash, signal);
+  if (!blob) return undefined;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if ((await platform.sha256(bytes)) !== hash)
+    throw await damaged(store, [hash], `the object ${hash} is damaged`);
+  return bytes;
 }
 
 function read_only(name: string): never {
@@ -134,14 +151,8 @@ export async function read_record<T>(
     signal.throwIfAborted();
     const hash = await layer.getRef(key, signal);
     if (hash === undefined) continue;
-    const blob = await store.get(hash, signal);
-    if (!blob) continue;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    try {
-      return decode(bytes);
-    } catch (error) {
-      throw await damaged(store, [hash], `cannot read the record ${hash}`, error);
-    }
+    const bytes = await read_object(store, hash, signal);
+    if (bytes) return decode(bytes);
   }
   return undefined;
 }
