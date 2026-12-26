@@ -42,9 +42,8 @@ bool WriteWasmFunction(PipelineData* data, const CallDescriptor* descriptor);
 // stack walker and the deoptimizer to look up.
 MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data);
 // The same for functions of WebAssembly modules and wrappers of their imports.
-// Threads share these, and src/wasm/wasm-chunk-loader.h loads them when
-// they are first called.
-wasm::WasmCompilationResult FinishSharedWasmFunction(
+// src/wasm/wasm-chunk-loader.h loads these when they are first called.
+wasm::WasmCompilationResult FinishWasmModuleFunction(
     OptimizedCompilationInfo* info);
 #else
 inline bool WritesWasm(CodeKind kind) { return false; }

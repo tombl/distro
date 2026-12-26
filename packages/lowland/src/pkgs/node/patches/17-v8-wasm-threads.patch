@@ -1,0 +1,186 @@
+v8-wasm-threads: compile WebAssembly for each isolate that uses it
+
+Isolates shared what they compiled of a module, so its functions were mapped
+for all threads of the process, also for V8's helpers, which never call them.
+A browser compiles a function again for each thread, and the 1,500 or more that
+esbuild runs took more code memory than Firefox has. Sharing them was also
+wrong: a thread that didn't enter the kernel after another had mapped a function
+called an empty table slot.
+
+Now an isolate compiles its own copy, and only its thread maps the functions. V8
+can already do without its cache of modules. A module in a message is copied
+without its code, since whoever drops the last reference frees that, and only
+the thread that mapped a function can unmap it. The cache of wrappers for
+imports has the isolate in its key, and an isolate unmaps a wrapper as soon as
+it doesn't use it, because any thread may free the wrapper later.
+
+diff --git a/deps/v8/src/api/api.cc b/deps/v8/src/api/api.cc
+index 10a3c208dbd5..6020fc082321 100644
+--- a/deps/v8/src/api/api.cc
++++ b/deps/v8/src/api/api.cc
+@@ -8830,7 +8830,13 @@ CompiledWasmModule WasmModuleObject::GetCompiledModule() {
+                               i::Isolate::Current());
+   size_t length;
+   std::unique_ptr<char[]> cstring = url->ToCString(&length);
+-  return CompiledWasmModule(std::move(obj->shared_native_module()),
++#if V8_HOST_ARCH_WASM32
++  auto shared_native_module = i::wasm::GetWasmEngine()->CopyWithoutCode(
++      obj->shared_native_module().get());
++#else
++  const auto& shared_native_module = obj->shared_native_module();
++#endif  // V8_HOST_ARCH_WASM32
++  return CompiledWasmModule(shared_native_module,
+                             {cstring.get(), length});
+ #else
+   UNREACHABLE();
+diff --git a/deps/v8/src/compiler/pipeline.cc b/deps/v8/src/compiler/pipeline.cc
+index 6efe44f83e6b..4da954bd803b 100644
+--- a/deps/v8/src/compiler/pipeline.cc
++++ b/deps/v8/src/compiler/pipeline.cc
+@@ -3051,7 +3051,7 @@ Pipeline::GenerateCodeForWasmNativeStubFromTurboshaft(
+     CHECK(success);
+ #if V8_HOST_ARCH_WASM32
+     if (turboshaft::WritesWasm(wrapper_info.code_kind)) {
+-      return turboshaft::FinishSharedWasmFunction(&info);
++      return turboshaft::FinishWasmModuleFunction(&info);
+     }
+ #endif  // V8_HOST_ARCH_WASM32
+ 
+@@ -3303,7 +3303,7 @@ wasm::WasmCompilationResult Pipeline::GenerateWasmCode(
+ #if V8_HOST_ARCH_WASM32
+   if (turboshaft::WritesWasm(info.code_kind())) {
+     wasm::WasmCompilationResult result =
+-        turboshaft::FinishSharedWasmFunction(&info);
++        turboshaft::FinishWasmModuleFunction(&info);
+     result.inlining_positions = SerializeInliningPositions(inlining_positions);
+     return result;
+   }
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index ec5300112e20..5dc348529f1d 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -1908,7 +1908,9 @@ DEFINE_BOOL(wasm_async_compilation, true,
+ DEFINE_NEG_IMPLICATION(single_threaded, wasm_async_compilation)
+ DEFINE_BOOL(wasm_test_streaming, false,
+             "use streaming compilation instead of async compilation for tests")
+-DEFINE_BOOL(wasm_native_module_cache, true, "enable the native module cache")
++// On a WebAssembly host, only the thread that loaded a function can call it.
++DEFINE_NATIVE_CODE_BOOL(wasm_native_module_cache, true,
++                        "enable the native module cache")
+ // The actual value used at runtime is clamped to kV8MaxWasmMemory{32,64}Pages.
+ DEFINE_UINT(wasm_max_mem_pages, kMaxUInt32,
+             "maximum number of 64KiB memory pages per wasm memory")
+diff --git a/deps/v8/src/wasm/wasm-engine.cc b/deps/v8/src/wasm/wasm-engine.cc
+index 5e3b75b78ee0..6c71b6721578 100644
+--- a/deps/v8/src/wasm/wasm-engine.cc
++++ b/deps/v8/src/wasm/wasm-engine.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "src/wasm/wasm-engine.h"
+ 
++#include <numeric>
+ #include <optional>
+ 
+ #include "src/base/hashing.h"
+@@ -1056,9 +1057,34 @@ DirectHandle<Script> CreateWasmScript(
+ }
+ }  // namespace
+ 
++#if V8_HOST_ARCH_WASM32
++std::shared_ptr<NativeModule> WasmEngine::CopyWithoutCode(
++    const NativeModule* native_module) {
++  std::shared_ptr<const WasmModule> module = native_module->shared_module();
++  size_t code_size_estimate =
++      WasmCodeManager::EstimateNativeModuleCodeSize(module.get());
++  std::vector<int> functions(module->num_declared_functions);
++  std::iota(functions.begin(), functions.end(), module->num_imported_functions);
++  std::shared_ptr<NativeModule> copy = NewUnownedNativeModule(
++      native_module->enabled_features(),
++      native_module->compilation_state()->detected_features(),
++      native_module->compile_imports(), std::move(module), code_size_estimate);
++  copy->SetWireBytes(base::OwnedCopyOf(native_module->wire_bytes()));
++  // As DeserializeNativeModule() does, with all functions left to compile.
++  copy->compilation_state()->set_compilation_id(-2);
++  copy->compilation_state()->InitializeAfterDeserialization(
++      base::VectorOf(functions), {});
++  return copy;
++}
++#endif  // V8_HOST_ARCH_WASM32
++
+ DirectHandle<WasmModuleObject> WasmEngine::ImportNativeModule(
+     Isolate* isolate, std::shared_ptr<NativeModule> shared_native_module,
+     base::Vector<const char> source_url) {
++#if V8_HOST_ARCH_WASM32
++  // The caller keeps its reference, and may use it for other isolates.
++  shared_native_module = CopyWithoutCode(shared_native_module.get());
++#endif  // V8_HOST_ARCH_WASM32
+   NativeModule* native_module = shared_native_module.get();
+   ModuleWireBytes wire_bytes(native_module->wire_bytes());
+   DirectHandle<Script> script =
+diff --git a/deps/v8/src/wasm/wasm-engine.h b/deps/v8/src/wasm/wasm-engine.h
+index 7bb3bd1ea16e..661303cd0e77 100644
+--- a/deps/v8/src/wasm/wasm-engine.h
++++ b/deps/v8/src/wasm/wasm-engine.h
+@@ -232,6 +232,14 @@ class V8_EXPORT_PRIVATE WasmEngine {
+ 
+   void LeaveDebuggingForIsolate(Isolate* isolate);
+ 
++#if V8_HOST_ARCH_WASM32
++  // Returns the same module without its code, which belongs to the thread of the
++  // one isolate that compiled it. No other isolate may have a reference to the
++  // original, since the last one frees the code.
++  std::shared_ptr<NativeModule> CopyWithoutCode(
++      const NativeModule* native_module);
++#endif  // V8_HOST_ARCH_WASM32
++
+   // Imports the shared part of a module from a different Context/Isolate using
+   // the the same engine, recreating a full module object in the given Isolate.
+   DirectHandle<WasmModuleObject> ImportNativeModule(
+diff --git a/deps/v8/src/wasm/wasm-import-wrapper-cache.cc b/deps/v8/src/wasm/wasm-import-wrapper-cache.cc
+index 5349946ca832..0ff185692015 100644
+--- a/deps/v8/src/wasm/wasm-import-wrapper-cache.cc
++++ b/deps/v8/src/wasm/wasm-import-wrapper-cache.cc
+@@ -13,6 +13,7 @@
+ #include "src/wasm/compilation-environment-inl.h"
+ #include "src/wasm/function-compiler.h"
+ #include "src/wasm/std-object-sizes.h"
++#include "src/wasm/wasm-chunk-loader.h"
+ #include "src/wasm/wasm-code-manager.h"
+ #include "src/wasm/wasm-code-pointer-table-inl.h"
+ #include "src/wasm/wasm-engine.h"
+@@ -37,6 +38,11 @@ WasmWrapperHandle::WasmWrapperHandle(Address addr, uint64_t signature_hash)
+ WasmWrapperHandle::~WasmWrapperHandle() {
+   WasmCode* wasm_code = code_.load(std::memory_order_acquire);
+   if (wasm_code) {
++#if V8_HOST_ARCH_WASM32
++    // This is the thread that has loaded the wrapper. The one that frees it may
++    // be another.
++    UnloadWasmCode(wasm_code);
++#endif
+     bool should_free = wasm_code->DecRef();
+     USE(should_free);
+     DCHECK(!should_free);
+diff --git a/deps/v8/src/wasm/wasm-import-wrapper-cache.h b/deps/v8/src/wasm/wasm-import-wrapper-cache.h
+index 66a2cd4854a7..1689513de6b0 100644
+--- a/deps/v8/src/wasm/wasm-import-wrapper-cache.h
++++ b/deps/v8/src/wasm/wasm-import-wrapper-cache.h
+@@ -9,6 +9,7 @@
+ #error This header should only be included if WebAssembly is enabled.
+ #endif  // !V8_ENABLE_WEBASSEMBLY
+ 
++#include "src/execution/isolate.h"
+ #include "src/wasm/wasm-wrapper-cache.h"
+ 
+ namespace v8::internal::wasm {
+@@ -27,6 +28,11 @@ struct ImportWrapperCacheKey {
+   const CanonicalSig* sig;
+   int expected_arity;
+   Suspend suspend;
++#if V8_HOST_ARCH_WASM32
++  // Only the thread that has loaded a wrapper can call it, so isolates don't
++  // share them.
++  Isolate* isolate = Isolate::Current();
++#endif
+ 
+   class Hash {
+    public:

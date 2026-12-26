@@ -17,6 +17,7 @@
 
 #if V8_HOST_ARCH_WASM32
 
+#include <errno.h>
 #include <string.h>
 #include <sys/tmap.h>
 
@@ -65,14 +66,13 @@ base::OwnedVector<uint8_t> MakeModule(const WasmCode* code) {
 }
 
 void Load(WasmCode* code) {
-  static base::LazyMutex mutex = LAZY_MUTEX_INITIALIZER;
-  base::MutexGuard guard(mutex.Pointer());
-  if (base::AsAtomic32::Acquire_Load(SlotOf(code)) != 0) return;
-  Address slot = wasm_chunk::LoadForAllThreads(MakeModule(code).as_vector(), 1);
+  if (*SlotOf(code) != 0) return;
+  Address slot = wasm_chunk::LoadForIsolate(Isolate::Current(),
+                                            MakeModule(code).as_vector(), 1);
   if (slot == kNullAddress) {
     FATAL("can't load WebAssembly function %d", code->index());
   }
-  base::AsAtomic32::Release_Store(SlotOf(code), static_cast<uint32_t>(slot));
+  *SlotOf(code) = static_cast<uint32_t>(slot);
 }
 
 }  // namespace
@@ -115,7 +115,11 @@ void UnloadWasmCode(WasmCode* code) {
     case WasmCode::kWasmFunction:
     case WasmCode::kWasmToJsWrapper:
       if (uint32_t slot = *SlotOf(code)) {
-        tunmap(reinterpret_cast<tmap_slot>(slot), 1, 0);
+        // When a debugger has replaced a function, another isolate's thread may
+        // get to free it, and can't. The kernel does once the owner exits.
+        CHECK(tunmap(reinterpret_cast<tmap_slot>(slot), 1, 0) == 0 ||
+              errno == EPERM);
+        *SlotOf(code) = 0;
       }
       break;
     default:

@@ -49,11 +49,12 @@ void WriteModule(wasm::WasmModuleBuilder* builder, wasm::ZoneBuffer* module,
   builder->WriteTo(module, code_offsets);
 }
 
-namespace {
-
-Address Load(base::Vector<const uint8_t> module, size_t count, int flags) {
+Address LoadForIsolate(Isolate* isolate, base::Vector<const uint8_t> module,
+                       size_t count) {
+  CheckThread(isolate);
+  isolate->set_wasm_chunk_thread_id(ThreadId::Current());
   tmap_slot slot =
-      tmap(nullptr, count, flags, -1,
+      tmap(nullptr, count, TMAP_THREAD, -1,
            static_cast<off_t>(reinterpret_cast<uintptr_t>(module.begin())),
            module.size(), 0);
   if (v8_flags.dump_wasm_chunks) {
@@ -69,19 +70,6 @@ Address Load(base::Vector<const uint8_t> module, size_t count, int flags) {
   // The kernel has more slots than this.
   CHECK_LT(reinterpret_cast<Address>(slot), kFirstCodeAddress);
   return reinterpret_cast<Address>(slot);
-}
-
-}  // namespace
-
-Address LoadForAllThreads(base::Vector<const uint8_t> module, size_t count) {
-  return Load(module, count, TMAP_NOWAIT);
-}
-
-Address LoadForIsolate(Isolate* isolate, base::Vector<const uint8_t> module,
-                       size_t count) {
-  CheckThread(isolate);
-  isolate->set_wasm_chunk_thread_id(ThreadId::Current());
-  return Load(module, count, TMAP_THREAD);
 }
 
 void CheckThread(Isolate* isolate) {

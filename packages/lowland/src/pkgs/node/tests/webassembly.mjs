@@ -62,7 +62,7 @@ for (const [name, last, above] of [
   assert.throws(() => truncate[name](above), WebAssembly.RuntimeError, `${name}(${above})`);
 }
 
-// Threads share the module and what has been compiled of it.
+// A Worker compiles the functions of a module that it gets for itself.
 const worker = new Worker(
   `const { parentPort, workerData } = require("node:worker_threads");
   const env = { twice: (x) => 2 * x + 1 };
@@ -72,6 +72,101 @@ const worker = new Worker(
 );
 assert.deepEqual(await once(worker, "message"), [1]);
 await once(worker, "exit");
+// The Worker's functions are gone, and this thread's aren't.
+assert.equal(sum(0, 16), 20);
+
+// work() adds up mix(i) for each i below $end that it is the first to take
+// from the counter at 0. Then it adds that to the sum at 8, under the lock at 4.
+// (module
+//   (import "env" "memory" (memory 1 16 shared))
+//   (import "env" "note" (func $note (param i32)))
+//   (func $mix (param $x i32) (result i32)
+//     (i32.rem_u (i32.add (i32.mul (local.get $x) (i32.const 31)) (i32.const 7)) (i32.const 1009)))
+//   (func (export "work") (param $end i32) (result i32) (local $i i32) (local $sum i32) (local $n i32)
+//     (block $done (loop $next
+//       (br_if $done (i32.ge_u (local.tee $i (i32.atomic.rmw.add (i32.const 0) (i32.const 1))) (local.get $end)))
+//       (local.set $sum (i32.add (local.get $sum) (call $mix (local.get $i))))
+//       (local.set $n (i32.add (local.get $n) (i32.const 1)))
+//       (br $next)))
+//     (block $locked (loop $try
+//       (br_if $locked (i32.eqz (i32.atomic.rmw.cmpxchg (i32.const 4) (i32.const 0) (i32.const 1))))
+//       (drop (memory.atomic.wait32 (i32.const 4) (i32.const 1) (i64.const -1)))
+//       (br $try)))
+//     (i32.store (i32.const 8) (i32.add (i32.load (i32.const 8)) (local.get $sum)))
+//     (i32.atomic.store (i32.const 4) (i32.const 0))
+//     (drop (memory.atomic.notify (i32.const 4) (i32.const 1)))
+//     (call $note (local.get $n))
+//     (local.get $n))
+//   (func $spin (param $at i32) (param $value i32) (local $tries i32)
+//     (loop $next
+//       (br_if $next (i32.and
+//         (i32.ne (i32.atomic.load (local.get $at)) (local.get $value))
+//         (i32.lt_u (local.tee $tries (i32.add (local.get $tries) (i32.const 1))) (i32.const 100000000))))))
+//   (func (export "take_turns") (param $turn i32)
+//     (drop (i32.atomic.rmw.add (i32.const 12) (i32.const 1)))
+//     (call $spin (i32.const 12) (i32.const 2))
+//     (call $spin (i32.const 16) (local.get $turn))
+//     (call $note (call $mix (i32.const 1)))
+//     (i32.atomic.store (i32.const 16) (i32.const 1))))
+const threaded = await WebAssembly.compile(
+  Buffer.from(
+    "AGFzbQEAAAABDwNgAX8AYAF/AX9gAn9/AAIbAgNlbnYGbWVtb3J5AgMBEANlbnYEbm90ZQAAAwUEAQIAAQcVAgp0" +
+      "YWtlX3R1cm5zAAMEd29yawAECscBBA4AIABBH2xBB2pB8QdwCyABAX8DQCAA/hACACABRyACQQFqIgJBgMLXL0lx" +
+      "DQALCyUAQQxBAf4eAgAaQQxBAhACQRAgABACQQEQARAAQRBBAf4XAgALbwEDfwJAA0BBAEEB/h4CACIBIABPDQEg" +
+      "AiABEAFqIQIgA0EBaiEDDAALCwJAA0BBBEEAQQH+SAIARQ0BQQRBAUJ//gECABoMAAsLQQhBCCgCACACajYCAEEE" +
+      "QQD+FwIAQQRBAf4AAgAaIAMQACADCw==",
+    "base64",
+  ),
+);
+
+// Two threads that run at the same time and don't enter the kernel call the same
+// functions for the first time, one after the other.
+const turns = new WebAssembly.Memory({ initial: 1, maximum: 16, shared: true });
+const second = new Worker(
+  `const { parentPort, workerData } = require("node:worker_threads");
+  const { memory, module } = workerData;
+  let noted;
+  const env = { memory, note: (x) => (noted = x) };
+  const { take_turns } = new WebAssembly.Instance(module, { env }).exports;
+  parentPort.postMessage("ready");
+  take_turns(1);
+  parentPort.postMessage(noted);`,
+  { eval: true, workerData: { memory: turns, module: threaded } },
+);
+let noted;
+const env = { memory: turns, note: (x) => (noted = x) };
+const { take_turns } = new WebAssembly.Instance(threaded, { env }).exports;
+await once(second, "message");
+const answer = once(second, "message");
+take_turns(0);
+assert.equal(noted, 38);
+assert.deepEqual(await answer, [38]);
+
+const shared = new WebAssembly.Memory({ initial: 1, maximum: 16, shared: true });
+const end = 300000;
+const counts = await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    const worker = new Worker(
+      `const { parentPort, workerData } = require("node:worker_threads");
+      const { memory, module, end } = workerData;
+      let noted;
+      const env = { memory, note: (count) => (noted = count) };
+      const { work } = new WebAssembly.Instance(module, { env }).exports;
+      parentPort.postMessage([work(end), noted]);`,
+      { eval: true, workerData: { memory: shared, module: threaded, end } },
+    );
+    const [[count, noted]] = await once(worker, "message");
+    assert.equal(count, noted);
+    return count;
+  }),
+);
+assert.equal(
+  counts.reduce((a, b) => a + b),
+  end,
+);
+let mixed = 0;
+for (let i = 0; i < end; i++) mixed += (31 * i + 7) % 1009;
+assert.equal(new Int32Array(shared.buffer)[2], mixed);
 
 // fetch() parses HTTP with a WebAssembly module.
 const server = http.createServer(async (request, response) => {

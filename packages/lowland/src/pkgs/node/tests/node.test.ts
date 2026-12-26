@@ -76,9 +76,12 @@ test("contexts that nothing refers to are freed", async (t) => {
 
 test("WebAssembly works, with fetch(), which needs it", async (t) => {
   const guest = await start(t);
-  const { status, stderr } = await guest.run(["node", "/webassembly.mjs"]);
-  assert.equal(new TextDecoder().decode(stderr), "");
-  assert.equal(status.code, 0);
+  // With the flag, V8 frees functions as soon as it can, on any thread.
+  for (const flags of [[], ["--stress-wasm-code-gc"]]) {
+    const { status, stderr } = await guest.run(["node", ...flags, "/webassembly.mjs"]);
+    assert.equal(new TextDecoder().decode(stderr), "");
+    assert.equal(status.code, 0);
+  }
 });
 
 test("a TypeScript file runs", async (t) => {

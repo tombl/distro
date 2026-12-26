@@ -34,11 +34,9 @@ void WriteModule(wasm::WasmModuleBuilder* builder, wasm::ZoneBuffer* module,
 // Slots are smaller than this, and addresses of code aren't.
 constexpr Address kFirstCodeAddress = 0x100000;
 
-// These load a module with {count} functions into consecutive slots and return
-// the first, or 0. Each thread that has the module takes engine memory for it.
-Address LoadForAllThreads(base::Vector<const uint8_t> module, size_t count);
-// Only this thread, which is the isolate's, can call the functions. They have to
-// be unloaded with UnloadWithCode().
+// Loads a module with {count} functions into consecutive slots and returns the
+// first, or 0. Only this thread, which is the isolate's, can call the functions
+// and unload them.
 Address LoadForIsolate(Isolate* isolate, base::Vector<const uint8_t> module,
                        size_t count);
 

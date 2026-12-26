@@ -3400,7 +3400,7 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
   return code;
 }
 
-wasm::WasmCompilationResult FinishSharedWasmFunction(
+wasm::WasmCompilationResult FinishWasmModuleFunction(
     OptimizedCompilationInfo* info) {
   std::unique_ptr<WasmFunction> f(
       static_cast<WasmFunction*>(info->wasm().function.release()));
