@@ -1,0 +1,279 @@
+Has a file system go to the background in a function, as a child of clone()
+can't return into the code that called it. fuse_main() does so by itself.
+fuse_daemonize() promises to return in the child, so wasm32 doesn't have it:
+what calls it fails to build, rather than when it runs.
+
+diff --git a/include/fuse_common.h b/include/fuse_common.h
+index b693459..e5b1a39 100644
+--- a/include/fuse_common.h
++++ b/include/fuse_common.h
+@@ -778,6 +778,7 @@ struct fuse_conn_info_opts* fuse_parse_conn_info_opts(struct fuse_args *args);
+ void fuse_apply_conn_info_opts(struct fuse_conn_info_opts *opts,
+ 			  struct fuse_conn_info *conn);
+ 
++#ifndef __wasm__
+ /**
+  * Go into the background
+  *
+@@ -785,6 +786,7 @@ void fuse_apply_conn_info_opts(struct fuse_conn_info_opts *opts,
+  * @return 0 on success, -1 on failure
+  */
+ int fuse_daemonize(int foreground);
++#endif
+ 
+ /**
+  * Get the version of the library
+diff --git a/lib/helper.c b/lib/helper.c
+index 357a0b6..aec85b4 100644
+--- a/lib/helper.c
++++ b/lib/helper.c
+@@ -16,6 +16,7 @@
+ #include "fuse_opt.h"
+ #include "fuse_lowlevel.h"
+ #include "mount_util.h"
++#include "util.h"
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -250,10 +251,83 @@ int fuse_parse_cmdline_30(struct fuse_args *args,
+ 	return rc;
+ }
+ 
++/* Leave the caller's session, and tell it that the daemon runs */
++static int detach(int waiter[2])
++{
++	int nullfd;
++	char completed;
++
++	close(waiter[0]);
++	waiter[0] = -1;
++
++	if (setsid() == -1) {
++		perror("fuse_daemonize: setsid");
++		close(waiter[1]);
++		return -1;
++	}
++
++	(void) chdir("/");
++
++	nullfd = open("/dev/null", O_RDWR, 0);
++	if (nullfd != -1) {
++		(void) dup2(nullfd, 0);
++		(void) dup2(nullfd, 1);
++		(void) dup2(nullfd, 2);
++		if (nullfd > 2)
++			close(nullfd);
++	}
++
++	/* Propagate completion of daemon initialization */
++	completed = 1;
++	(void) write(waiter[1], &completed, sizeof(completed));
++	close(waiter[1]);
++	waiter[1] = -1;
++	return 0;
++}
++
++#ifdef __wasm__
++struct daemon {
++	int waiter[2];
++	int (*run)(void *arg);
++	void *arg;
++};
++
++static int daemon_main(void *arg)
++{
++	struct daemon *daemon = arg;
++
++	if (detach(daemon->waiter) == -1)
++		return 5;
++	return daemon->run(daemon->arg);
++}
++
++/*
++ * What fuse_daemonize() does where a function can return twice. Here the
++ * daemon goes on in run(), and this only returns if it could not start.
++ */
++static int run_daemon(int (*run)(void *arg), void *arg)
++{
++	struct daemon daemon = { .run = run, .arg = arg };
++	char completed;
++
++	if (pipe(daemon.waiter)) {
++		perror("fuse: pipe");
++		return -1;
++	}
++	if (fuse_start_child(daemon_main, &daemon, 8 * 1024 * 1024) == -1) {
++		perror("fuse: clone");
++		close(daemon.waiter[0]);
++		close(daemon.waiter[1]);
++		return -1;
++	}
++	close(daemon.waiter[1]);
++	(void) read(daemon.waiter[0], &completed, sizeof(completed));
++	_exit(0);
++}
++#else
+ int fuse_daemonize(int foreground)
+ {
+ 	if (!foreground) {
+-		int nullfd;
+ 		int waiter[2];
+ 		char completed;
+ 
+@@ -274,9 +348,7 @@ int fuse_daemonize(int foreground)
+ 			return -1;
+ 		case 0:
+ 			/* child */
+-			close(waiter[0]);
+-			waiter[0] = -1;
+-			break;
++			return detach(waiter);
+ 		default:
+ 			/* parent */
+ 			(void) read(waiter[0], &completed, sizeof(completed));
+@@ -284,35 +356,59 @@ int fuse_daemonize(int foreground)
+ 			close(waiter[1]);
+ 			_exit(0);
+ 		}
+-
+-		if (setsid() == -1) {
+-			perror("fuse_daemonize: setsid");
+-			close(waiter[1]);
+-			return -1;
+-		}
+-
+-		(void) chdir("/");
+-
+-		nullfd = open("/dev/null", O_RDWR, 0);
+-		if (nullfd != -1) {
+-			(void) dup2(nullfd, 0);
+-			(void) dup2(nullfd, 1);
+-			(void) dup2(nullfd, 2);
+-			if (nullfd > 2)
+-				close(nullfd);
+-		}
+-
+-		/* Propagate completion of daemon initialization */
+-		completed = 1;
+-		(void) write(waiter[1], &completed, sizeof(completed));
+-		close(waiter[1]);
+-		waiter[1] = -1;
+ 	} else {
+ 		(void)chdir("/");
+ 	}
+ 
+ 	return 0;
+ }
++#endif
++
++struct fuse_main_data {
++	struct fuse *fuse;
++	const struct fuse_cmdline_opts *opts;
++};
++
++/* Serve the file system until it is unmounted, and clean up */
++static int fuse_main_loop(void *arg)
++{
++	struct fuse_main_data *data = arg;
++	struct fuse *fuse = data->fuse;
++	const struct fuse_cmdline_opts *opts = data->opts;
++	struct fuse_loop_config *loop_config = NULL;
++	int res;
++
++	struct fuse_session *se = fuse_get_session(fuse);
++	if (fuse_set_signal_handlers(se) != 0) {
++		res = 6;
++		goto out;
++	}
++
++	if (opts->singlethread)
++		res = fuse_loop(fuse);
++	else {
++		loop_config = fuse_loop_cfg_create();
++		if (loop_config == NULL) {
++			res = 7;
++			goto out;
++		}
++
++		fuse_loop_cfg_set_clone_fd(loop_config, opts->clone_fd);
++
++		fuse_loop_cfg_set_idle_threads(loop_config, opts->max_idle_threads);
++		fuse_loop_cfg_set_max_threads(loop_config, opts->max_threads);
++		res = fuse_loop_mt(fuse, loop_config);
++	}
++	if (res)
++		res = 8;
++
++	fuse_remove_signal_handlers(se);
++out:
++	fuse_unmount(fuse);
++	fuse_destroy(fuse);
++	fuse_loop_cfg_destroy(loop_config);
++	return res;
++}
+ 
+ int fuse_main_real_versioned(int argc, char *argv[],
+ 			     const struct fuse_operations *op, size_t op_size,
+@@ -322,7 +418,6 @@ int fuse_main_real_versioned(int argc, char *argv[],
+ 	struct fuse *fuse;
+ 	struct fuse_cmdline_opts opts;
+ 	int res;
+-	struct fuse_loop_config *loop_config = NULL;
+ 
+ 	if (fuse_parse_cmdline(&args, &opts) != 0)
+ 		return 1;
+@@ -367,42 +462,29 @@ int fuse_main_real_versioned(int argc, char *argv[],
+ 		goto out2;
+ 	}
+ 
++	struct fuse_main_data data = { fuse, &opts };
++#ifdef __wasm__
++	if (!opts.foreground) {
++		run_daemon(fuse_main_loop, &data);
++		res = 5;
++		goto out3;
++	}
++	(void) chdir("/");
++#else
+ 	if (fuse_daemonize(opts.foreground) != 0) {
+ 		res = 5;
+ 		goto out3;
+ 	}
++#endif
+ 
+-	struct fuse_session *se = fuse_get_session(fuse);
+-	if (fuse_set_signal_handlers(se) != 0) {
+-		res = 6;
+-		goto out3;
+-	}
++	res = fuse_main_loop(&data);
++	goto out1;
+ 
+-	if (opts.singlethread)
+-		res = fuse_loop(fuse);
+-	else {
+-		loop_config = fuse_loop_cfg_create();
+-		if (loop_config == NULL) {
+-			res = 7;
+-			goto out3;
+-		}
+-
+-		fuse_loop_cfg_set_clone_fd(loop_config, opts.clone_fd);
+-
+-		fuse_loop_cfg_set_idle_threads(loop_config, opts.max_idle_threads);
+-		fuse_loop_cfg_set_max_threads(loop_config, opts.max_threads);
+-		res = fuse_loop_mt(fuse, loop_config);
+-	}
+-	if (res)
+-		res = 8;
+-
+-	fuse_remove_signal_handlers(se);
+ out3:
+ 	fuse_unmount(fuse);
+ out2:
+ 	fuse_destroy(fuse);
+ out1:
+-	fuse_loop_cfg_destroy(loop_config);
+ 	free(opts.mountpoint);
+ 	fuse_opt_free_args(&args);
+ 	return res;

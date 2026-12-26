@@ -1,0 +1,65 @@
+Leaves out CUSE on wasm32, whose set-up also returns in a forked child.
+Lowland's kernel has no CUSE either.
+
+diff --git a/include/meson.build b/include/meson.build
+index bf67197..4e52f9b 100644
+--- a/include/meson.build
++++ b/include/meson.build
+@@ -1,4 +1,7 @@
+ libfuse_headers = [ 'fuse.h', 'fuse_common.h', 'fuse_lowlevel.h',
+-	            'fuse_opt.h', 'cuse_lowlevel.h', 'fuse_log.h' ]
++	            'fuse_opt.h', 'fuse_log.h' ]
++if host_machine.cpu_family() != 'wasm32'
++   libfuse_headers += [ 'cuse_lowlevel.h' ]
++endif
+ 
+ install_headers(libfuse_headers, subdir: 'fuse3')
+diff --git a/lib/fuse_lowlevel.c b/lib/fuse_lowlevel.c
+index 00c2815..78bc52f 100644
+--- a/lib/fuse_lowlevel.c
++++ b/lib/fuse_lowlevel.c
+@@ -3474,7 +3474,12 @@ static struct {
+ 	[FUSE_COPY_FILE_RANGE_64] = { do_copy_file_range_64, "COPY_FILE_RANGE_64" },
+ 	[FUSE_LSEEK]	   = { do_lseek,       "LSEEK"	     },
+ 	[FUSE_STATX]	   = { do_statx,       "STATX"	     },
++#ifdef __wasm32__
++	/* No CUSE, but FUSE_MAXOP needs the entry */
++	[CUSE_INIT]	   = { NULL,	       "CUSE_INIT"   },
++#else
+ 	[CUSE_INIT]	   = { cuse_lowlevel_init, "CUSE_INIT"   },
++#endif
+ };
+ 
+ static struct {
+@@ -3530,7 +3535,11 @@ static struct {
+ 	[FUSE_COPY_FILE_RANGE_64]	= { _do_copy_file_range_64, "COPY_FILE_RANGE_64" },
+ 	[FUSE_LSEEK]		= { _do_lseek,		"LSEEK" },
+ 	[FUSE_STATX]		= { _do_statx,		"STATX" },
++#ifdef __wasm32__
++	[CUSE_INIT]		= { NULL,		"CUSE_INIT" },
++#else
+ 	[CUSE_INIT]		= { _cuse_lowlevel_init, "CUSE_INIT" },
++#endif
+ };
+ 
+ /*
+diff --git a/lib/meson.build b/lib/meson.build
+index fcd9574..b8a1144 100644
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -1,9 +1,14 @@
+ libfuse_sources = ['fuse.c', 'fuse_i.h', 'fuse_loop.c', 'fuse_loop_mt.c',
+                    'fuse_lowlevel.c', 'fuse_misc.h', 'fuse_opt.c',
+-                   'fuse_signals.c', 'buffer.c', 'cuse_lowlevel.c',
++                   'fuse_signals.c', 'buffer.c',
+                    'helper.c', 'modules/subdir.c', 'mount_util.c',
+                    'fuse_log.c', 'compat.c', 'util.c', 'util.h' ]
+ 
++# cuse_lowlevel_setup() returns in a forked child.
++if host_machine.cpu_family() != 'wasm32'
++   libfuse_sources += [ 'cuse_lowlevel.c' ]
++endif
++
+ if host_machine.system().startswith('linux')
+    libfuse_sources += [ 'mount.c' ]
+ else

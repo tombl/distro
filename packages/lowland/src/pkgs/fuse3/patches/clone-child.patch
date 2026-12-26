@@ -1,0 +1,392 @@
+Runs mount, umount and a check as another user with clone(), as wasm32 has no
+fork(). Mounting and unmounting had three copies of the same child.
+
+diff --git a/lib/mount_util.c b/lib/mount_util.c
+index 9a02745..4cb7a7c 100644
+--- a/lib/mount_util.c
++++ b/lib/mount_util.c
+@@ -11,6 +11,7 @@
+ #include "fuse_config.h"
+ #include "mount_util.h"
+ #include "fuse_log.h"
++#include "util.h"
+ 
+ #include <stdio.h>
+ #include <unistd.h>
+@@ -99,21 +100,39 @@ static int unsafe_operand(const char *value)
+ 	return value == NULL || value[0] == '-';
+ }
+ 
+-static int add_mount(const char *progname, const char *fsname,
+-		       const char *mnt, const char *type, const char *opts)
++struct mount_command {
++	const char *progname;
++	const char *const *argv;
++	const sigset_t *mask;
++};
++
++static int exec_mount_command(void *arg)
++{
++	const struct mount_command *cmd = arg;
++	char *env = NULL;
++
++	sigprocmask(SIG_SETMASK, cmd->mask, NULL);
++
++	if (setuid(geteuid()) == -1) {
++		fprintf(stderr, "%s: setuid: %s\n", cmd->progname,
++			strerror(errno));
++		return 1;
++	}
++
++	execve(cmd->argv[0], (char *const *) cmd->argv, &env);
++	fprintf(stderr, "%s: failed to execute %s: %s\n", cmd->progname,
++		cmd->argv[0], strerror(errno));
++	return 1;
++}
++
++/* Run mount(8) or umount(8) as the effective user, and wait for it. */
++static int run_mount_command(const char *progname, const char *const *argv)
+ {
+ 	int res;
+ 	int status;
+ 	sigset_t blockmask;
+ 	sigset_t oldmask;
+-
+-	if (unsafe_operand(fsname) || unsafe_operand(mnt) ||
+-	    unsafe_operand(type) || unsafe_operand(opts)) {
+-		fuse_log(FUSE_LOG_DEBUG,
+-			"%s: option-like mount argument, skipping mtab update\n",
+-			progname);
+-		return 0;
+-	}
++	struct mount_command cmd = { progname, argv, &oldmask };
+ 
+ 	sigemptyset(&blockmask);
+ 	sigaddset(&blockmask, SIGCHLD);
+@@ -123,35 +142,11 @@ static int add_mount(const char *progname, const char *fsname,
+ 		return -1;
+ 	}
+ 
+-	res = fork();
++	res = fuse_start_child(exec_mount_command, &cmd, 64 * 1024);
+ 	if (res == -1) {
+ 		fprintf(stderr, "%s: fork: %s\n", progname, strerror(errno));
+ 		goto out_restore;
+ 	}
+-	if (res == 0) {
+-		char *env = NULL;
+-
+-		sigprocmask(SIG_SETMASK, &oldmask, NULL);
+-
+-		if(setuid(geteuid()) == -1) {
+-			fprintf(stderr, "%s: setuid: %s\n", progname, strerror(errno));
+-			res = -1;
+-			goto out_restore;
+-		}
+-
+-		/*
+-		 * fsname comes from -ofsname=, so it can start with '-'. The
+-		 * setuid() above raises the real uid to 0, so mount(8) is not
+-		 * in restricted mode either. Terminate the options with "--"
+-		 * to keep it from parsing the operands as further options.
+-		 */
+-		execle("/bin/mount", "/bin/mount", "--no-canonicalize", "-i",
+-		       "-f", "-t", type, "-o", opts, "--", fsname, mnt, NULL,
+-		       &env);
+-		fprintf(stderr, "%s: failed to execute /bin/mount: %s\n",
+-			progname, strerror(errno));
+-		exit(1);
+-	}
+ 	res = waitpid(res, &status, 0);
+ 	if (res == -1)
+ 		fprintf(stderr, "%s: waitpid: %s\n", progname, strerror(errno));
+@@ -165,6 +160,31 @@ static int add_mount(const char *progname, const char *fsname,
+ 	return res;
+ }
+ 
++static int add_mount(const char *progname, const char *fsname,
++		       const char *mnt, const char *type, const char *opts)
++{
++	/*
++	 * fsname comes from -ofsname=, so it can start with '-'. The setuid()
++	 * of the command raises the real uid to 0, so mount(8) is not in
++	 * restricted mode either. Terminate the options with "--" to keep it
++	 * from parsing the operands as further options.
++	 */
++	const char *const argv[] = {
++		"/bin/mount", "--no-canonicalize", "-i", "-f", "-t", type,
++		"-o", opts, "--", fsname, mnt, NULL
++	};
++
++	if (unsafe_operand(fsname) || unsafe_operand(mnt) ||
++	    unsafe_operand(type) || unsafe_operand(opts)) {
++		fuse_log(FUSE_LOG_DEBUG,
++			"%s: option-like mount argument, skipping mtab update\n",
++			progname);
++		return 0;
++	}
++
++	return run_mount_command(progname, argv);
++}
++
+ int fuse_mnt_add_mount(const char *progname, const char *fsname,
+ 		       const char *mnt, const char *type, const char *opts)
+ {
+@@ -176,58 +196,14 @@ int fuse_mnt_add_mount(const char *progname, const char *fsname,
+ 
+ static int exec_umount(const char *progname, const char *rel_mnt, int lazy)
+ {
+-	int res;
+-	int status;
+-	sigset_t blockmask;
+-	sigset_t oldmask;
+-
+-	sigemptyset(&blockmask);
+-	sigaddset(&blockmask, SIGCHLD);
+-	res = sigprocmask(SIG_BLOCK, &blockmask, &oldmask);
+-	if (res == -1) {
+-		fprintf(stderr, "%s: sigprocmask: %s\n", progname, strerror(errno));
+-		return -1;
+-	}
+-
+-	res = fork();
+-	if (res == -1) {
+-		fprintf(stderr, "%s: fork: %s\n", progname, strerror(errno));
+-		goto out_restore;
+-	}
+-	if (res == 0) {
+-		char *env = NULL;
+-
+-		sigprocmask(SIG_SETMASK, &oldmask, NULL);
+-
+-		if(setuid(geteuid()) == -1) {
+-			fprintf(stderr, "%s: setuid: %s\n", progname, strerror(errno));
+-			res = -1;
+-			goto out_restore;
+-		}
+-
+-		if (lazy) {
+-			execle("/bin/umount", "/bin/umount", "-i", "-l",
+-			       "--", rel_mnt, NULL, &env);
+-		} else {
+-			execle("/bin/umount", "/bin/umount", "-i",
+-			       "--", rel_mnt, NULL, &env);
+-		}
+-		fprintf(stderr, "%s: failed to execute /bin/umount: %s\n",
+-			progname, strerror(errno));
+-		exit(1);
+-	}
+-	res = waitpid(res, &status, 0);
+-	if (res == -1)
+-		fprintf(stderr, "%s: waitpid: %s\n", progname, strerror(errno));
+-
+-	if (status != 0) {
+-		res = -1;
+-	}
+-
+- out_restore:
+-	sigprocmask(SIG_SETMASK, &oldmask, NULL);
+-	return res;
++	const char *const argv[] = {
++		"/bin/umount", "-i", "--", rel_mnt, NULL
++	};
++	const char *const lazy_argv[] = {
++		"/bin/umount", "-i", "-l", "--", rel_mnt, NULL
++	};
+ 
++	return run_mount_command(progname, lazy ? lazy_argv : argv);
+ }
+ 
+ int fuse_mnt_umount(const char *progname, const char *abs_mnt,
+@@ -252,54 +228,15 @@ int fuse_mnt_umount(const char *progname, const char *abs_mnt,
+ 
+ static int remove_mount(const char *progname, const char *mnt)
+ {
+-	int res;
+-	int status;
+-	sigset_t blockmask;
+-	sigset_t oldmask;
++	const char *const argv[] = {
++		"/bin/umount", "--no-canonicalize", "-i", "--fake", "--",
++		mnt, NULL
++	};
+ 
+ 	if (unsafe_operand(mnt))
+ 		return 0;
+ 
+-	sigemptyset(&blockmask);
+-	sigaddset(&blockmask, SIGCHLD);
+-	res = sigprocmask(SIG_BLOCK, &blockmask, &oldmask);
+-	if (res == -1) {
+-		fprintf(stderr, "%s: sigprocmask: %s\n", progname, strerror(errno));
+-		return -1;
+-	}
+-
+-	res = fork();
+-	if (res == -1) {
+-		fprintf(stderr, "%s: fork: %s\n", progname, strerror(errno));
+-		goto out_restore;
+-	}
+-	if (res == 0) {
+-		char *env = NULL;
+-
+-		sigprocmask(SIG_SETMASK, &oldmask, NULL);
+-
+-		if(setuid(geteuid()) == -1) {
+-			fprintf(stderr, "%s: setuid: %s\n", progname, strerror(errno));
+-			res = -1;
+-			goto out_restore;
+-		}
+-
+-		execle("/bin/umount", "/bin/umount", "--no-canonicalize", "-i",
+-		       "--fake", "--", mnt, NULL, &env);
+-		fprintf(stderr, "%s: failed to execute /bin/umount: %s\n",
+-			progname, strerror(errno));
+-		exit(1);
+-	}
+-	res = waitpid(res, &status, 0);
+-	if (res == -1)
+-		fprintf(stderr, "%s: waitpid: %s\n", progname, strerror(errno));
+-
+-	if (status != 0)
+-		res = -1;
+-
+- out_restore:
+-	sigprocmask(SIG_SETMASK, &oldmask, NULL);
+-	return res;
++	return run_mount_command(progname, argv);
+ }
+ 
+ int fuse_mnt_remove_mount(const char *progname, const char *mnt)
+diff --git a/lib/util.c b/lib/util.c
+index 2914f1c..bf05c9a 100644
+--- a/lib/util.c
++++ b/lib/util.c
+@@ -7,8 +7,12 @@
+ #endif
+ 
+ #include <errno.h>
++#include <signal.h>
+ #include <stdlib.h>
+-#include <errno.h>
++#include <unistd.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ 
+ #ifndef FUSE_USE_VERSION
+ #define FUSE_USE_VERSION (FUSE_MAKE_VERSION(3, 18))
+@@ -51,3 +55,24 @@ void fuse_set_thread_name(const char *name)
+ #endif
+ }
+ 
++pid_t fuse_start_child(int (*func)(void *), void *arg, size_t stack_size)
++{
++#ifdef __wasm__
++	/* A function can't return twice, so the child starts in func. */
++	pid_t pid;
++	char *stack = malloc(stack_size);
++
++	if (stack == NULL)
++		return -1;
++	pid = clone(func, stack + stack_size, SIGCHLD, arg);
++	free(stack);	/* the child has its own */
++	return pid;
++#else
++	pid_t pid = fork();
++
++	(void)stack_size;
++	if (pid == 0)
++		_exit(func(arg));
++	return pid;
++#endif
++}
+diff --git a/lib/util.h b/lib/util.h
+index 107a2bf..38a4794 100644
+--- a/lib/util.h
++++ b/lib/util.h
+@@ -3,6 +3,8 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
++#include <stddef.h>
++#include <sys/types.h>
+ 
+ #define ROUND_UP(val, round_to) (((val) + (round_to - 1)) & ~(round_to - 1))
+ 
+@@ -14,6 +16,14 @@ struct fuse_conn_info;
+ int libfuse_strtol(const char *str, long *res);
+ void fuse_set_thread_name(const char *name);
+ 
++/**
++ * Run a function in a copy of this process, which exits with what it returns
++ *
++ * @param stack_size stack for the child, where it can't keep the caller's
++ * @return process id of the child, or -1 on failure
++ */
++pid_t fuse_start_child(int (*func)(void *), void *arg, size_t stack_size);
++
+ /**
+  * Return the low bits of a number
+  */
+diff --git a/util/fusermount.c b/util/fusermount.c
+index 11b912b..7ea56e3 100644
+--- a/util/fusermount.c
++++ b/util/fusermount.c
+@@ -1436,33 +1436,38 @@ static int send_fd(int sock_fd, int fd)
+ 	return 0;
+ }
+ 
++/* Try opening the mount point with uid and gid of the calling process. */
++static int open_as_owner(void *arg)
++{
++	const char *mnt = arg;
++	uid_t uid = getuid();
++	gid_t gid = getgid();
++	if(setresgid(gid, gid, gid) == -1) {
++		perror("fuse: can't set resgid");
++		return EXIT_FAILURE;
++	}
++	if(setresuid(uid, uid, uid) == -1) {
++		perror("fuse: can't set resuid");
++		return EXIT_FAILURE;
++	}
++
++	int fd = open(mnt, O_RDONLY);
++	if (fd == -1 && (errno == ENOTCONN || errno == ECONNABORTED))
++		return EXIT_SUCCESS;
++	else
++		return EXIT_FAILURE;
++}
++
+ /* Helper for should_auto_unmount
+  *
+  * Try opening `mnt` with uid and gid of the calling process.
+  */
+ static int check_ENOTCONN_as_owner(const char *mnt)
+ {
+-	int pid = fork();
++	int pid = fuse_start_child(open_as_owner, (void *) mnt, 64 * 1024);
+ 	if(pid == -1) {
+ 		perror("fuse: recheck_ENOTCONN_as_owner can't fork");
+ 		_exit(EXIT_FAILURE);
+-	} else if(pid == 0) {
+-		uid_t uid = getuid();
+-		gid_t gid = getgid();
+-		if(setresgid(gid, gid, gid) == -1) {
+-			perror("fuse: can't set resgid");
+-			_exit(EXIT_FAILURE);
+-		}
+-		if(setresuid(uid, uid, uid) == -1) {
+-			perror("fuse: can't set resuid");
+-			_exit(EXIT_FAILURE);
+-		}
+-
+-		int fd = open(mnt, O_RDONLY);
+-		if (fd == -1 && (errno == ENOTCONN || errno == ECONNABORTED))
+-			_exit(EXIT_SUCCESS);
+-		else
+-			_exit(EXIT_FAILURE);
+ 	} else {
+ 		int status;
+ 		int res = waitpid(pid, &status, 0);
