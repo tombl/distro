@@ -191,7 +191,7 @@ class CppEmitter {
           << "  const u32 base = raw_at - raw;\n";
       } else {
         o << "  M(u32, fp - 4) = "
-          << StackFrame::TypeToMarker(FrameType()) << ";\n"
+          << StackFrame::TypeToMarker(StackFrame::STUB) << ";\n"
           << "  const u32 raw_at = fp - 8, raw = " << raw_slots_ << ";\n"
           << "  const u32 base = raw_at - raw;\n";
       }
@@ -211,11 +211,6 @@ class CppEmitter {
     RegisterRepresentation rep;
     bool tagged() const { return rep == RegisterRepresentation::Tagged(); }
   };
-
-  StackFrame::Type FrameType() const {
-    return Builtins::KindOf(builtin_) == Builtins::BCH ? StackFrame::STUB
-                                                       : StackFrame::STUB;
-  }
 
   size_t ArgcInput() const {
     for (size_t i = 0; i < descriptor_->InputCount(); ++i) {
@@ -884,9 +879,19 @@ class CppEmitter {
           case K::kSignExtend:
             return Set(op, "(u64)(i64)(i32)" + in(0));
           case K::kSignedFloatTruncateOverflowToMin:
-            return Set(op, "v8_truncate_i32(" + in(0) + ")");
-          case K::kUnsignedFloatTruncateOverflowToMin:
-            return Set(op, "v8_truncate_u32(" + in(0) + ")");
+          case K::kUnsignedFloatTruncateOverflowToMin: {
+            bool is_signed = c.kind == K::kSignedFloatTruncateOverflowToMin;
+            std::string result =
+                (is_signed ? "v8_truncate_i32(" : "v8_truncate_u32(") + in(0) +
+                ")";
+            // These saturate, and one more than the largest integer is the
+            // smallest. The other assumptions rule out an overflow.
+            if (c.assumption == ChangeOp::Assumption::kNoAssumption) {
+              result += " + (" + in(0) +
+                        (is_signed ? " >= 0x1p31)" : " >= 0x1p32)");
+            }
+            return Set(op, result);
+          }
           case K::kJSFloatTruncate:
             return Set(op, "v8_js_truncate(" + in(0) + ")");
           case K::kBitcast:
@@ -949,11 +954,8 @@ class CppEmitter {
           body_ << "  v8_ephemeron_barrier(" << object << ", " << a << ", "
                 << V(s.value()) << ");\n";
         } else if (s.write_barrier != WriteBarrierKind::kNoWriteBarrier) {
-          body_ << "  "
-                << (s.write_barrier == WriteBarrierKind::kPointerWriteBarrier
-                        ? "v8_pointer_barrier("
-                        : "v8_barrier(")
-                << object << ", " << a << ", " << V(s.value()) << ");\n";
+          body_ << "  v8_barrier(" << object << ", " << a << ", "
+                << V(s.value()) << ");\n";
         }
         return;
       }

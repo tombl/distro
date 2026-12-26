@@ -36,6 +36,32 @@ assert.throws(() => sum(0, 65540), WebAssembly.RuntimeError);
 memory.grow(1);
 assert.equal(sum(65536, 65540), 0);
 
+// (module
+//   (func (export "i32_f32_s") (param f32) (result i32) (i32.trunc_f32_s (local.get 0)))
+//   (func (export "i32_f32_u") (param f32) (result i32) (i32.trunc_f32_u (local.get 0)))
+//   (func (export "i32_f64_s") (param f64) (result i32) (i32.trunc_f64_s (local.get 0)))
+//   (func (export "i32_f64_u") (param f64) (result i32) (i32.trunc_f64_u (local.get 0))))
+const truncate = new WebAssembly.Instance(
+  new WebAssembly.Module(
+    Buffer.from(
+      "AGFzbQEAAAABCwJgAX0Bf2ABfAF/AwUEAAABAQcxBAlpMzJfZjMyX3MAAAlpMzJfZjMyX3UAAQlpMzJfZjY0" +
+        "X3MAAglpMzJfZjY0X3UAAwoZBAUAIACoCwUAIACpCwUAIACqCwUAIACrCw==",
+      "base64",
+    ),
+  ),
+).exports;
+// The last number in the range and the first one above it. An f32 can't hold the
+// largest integers, which round up to the latter.
+for (const [name, last, above] of [
+  ["i32_f32_s", 2147483520, 2147483648],
+  ["i32_f32_u", 4294967040, 4294967296],
+  ["i32_f64_s", 2147483647.5, 2147483648],
+  ["i32_f64_u", 4294967295.5, 4294967296],
+]) {
+  assert.equal(truncate[name](last), last | 0);
+  assert.throws(() => truncate[name](above), WebAssembly.RuntimeError, `${name}(${above})`);
+}
+
 // Threads share the module and what has been compiled of it.
 const worker = new Worker(
   `const { parentPort, workerData } = require("node:worker_threads");
