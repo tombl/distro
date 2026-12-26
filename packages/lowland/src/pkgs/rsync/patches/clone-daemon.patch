@@ -1,0 +1,473 @@
+Start the daemon and its children with start_child().
+
+What followed fork() in the child becomes a function: the daemon itself, the
+server for each connection, "pre-xfer exec" and its relatives, and serving a
+module that has a "post-xfer exec", for which rsync_module() is split in two.
+
+diff --git a/clientserver.c b/clientserver.c
+index 586cc05..ce0d964 100644
+--- a/clientserver.c
++++ b/clientserver.c
+@@ -544,59 +544,68 @@ void set_env_num(const char *var, long num)
+ #endif
+ }
+ 
++struct pre_exec_args {
++	const char *cmd;
++	int *arg_fds, *error_fds;
++};
++
++static int pre_exec_child(void *arg)
++{
++	struct pre_exec_args *args = arg;
++	char buf[BIGPATHBUFLEN];
++	int arg_fd, j, len, status;
++
++	if (args->error_fds) {
++		close(args->error_fds[0]);
++		set_blocking(args->error_fds[1]);
++	}
++
++	close(args->arg_fds[1]);
++	arg_fd = args->arg_fds[0];
++	set_blocking(arg_fd);
++
++	len = read_arg_from_pipe(arg_fd, buf, BIGPATHBUFLEN);
++	if (len <= 0)
++		return 1;
++	set_env_str("RSYNC_REQUEST", buf);
++
++	for (j = 0; ; j++) {
++		len = read_arg_from_pipe(arg_fd, buf, BIGPATHBUFLEN);
++		if (len <= 0) {
++			if (!len)
++				break;
++			return 1;
++		}
++		set_envN_str("RSYNC_ARG", j, buf);
++	}
++
++	dup2(arg_fd, STDIN_FILENO);
++	close(arg_fd);
++
++	if (args->error_fds) {
++		dup2(args->error_fds[1], STDOUT_FILENO);
++		close(args->error_fds[1]);
++	}
++
++	status = shell_exec(args->cmd);
++
++	gcov_flush();
++	if (!WIFEXITED(status))
++		return 1;
++	return WEXITSTATUS(status);
++}
++
+ /* Used for "early exec", "pre-xfer exec", and the "name converter" script. */
+ static pid_t start_pre_exec(const char *cmd, int *arg_fd_ptr, int *error_fd_ptr)
+ {
+ 	int arg_fds[2], error_fds[2], arg_fd;
++	struct pre_exec_args args = { cmd, arg_fds, error_fd_ptr ? error_fds : NULL };
+ 	pid_t pid;
+ 
+-	if ((error_fd_ptr && pipe(error_fds) < 0) || pipe(arg_fds) < 0 || (pid = fork()) < 0)
++	if ((error_fd_ptr && pipe(error_fds) < 0) || pipe(arg_fds) < 0
++	 || (pid = start_child(pre_exec_child, &args)) < 0)
+ 		return (pid_t)-1;
+ 
+-	if (pid == 0) {
+-		char buf[BIGPATHBUFLEN];
+-		int j, len, status;
+-
+-		if (error_fd_ptr) {
+-			close(error_fds[0]);
+-			set_blocking(error_fds[1]);
+-		}
+-
+-		close(arg_fds[1]);
+-		arg_fd = arg_fds[0];
+-		set_blocking(arg_fd);
+-
+-		len = read_arg_from_pipe(arg_fd, buf, BIGPATHBUFLEN);
+-		if (len <= 0)
+-			_exit(1);
+-		set_env_str("RSYNC_REQUEST", buf);
+-
+-		for (j = 0; ; j++) {
+-			len = read_arg_from_pipe(arg_fd, buf, BIGPATHBUFLEN);
+-			if (len <= 0) {
+-				if (!len)
+-					break;
+-				_exit(1);
+-			}
+-			set_envN_str("RSYNC_ARG", j, buf);
+-		}
+-
+-		dup2(arg_fd, STDIN_FILENO);
+-		close(arg_fd);
+-
+-		if (error_fd_ptr) {
+-			dup2(error_fds[1], STDOUT_FILENO);
+-			close(error_fds[1]);
+-		}
+-
+-		status = shell_exec(cmd);
+-
+-		gcov_flush();
+-		if (!WIFEXITED(status))
+-			_exit(1);
+-		_exit(WEXITSTATUS(status));
+-	}
+-
+ 	if (error_fd_ptr) {
+ 		close(error_fds[1]);
+ 		*error_fd_ptr = error_fds[0];
+@@ -740,23 +749,31 @@ static struct passwd *want_all_groups(int f_out, uid_t uid)
+ }
+ #endif
+ 
++struct module_args {
++	int f_in, f_out;
++	const char *addr, *host;
++	char *module_chdir;
++	uid_t uid;
++	int set_uid, use_chroot;
++#if defined HAVE_INITGROUPS && !defined HAVE_GETGROUPLIST
++	struct passwd *pw;
++#endif
++};
++
++static int serve_module(void *arg);
++
+ static int rsync_module(int f_in, int f_out, int i, const char *addr, const char *host)
+ {
+-	int argc;
+-	char **argv, **orig_argv, **orig_early_argv, *module_chdir;
+-	char line[BIGPATHBUFLEN];
++	struct module_args args;
++	char *module_chdir;
+ #if defined HAVE_INITGROUPS && !defined HAVE_GETGROUPLIST
+ 	struct passwd *pw = NULL;
+ #endif
+ 	uid_t uid;
+ 	int set_uid;
+-	char *p, *err_msg = NULL;
++	char *p;
+ 	char *name = lp_name(i);
+ 	int use_chroot = lp_use_chroot(i); /* might be 1 (yes), 0 (no), or -1 (unset) */
+-	int ret, pre_exec_arg_fd = -1, pre_exec_error_fd = -1;
+-	int save_munge_symlinks;
+-	pid_t pre_exec_pid = 0;
+-	char *request = NULL;
+ 
+ 	set_env_str("RSYNC_MODULE_NAME", name);
+ 
+@@ -959,6 +976,18 @@ static int rsync_module(int f_in, int f_out, int i, const char *addr, const char
+ 
+ 	log_init(1);
+ 
++	args.f_in = f_in;
++	args.f_out = f_out;
++	args.addr = addr;
++	args.host = host;
++	args.module_chdir = module_chdir;
++	args.uid = uid;
++	args.set_uid = set_uid;
++	args.use_chroot = use_chroot;
++#if defined HAVE_INITGROUPS && !defined HAVE_GETGROUPLIST
++	args.pw = pw;
++#endif
++
+ #if defined HAVE_SETENV || defined HAVE_PUTENV
+ 	if ((*lp_early_exec(module_id) || *lp_prexfer_exec(module_id)
+ 	  || *lp_postxfer_exec(module_id) || *lp_name_converter(module_id))
+@@ -969,32 +998,58 @@ static int rsync_module(int f_in, int f_out, int i, const char *addr, const char
+ 		 * daemon while this process waits for the exit status and
+ 		 * runs the indicated command at that point. */
+ 		if (*lp_postxfer_exec(module_id)) {
+-			pid_t pid = fork();
++			int status;
++			pid_t pid = start_child(serve_module, &args);
+ 			if (pid < 0) {
+ 				rsyserr(FLOG, errno, "fork failed");
+ 				io_printf(f_out, "@ERROR: fork failed\n");
+ 				return -1;
+ 			}
+-			if (pid) {
+-				int status;
+-				close(f_in);
+-				if (f_out != f_in)
+-					close(f_out);
+-				if (wait_process(pid, &status, 0) < 0)
+-					status = -1;
+-				set_env_num("RSYNC_RAW_STATUS", status);
+-				if (WIFEXITED(status))
+-					status = WEXITSTATUS(status);
+-				else
+-					status = -1;
+-				set_env_num("RSYNC_EXIT_STATUS", status);
+-				if (shell_exec(lp_postxfer_exec(module_id)) < 0)
+-					status = -1;
+-				gcov_flush();
+-				_exit(status);
+-			}
++			close(f_in);
++			if (f_out != f_in)
++				close(f_out);
++			if (wait_process(pid, &status, 0) < 0)
++				status = -1;
++			set_env_num("RSYNC_RAW_STATUS", status);
++			if (WIFEXITED(status))
++				status = WEXITSTATUS(status);
++			else
++				status = -1;
++			set_env_num("RSYNC_EXIT_STATUS", status);
++			if (shell_exec(lp_postxfer_exec(module_id)) < 0)
++				status = -1;
++			gcov_flush();
++			_exit(status);
+ 		}
++	}
++#endif
+ 
++	return serve_module(&args);
++}
++
++/* Serve a module to a client that has been let in. */
++static int serve_module(void *arg)
++{
++	struct module_args *args = arg;
++	int f_in = args->f_in, f_out = args->f_out;
++	const char *addr = args->addr, *host = args->host;
++	char *name = lp_name(module_id), *module_chdir = args->module_chdir;
++	uid_t uid = args->uid;
++	int set_uid = args->set_uid, use_chroot = args->use_chroot;
++#if defined HAVE_INITGROUPS && !defined HAVE_GETGROUPLIST
++	struct passwd *pw = args->pw;
++#endif
++	int argc;
++	char **argv, **orig_argv, **orig_early_argv;
++	char line[BIGPATHBUFLEN];
++	char *p, *err_msg = NULL;
++	int ret, pre_exec_arg_fd = -1, pre_exec_error_fd = -1;
++	int save_munge_symlinks;
++	pid_t pre_exec_pid = 0;
++	char *request = NULL;
++
++#if defined HAVE_SETENV || defined HAVE_PUTENV
++	if (!getenv("RSYNC_NO_XFER_EXEC")) {
+ 		/* For early exec, fork a child process to run the indicated
+ 		 * command and wait for it to exit. */
+ 		if (*lp_early_exec(module_id)) {
+@@ -1722,20 +1777,29 @@ static void create_pid_file(void)
+ 	/* The file is left open so that the lock remains valid. It is closed in our forked child procs. */
+ }
+ 
+-/* Become a daemon, discarding the controlling terminal. */
+-static void become_daemon(void)
++static int listen_for_clients(void)
++{
++	if (rsync_port == 0 && (rsync_port = lp_rsync_port()) == 0)
++		rsync_port = RSYNC_PORT;
++	if (bind_address == NULL && *lp_bind_address())
++		bind_address = lp_bind_address();
++
++	log_init(0);
++
++	rprintf(FLOG, "rsyncd version %s starting, listening on port %d\n",
++		rsync_version(), rsync_port);
++	/* TODO: If listening on a particular address, then show that
++	 * address too.  In fact, why not just do getnameinfo on the
++	 * local address??? */
++
++	start_accept_loop(rsync_port, start_daemon);
++	return -1;
++}
++
++/* The daemon, which discards the controlling terminal. */
++static int daemon_child(UNUSED(void *arg))
+ {
+ 	int i;
+-	pid_t pid = fork();
+-
+-	if (pid) {
+-		if (pid < 0) {
+-			fprintf(stderr, "failed to fork: %s\n", strerror(errno));
+-			exit_cleanup(RERR_FILEIO);
+-		}
+-		gcov_flush();
+-		_exit(0);
+-	}
+ 
+ 	create_pid_file();
+ 
+@@ -1755,6 +1819,18 @@ static void become_daemon(void)
+ 		close(i);
+ 		open("/dev/null", O_RDWR);
+ 	}
++
++	return listen_for_clients();
++}
++
++static void become_daemon(void)
++{
++	if (start_child(daemon_child, NULL) < 0) {
++		fprintf(stderr, "failed to fork: %s\n", strerror(errno));
++		exit_cleanup(RERR_FILEIO);
++	}
++	gcov_flush();
++	_exit(0);
+ }
+ 
+ /* Inetd supplies a connected IP stream on stdin. Socket activation may also
+@@ -1841,24 +1917,9 @@ int daemon_main(void)
+ 			"  Set \"proxy protocol hosts\" to your trusted proxy's address.\n");
+ 	}
+ 
+-	if (no_detach)
+-		create_pid_file();
+-	else
++	if (!no_detach)
+ 		become_daemon();
+ 
+-	if (rsync_port == 0 && (rsync_port = lp_rsync_port()) == 0)
+-		rsync_port = RSYNC_PORT;
+-	if (bind_address == NULL && *lp_bind_address())
+-		bind_address = lp_bind_address();
+-
+-	log_init(0);
+-
+-	rprintf(FLOG, "rsyncd version %s starting, listening on port %d\n",
+-		rsync_version(), rsync_port);
+-	/* TODO: If listening on a particular address, then show that
+-	 * address too.  In fact, why not just do getnameinfo on the
+-	 * local address??? */
+-
+-	start_accept_loop(rsync_port, start_daemon);
+-	return -1;
++	create_pid_file();
++	return listen_for_clients();
+ }
+diff --git a/socket.c b/socket.c
+index 1449055..229fca4 100644
+--- a/socket.c
++++ b/socket.c
+@@ -692,9 +692,34 @@ static void sigchld_handler(UNUSED(int val))
+ }
+ 
+ 
++struct connection_args {
++	int *sp, fd;
++	int (*fn)(int, int);
++};
++
++static int connection_child(void *arg)
++{
++	struct connection_args *args = arg;
++	int i, ret;
++
++	if (pid_file_fd >= 0)
++		close(pid_file_fd);
++	for (i = 0; args->sp[i] >= 0; i++)
++		close(args->sp[i]);
++	/* Re-open log file in child before possibly giving
++	 * up privileges (see logfile_close() in start_accept_loop()). */
++	logfile_reopen();
++	ret = args->fn(args->fd, args->fd);
++	close_all();
++	gcov_flush();
++	return ret;
++}
++
++
+ void start_accept_loop(int port, int (*fn)(int, int))
+ {
+ 	struct pollfd *pfds;
++	struct connection_args args;
+ 	int *sp, nsp, i;
+ 
+ #ifdef HAVE_SIGACTION
+@@ -758,20 +783,10 @@ void start_accept_loop(int port, int (*fn)(int, int))
+ 
+ 		SIGACTION(SIGCHLD, sigchld_handler);
+ 
+-		if ((pid = fork()) == 0) {
+-			int ret;
+-			if (pid_file_fd >= 0)
+-				close(pid_file_fd);
+-			for (i = 0; sp[i] >= 0; i++)
+-				close(sp[i]);
+-			/* Re-open log file in child before possibly giving
+-			 * up privileges (see logfile_close() above). */
+-			logfile_reopen();
+-			ret = fn(fd, fd);
+-			close_all();
+-			gcov_flush();
+-			_exit(ret);
+-		} else if (pid < 0) {
++		args.sp = sp;
++		args.fd = fd;
++		args.fn = fn;
++		if ((pid = start_child(connection_child, &args)) < 0) {
+ 			rsyserr(FERROR, errno,
+ 				"could not create child server process");
+ 			close(fd);
+@@ -1045,6 +1060,24 @@ static int socketpair_tcp(int fd[2])
+ }
+ 
+ 
++struct sock_exec_args {
++	int *fd;
++	const char *prog;
++};
++
++static int sock_exec_child(void *arg)
++{
++	struct sock_exec_args *args = arg;
++
++	close(args->fd[0]);
++	if (dup2(args->fd[1], STDIN_FILENO) < 0
++	 || dup2(args->fd[1], STDOUT_FILENO) < 0) {
++		fprintf(stderr, "Failed to run \"%s\"\n", args->prog);
++		exit(1);
++	}
++	exit(shell_exec(args->prog));
++}
++
+ /* Run a program on a local tcp socket, so that we can talk to it's stdin and
+  * stdout.  This is used to fake a connection to a daemon for testing -- not
+  * for the normal case of running SSH.
+@@ -1053,6 +1086,7 @@ static int socketpair_tcp(int fd[2])
+  * stdout are attached. stderr is left attached to the original stderr. */
+ static int sock_exec(const char *prog)
+ {
++	struct sock_exec_args args;
+ 	pid_t pid;
+ 	int fd[2];
+ 
+@@ -1063,22 +1097,14 @@ static int sock_exec(const char *prog)
+ 	if (DEBUG_GTE(CMD, 1))
+ 		rprintf(FINFO, "Running socket program: \"%s\"\n", prog);
+ 
+-	pid = fork();
++	args.fd = fd;
++	args.prog = prog;
++	pid = start_child(sock_exec_child, &args);
+ 	if (pid < 0) {
+ 		rsyserr(FERROR, errno, "fork");
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	if (pid == 0) {
+-		close(fd[0]);
+-		if (dup2(fd[1], STDIN_FILENO) < 0
+-		 || dup2(fd[1], STDOUT_FILENO) < 0) {
+-			fprintf(stderr, "Failed to run \"%s\"\n", prog);
+-			exit(1);
+-		}
+-		exit(shell_exec(prog));
+-	}
+-
+ 	close(fd[1]);
+ 	return fd[0];
+ }

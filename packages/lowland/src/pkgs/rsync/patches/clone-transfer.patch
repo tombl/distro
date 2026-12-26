@@ -1,0 +1,462 @@
+Start child processes with clone() on WebAssembly, which has no fork().
+
+A call can't return twice there, so what each child does becomes a function.
+do_fork() takes it, and so does the new start_child(), which doesn't record the
+process for kill_all(). These are the children of every transfer: the remote
+shell or local server, and the receiver.
+
+diff --git a/main.c b/main.c
+index 63c35a1..531aaa4 100644
+--- a/main.c
++++ b/main.c
+@@ -173,23 +173,27 @@ pid_t wait_process(pid_t pid, int *status_ptr, int flags)
+ 	return waited_pid;
+ }
+ 
++static int shell_child(void *arg)
++{
++	const char **args = arg;
++
++	execlp(args[0], args[0], "-c", args[1], NULL);
++	return 1;
++}
++
+ int shell_exec(const char *cmd)
+ {
+ 	char *shell = getenv("RSYNC_SHELL");
++	const char *args[] = { shell, cmd };
+ 	int status;
+ 	pid_t pid;
+ 
+ 	if (!shell)
+ 		return system(cmd);
+ 
+-	if ((pid = fork()) < 0)
++	if ((pid = start_child(shell_child, args)) < 0)
+ 		return -1;
+ 
+-	if (pid == 0) {
+-		execlp(shell, shell, "-c", cmd, NULL);
+-		_exit(1);
+-	}
+-
+ 	int ret = wait_process(pid, &status, 0);
+ 	return ret < 0 ? -1 : status;
+ }
+@@ -1013,8 +1017,81 @@ static void do_server_sender(int f_in, int f_out, int argc, char *argv[])
+ }
+ 
+ 
++struct recv_child_args {
++	int f_in, f_out;
++	int *error_pipe;
++	char *local_name;
++};
++
++/* The receiver, which is the generator's child. */
++static int recv_child(void *arg)
++{
++	struct recv_child_args *args = arg;
++	int f_in = args->f_in, f_out = args->f_out;
++	int *error_pipe = args->error_pipe;
++
++	am_receiver = 1;
++	send_msgs_to_gen = am_server;
++
++	close(error_pipe[0]);
++
++	/* We can't let two processes write to the socket at one time. */
++	io_end_multiplex_out(MPLX_SWITCHING);
++	if (f_in != f_out)
++		close(f_out);
++	sock_f_out = -1;
++	f_out = error_pipe[1];
++
++	bwlimit_writemax = 0; /* receiver doesn't need to do this */
++
++	if (read_batch)
++		io_start_buffering_in(f_in);
++	io_start_multiplex_out(f_out);
++
++	recv_files(f_in, f_out, args->local_name);
++	io_flush(FULL_FLUSH);
++	handle_stats(f_in);
++
++	if (output_needs_newline) {
++		fputc('\n', stdout);
++		output_needs_newline = 0;
++	}
++
++	write_int(f_out, NDX_DONE);
++	send_msg(MSG_STATS, (char*)&stats.total_read, sizeof stats.total_read, 0);
++	if (protocol_version >= 33) {
++		char b[8];
++		SIVAL64(b, 0, stats.touched_blocks_4k);
++		send_msg(MSG_BLOCK_STATS, b, sizeof b, 0);
++	}
++	io_flush(FULL_FLUSH);
++
++	/* Handle any keep-alive packets from the post-processing work
++	 * that the generator does. */
++	if (protocol_version >= 29) {
++		kluge_around_eof = -1;
++
++		/* This should only get stopped via a USR2 signal. */
++		read_final_goodbye(f_in, f_out);
++
++		rprintf(FERROR, "Invalid packet at end of run [%s]\n",
++			who_am_i());
++		exit_cleanup(RERR_PROTOCOL);
++	}
++
++	/* Finally, we go to sleep until our parent tells us to wrap up
++	 * with a USR2 signal.  We sleep for a short time, as on some OSes
++	 * a signal won't interrupt a sleep, then act on the flag the
++	 * (async-signal-safe) handler set. */
++	while (!got_sigusr2)
++		msleep(20);
++	receive_sigusr2();
++	return 0;
++}
++
+ static int do_recv(int f_in, int f_out, char *local_name)
+ {
++	struct recv_child_args args;
+ 	int pid;
+ 	int exit_code = 0;
+ 	int error_pipe[2];
+@@ -1075,70 +1152,15 @@ static int do_recv(int f_in, int f_out, char *local_name)
+ 
+ 	io_flush(FULL_FLUSH);
+ 
+-	if ((pid = do_fork()) == -1) {
++	args.f_in = f_in;
++	args.f_out = f_out;
++	args.error_pipe = error_pipe;
++	args.local_name = local_name;
++	if ((pid = do_fork(recv_child, &args)) == -1) {
+ 		rsyserr(FERROR, errno, "fork failed in do_recv");
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	if (pid == 0) {
+-		am_receiver = 1;
+-		send_msgs_to_gen = am_server;
+-
+-		close(error_pipe[0]);
+-
+-		/* We can't let two processes write to the socket at one time. */
+-		io_end_multiplex_out(MPLX_SWITCHING);
+-		if (f_in != f_out)
+-			close(f_out);
+-		sock_f_out = -1;
+-		f_out = error_pipe[1];
+-
+-		bwlimit_writemax = 0; /* receiver doesn't need to do this */
+-
+-		if (read_batch)
+-			io_start_buffering_in(f_in);
+-		io_start_multiplex_out(f_out);
+-
+-		recv_files(f_in, f_out, local_name);
+-		io_flush(FULL_FLUSH);
+-		handle_stats(f_in);
+-
+-		if (output_needs_newline) {
+-			fputc('\n', stdout);
+-			output_needs_newline = 0;
+-		}
+-
+-		write_int(f_out, NDX_DONE);
+-		send_msg(MSG_STATS, (char*)&stats.total_read, sizeof stats.total_read, 0);
+-		if (protocol_version >= 33) {
+-			char b[8];
+-			SIVAL64(b, 0, stats.touched_blocks_4k);
+-			send_msg(MSG_BLOCK_STATS, b, sizeof b, 0);
+-		}
+-		io_flush(FULL_FLUSH);
+-
+-		/* Handle any keep-alive packets from the post-processing work
+-		 * that the generator does. */
+-		if (protocol_version >= 29) {
+-			kluge_around_eof = -1;
+-
+-			/* This should only get stopped via a USR2 signal. */
+-			read_final_goodbye(f_in, f_out);
+-
+-			rprintf(FERROR, "Invalid packet at end of run [%s]\n",
+-				who_am_i());
+-			exit_cleanup(RERR_PROTOCOL);
+-		}
+-
+-		/* Finally, we go to sleep until our parent tells us to wrap up
+-		 * with a USR2 signal.  We sleep for a short time, as on some OSes
+-		 * a signal won't interrupt a sleep, then act on the flag the
+-		 * (async-signal-safe) handler set. */
+-		while (!got_sigusr2)
+-			msleep(20);
+-		receive_sigusr2();
+-	}
+-
+ 	am_generator = 1;
+ 	implied_filter_list.head = implied_filter_list.tail = NULL;
+ 	flist_receiving_enabled = True;
+diff --git a/pipe.c b/pipe.c
+index e0a847c..3958b81 100644
+--- a/pipe.c
++++ b/pipe.c
+@@ -32,6 +32,40 @@ extern int remote_option_cnt;
+ extern const char **remote_options;
+ extern struct chmod_mode_struct *chmod_modes;
+ 
++struct child_args {
++	int *to_child_pipe, *from_child_pipe;
++	int argc;
++	char **argv;
++	int (*child_main)(int, char*[]);
++};
++
++static int piped_child_main(void *arg)
++{
++	struct child_args *args = arg;
++	char **command = args->argv;
++	int *to_child_pipe = args->to_child_pipe;
++	int *from_child_pipe = args->from_child_pipe;
++
++	if (dup2(to_child_pipe[0], STDIN_FILENO) < 0
++	 || close(to_child_pipe[1]) < 0
++	 || close(from_child_pipe[0]) < 0
++	 || dup2(from_child_pipe[1], STDOUT_FILENO) < 0) {
++		rsyserr(FERROR, errno, "Failed to dup/close");
++		exit_cleanup(RERR_IPC);
++	}
++	if (to_child_pipe[0] != STDIN_FILENO)
++		close(to_child_pipe[0]);
++	if (from_child_pipe[1] != STDOUT_FILENO)
++		close(from_child_pipe[1]);
++	set_blocking(STDIN_FILENO);
++	if (blocking_io > 0)
++		set_blocking(STDOUT_FILENO);
++	execvp(command[0], command);
++	rsyserr(FERROR, errno, "Failed to exec %s", command[0]);
++	exit_cleanup(RERR_IPC);
++	return 1;
++}
++
+ /**
+  * Create a child connected to us via its stdin/stdout.
+  *
+@@ -50,6 +84,7 @@ pid_t piped_child(char **command, int *f_in, int *f_out)
+ 	pid_t pid;
+ 	int to_child_pipe[2];
+ 	int from_child_pipe[2];
++	struct child_args args = { to_child_pipe, from_child_pipe, 0, command, NULL };
+ 
+ 	if (DEBUG_GTE(CMD, 1))
+ 		print_child_argv("opening connection using:", command);
+@@ -59,32 +94,12 @@ pid_t piped_child(char **command, int *f_in, int *f_out)
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	pid = do_fork();
++	pid = do_fork(piped_child_main, &args);
+ 	if (pid == -1) {
+ 		rsyserr(FERROR, errno, "fork");
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	if (pid == 0) {
+-		if (dup2(to_child_pipe[0], STDIN_FILENO) < 0
+-		 || close(to_child_pipe[1]) < 0
+-		 || close(from_child_pipe[0]) < 0
+-		 || dup2(from_child_pipe[1], STDOUT_FILENO) < 0) {
+-			rsyserr(FERROR, errno, "Failed to dup/close");
+-			exit_cleanup(RERR_IPC);
+-		}
+-		if (to_child_pipe[0] != STDIN_FILENO)
+-			close(to_child_pipe[0]);
+-		if (from_child_pipe[1] != STDOUT_FILENO)
+-			close(from_child_pipe[1]);
+-		set_blocking(STDIN_FILENO);
+-		if (blocking_io > 0)
+-			set_blocking(STDOUT_FILENO);
+-		execvp(command[0], command);
+-		rsyserr(FERROR, errno, "Failed to exec %s", command[0]);
+-		exit_cleanup(RERR_IPC);
+-	}
+-
+ 	if (close(from_child_pipe[1]) < 0 || close(to_child_pipe[0]) < 0) {
+ 		rsyserr(FERROR, errno, "Failed to close");
+ 		exit_cleanup(RERR_IPC);
+@@ -96,6 +111,51 @@ pid_t piped_child(char **command, int *f_in, int *f_out)
+ 	return pid;
+ }
+ 
++static int local_child_main(void *arg)
++{
++	struct child_args *args = arg;
++	int *to_child_pipe = args->to_child_pipe;
++	int *from_child_pipe = args->from_child_pipe;
++
++	am_sender = 0;
++	am_server = 1;
++	niceness_use_remote();
++	filesfrom_fd = -1;
++	munge_symlinks = 0; /* Each side needs its own option. */
++	chmod_modes = NULL; /* Let the sending side handle this. */
++
++	/* Let the client side handle this. */
++	if (logfile_name) {
++		logfile_name = NULL;
++		logfile_close();
++	}
++
++	if (remote_option_cnt) {
++		int rc = remote_option_cnt + 1;
++		const char **rv = remote_options;
++		if (!parse_arguments(&rc, &rv)) {
++			option_error();
++			exit_cleanup(RERR_SYNTAX);
++		}
++	}
++
++	if (dup2(to_child_pipe[0], STDIN_FILENO) < 0
++	 || close(to_child_pipe[1]) < 0
++	 || close(from_child_pipe[0]) < 0
++	 || dup2(from_child_pipe[1], STDOUT_FILENO) < 0) {
++		rsyserr(FERROR, errno, "Failed to dup/close");
++		exit_cleanup(RERR_IPC);
++	}
++	if (to_child_pipe[0] != STDIN_FILENO)
++		close(to_child_pipe[0]);
++	if (from_child_pipe[1] != STDOUT_FILENO)
++		close(from_child_pipe[1]);
++#ifdef ICONV_CONST
++	setup_iconv();
++#endif
++	return args->child_main(args->argc, args->argv);
++}
++
+ /* This function forks a child which calls child_main().  First,
+  * however, it has to establish communication paths to and from the
+  * newborn child.  It creates two socket pairs -- one for writing to
+@@ -112,6 +172,7 @@ pid_t local_child(int argc, char **argv, int *f_in, int *f_out,
+ 	pid_t pid;
+ 	int to_child_pipe[2];
+ 	int from_child_pipe[2];
++	struct child_args args = { to_child_pipe, from_child_pipe, argc, argv, child_main };
+ 
+ 	/* The parent process is always the sender for a local rsync. */
+ 	assert(am_sender);
+@@ -121,52 +182,12 @@ pid_t local_child(int argc, char **argv, int *f_in, int *f_out,
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	pid = do_fork();
++	pid = do_fork(local_child_main, &args);
+ 	if (pid == -1) {
+ 		rsyserr(FERROR, errno, "fork");
+ 		exit_cleanup(RERR_IPC);
+ 	}
+ 
+-	if (pid == 0) {
+-		am_sender = 0;
+-		am_server = 1;
+-		niceness_use_remote();
+-		filesfrom_fd = -1;
+-		munge_symlinks = 0; /* Each side needs its own option. */
+-		chmod_modes = NULL; /* Let the sending side handle this. */
+-
+-		/* Let the client side handle this. */
+-		if (logfile_name) {
+-			logfile_name = NULL;
+-			logfile_close();
+-		}
+-
+-		if (remote_option_cnt) {
+-			int rc = remote_option_cnt + 1;
+-			const char **rv = remote_options;
+-			if (!parse_arguments(&rc, &rv)) {
+-				option_error();
+-				exit_cleanup(RERR_SYNTAX);
+-			}
+-		}
+-
+-		if (dup2(to_child_pipe[0], STDIN_FILENO) < 0
+-		 || close(to_child_pipe[1]) < 0
+-		 || close(from_child_pipe[0]) < 0
+-		 || dup2(from_child_pipe[1], STDOUT_FILENO) < 0) {
+-			rsyserr(FERROR, errno, "Failed to dup/close");
+-			exit_cleanup(RERR_IPC);
+-		}
+-		if (to_child_pipe[0] != STDIN_FILENO)
+-			close(to_child_pipe[0]);
+-		if (from_child_pipe[1] != STDOUT_FILENO)
+-			close(from_child_pipe[1]);
+-#ifdef ICONV_CONST
+-		setup_iconv();
+-#endif
+-		child_main(argc, argv);
+-	}
+-
+ 	if (close(from_child_pipe[1]) < 0 || close(to_child_pipe[0]) < 0) {
+ 		rsyserr(FERROR, errno, "Failed to close");
+ 		exit_cleanup(RERR_IPC);
+diff --git a/util1.c b/util1.c
+index d58015c..b34e7eb 100644
+--- a/util1.c
++++ b/util1.c
+@@ -24,6 +24,9 @@
+ #include "ifuncs.h"
+ #include "itypes.h"
+ #include "inums.h"
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #ifdef SUPPORT_IDN
+ #include <idn2.h>
+ #endif
+@@ -665,13 +668,40 @@ int robust_rename(const char *from, const char *to, const char *partialptr,
+ 	return -1;
+ }
+ 
++#ifdef __wasm__
++/* What main() has, as some children go on to do a whole transfer. */
++#define CHILD_STACK_SIZE (8 * 1024 * 1024)
++#endif
++
++/**
++ * Run fn(arg) in a child process, which exits with what it returns.
++ *
++ * WebAssembly has no fork(), because a call can't return twice there.  Its
++ * clone() copies the process too, but starts the child in a function.
++ **/
++pid_t start_child(int (*fn)(void *), void *arg)
++{
++#ifdef __wasm__
++	char *stack = new_array(char, CHILD_STACK_SIZE);
++	pid_t pid = clone(fn, stack + CHILD_STACK_SIZE, SIGCHLD, arg);
++
++	free(stack);
++#else
++	pid_t pid = fork();
++
++	if (pid == 0)
++		_exit(fn(arg));
++#endif
++	return pid;
++}
++
+ static pid_t all_pids[10];
+ static int num_pids;
+ 
+-/** Fork and record the pid of the child. **/
+-pid_t do_fork(void)
++/** Run a function in a child process and record the pid of the child. **/
++pid_t do_fork(int (*fn)(void *), void *arg)
+ {
+-	pid_t newpid = fork();
++	pid_t newpid = start_child(fn, arg);
+ 
+ 	if (newpid != 0  &&  newpid != -1) {
+ 		all_pids[num_pids++] = newpid;
