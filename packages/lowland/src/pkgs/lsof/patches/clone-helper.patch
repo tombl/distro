@@ -1,0 +1,253 @@
+Start the helper process with clone() on WebAssembly, which has no fork().
+
+lsof looks at files in a child process, which it can stop if that hangs. A call
+can't return twice in WebAssembly, so what the child does becomes a function.
+
+diff --git a/lib/misc.c b/lib/misc.c
+index 996cee5..c50fe99 100644
+--- a/lib/misc.c
++++ b/lib/misc.c
+@@ -28,6 +28,11 @@
+  * 4. This notice may not be removed or altered.
+  */
+ 
++#if defined(__wasm__)
++#    define _GNU_SOURCE /* for clone() */
++#    include <sched.h>
++#endif /* defined(__wasm__) */
++
+ #include "common.h"
+ #include "dlsof.h"
+ 
+@@ -254,6 +259,130 @@ void closefrom_shim(struct lsof_context *ctx, int low) {
+ #endif /* !defined(HAS_CLOSEFROM) */
+ }
+ 
++/*
++ * childmain() -- call the functions that doinchild() asks for, in the child
++ *		  process
++ */
++
++static int childmain(void *arg) /* context */
++{
++    struct lsof_context *ctx = arg;
++    int en, rv;
++    int r_al, r_rbln;
++    char r_arg[MAXPATHLEN + 1];
++    union {
++        char r_rbuf[MAXPATHLEN + 1];
++        /*
++         * This field is only for adjusting the alignment of r_rbuf
++         * that can be used as an argument for stat().
++         */
++        struct stat _;
++    } r;
++    int (*r_fn)(char *path, char *buf, int len);
++    /*
++     * Close sufficient open file descriptors except Pipes[0] and
++     * Pipes[3].
++     */
++
++#if defined(HAS_DUP2)
++    int rc;
++
++    rc = dup2(Pipes[0], 0);
++    if (rc < 0) {
++        (void)fprintf(stderr,
++                      "%s: can't dup Pipes[0] to fd 0: %s\n", Pn,
++                      strerror(errno));
++        Error(ctx);
++    }
++    Pipes[0] = 0;
++    rc = dup2(Pipes[3], 1);
++    if (rc < 0) {
++        (void)fprintf(stderr,
++                      "%s: can't dup Pipes.[3] to fd 1: %s\n", Pn,
++                      strerror(errno));
++        Error(ctx);
++    }
++    Pipes[3] = 1;
++    (void)closefrom_shim(ctx, 2);
++    Pipes[1] = -1;
++    Pipes[2] = -1;
++
++#else  /* !defined(HAS_DUP2) */
++    int fd;
++
++    for (fd = 0; fd < MaxFd; fd++) {
++        if (fd == Pipes[0] || fd == Pipes[3])
++            continue;
++        (void)close(fd);
++        if (fd == Pipes[1])
++            Pipes[1] = -1;
++        else if (fd == Pipes[2])
++            Pipes[2] = -1;
++    }
++    if (Pipes[1] >= 0) {
++        (void)close(Pipes[1]);
++        Pipes[1] = -1;
++    }
++    if (Pipes[2] >= 0) {
++        (void)close(Pipes[2]);
++        Pipes[2] = -1;
++    }
++#endif /* defined(HAS_DUP2) */
++
++    /*
++     * Read function requests, process them, and return replies.
++     */
++    for (;;) {
++        if (read(Pipes[0], (char *)&r_fn, sizeof(r_fn)) !=
++                (int)sizeof(r_fn) ||
++            read(Pipes[0], (char *)&r_al, sizeof(int)) !=
++                (int)sizeof(int) ||
++            r_al < 1 || r_al > (int)sizeof(r_arg) ||
++            read(Pipes[0], r_arg, r_al) != r_al ||
++            read(Pipes[0], (char *)&r_rbln, sizeof(r_rbln)) !=
++                (int)sizeof(r_rbln) ||
++            r_rbln < 1 || r_rbln > (int)sizeof(r.r_rbuf))
++            break;
++        zeromem(r.r_rbuf, r_rbln);
++        rv = r_fn(r_arg, r.r_rbuf, r_rbln);
++        en = errno;
++        if (write(Pipes[3], (char *)&rv, sizeof(rv)) !=
++                sizeof(rv) ||
++            write(Pipes[3], (char *)&en, sizeof(en)) !=
++                sizeof(en) ||
++            write(Pipes[3], r.r_rbuf, r_rbln) != r_rbln)
++            break;
++    }
++    return (0);
++}
++
++/*
++ * startchild() -- start a child process that runs childmain()
++ *
++ * WebAssembly has no fork(), because a call can't return twice there.  Its
++ * clone() copies the process too, but starts the child in a function.
++ */
++
++static pid_t startchild(struct lsof_context *ctx) {
++#if defined(__wasm__)
++    const size_t stacksize = 64 * 1024;
++    char *stack;
++    pid_t pid;
++
++    if (!(stack = malloc(stacksize)))
++        return (-1);
++    pid = clone(childmain, stack + stacksize, SIGCHLD, ctx);
++    (void)free(stack);
++    return (pid);
++#else  /* !defined(__wasm__) */
++    pid_t pid = fork();
++
++    if (pid == 0)
++        (void)_exit(childmain(ctx));
++    return (pid);
++#endif /* defined(__wasm__) */
++}
++
+ /*
+  * doinchild() -- do a function in a child process
+  */
+@@ -305,99 +434,7 @@ static int doinchild(struct lsof_context *ctx,
+             /*
+              * Fork a child to execute functions.
+              */
+-            if ((Cpid = fork()) == 0) {
+-
+-                /*
+-                 * Begin the child process.
+-                 */
+-
+-                int r_al, r_rbln;
+-                char r_arg[MAXPATHLEN + 1];
+-                union {
+-                    char r_rbuf[MAXPATHLEN + 1];
+-                    /*
+-                     * This field is only for adjusting the alignment of r_rbuf
+-                     * that can be used as an argument for stat().
+-                     */
+-                    struct stat _;
+-                } r;
+-                int (*r_fn)(char *path, char *buf, int len);
+-                /*
+-                 * Close sufficient open file descriptors except Pipes[0] and
+-                 * Pipes[3].
+-                 */
+-
+-#if defined(HAS_DUP2)
+-                int rc;
+-
+-                rc = dup2(Pipes[0], 0);
+-                if (rc < 0) {
+-                    (void)fprintf(stderr,
+-                                  "%s: can't dup Pipes[0] to fd 0: %s\n", Pn,
+-                                  strerror(errno));
+-                    Error(ctx);
+-                }
+-                Pipes[0] = 0;
+-                rc = dup2(Pipes[3], 1);
+-                if (rc < 0) {
+-                    (void)fprintf(stderr,
+-                                  "%s: can't dup Pipes.[3] to fd 1: %s\n", Pn,
+-                                  strerror(errno));
+-                    Error(ctx);
+-                }
+-                Pipes[3] = 1;
+-                (void)closefrom_shim(ctx, 2);
+-                Pipes[1] = -1;
+-                Pipes[2] = -1;
+-
+-#else  /* !defined(HAS_DUP2) */
+-                int fd;
+-
+-                for (fd = 0; fd < MaxFd; fd++) {
+-                    if (fd == Pipes[0] || fd == Pipes[3])
+-                        continue;
+-                    (void)close(fd);
+-                    if (fd == Pipes[1])
+-                        Pipes[1] = -1;
+-                    else if (fd == Pipes[2])
+-                        Pipes[2] = -1;
+-                }
+-                if (Pipes[1] >= 0) {
+-                    (void)close(Pipes[1]);
+-                    Pipes[1] = -1;
+-                }
+-                if (Pipes[2] >= 0) {
+-                    (void)close(Pipes[2]);
+-                    Pipes[2] = -1;
+-                }
+-#endif /* defined(HAS_DUP2) */
+-
+-                /*
+-                 * Read function requests, process them, and return replies.
+-                 */
+-                for (;;) {
+-                    if (read(Pipes[0], (char *)&r_fn, sizeof(r_fn)) !=
+-                            (int)sizeof(r_fn) ||
+-                        read(Pipes[0], (char *)&r_al, sizeof(int)) !=
+-                            (int)sizeof(int) ||
+-                        r_al < 1 || r_al > (int)sizeof(r_arg) ||
+-                        read(Pipes[0], r_arg, r_al) != r_al ||
+-                        read(Pipes[0], (char *)&r_rbln, sizeof(r_rbln)) !=
+-                            (int)sizeof(r_rbln) ||
+-                        r_rbln < 1 || r_rbln > (int)sizeof(r.r_rbuf))
+-                        break;
+-                    zeromem(r.r_rbuf, r_rbln);
+-                    rv = r_fn(r_arg, r.r_rbuf, r_rbln);
+-                    en = errno;
+-                    if (write(Pipes[3], (char *)&rv, sizeof(rv)) !=
+-                            sizeof(rv) ||
+-                        write(Pipes[3], (char *)&en, sizeof(en)) !=
+-                            sizeof(en) ||
+-                        write(Pipes[3], r.r_rbuf, r_rbln) != r_rbln)
+-                        break;
+-                }
+-                (void)_exit(0);
+-            }
++            Cpid = startchild(ctx);
+             /*
+              * Continue in the parent process to finish the setup.
+              */
