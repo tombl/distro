@@ -170,12 +170,19 @@ export interface Imports {
       comm: number,
       comm_len: number,
       user_memory: number,
-      /** A struct wasm_spawn_wait for COPY and EXEC, else 0. */
+      /** A struct wasm_worker_wait for COPY and EXEC, else 0. */
       wait: number,
     ): number;
     run_on_main(fn: number, arg: number): void;
     /** Drops a module that the page holds. */
     module_drop(handle: number): void;
+    /** The page's name for this worker, which no other worker of the machine gets. */
+    worker_id(): number;
+    /**
+     * Ends a worker, whatever it runs. `wait` is a struct wasm_worker_wait,
+     * which completes once none of the worker's code can run any more.
+     */
+    end_worker(worker: number, wait: number): void;
   };
   user: {
     /**
@@ -288,6 +295,8 @@ export function kernel_imports({
   terminate_machine,
   run_on_main,
   module_drop,
+  worker_id,
+  end_worker,
   get_user_context,
   worker_exit,
 }: {
@@ -306,6 +315,8 @@ export function kernel_imports({
   terminate_machine: (reason: MachineTerminationReason) => void;
   run_on_main: (fn: number, arg: number) => void;
   module_drop: (handle: number) => void;
+  worker_id: () => number;
+  end_worker: (worker: number, wait: number) => void;
   get_user_context: () => UserContext | null;
   /** Ends this worker, whose kernel thread halted. */
   worker_exit: () => void;
@@ -398,5 +409,7 @@ export function kernel_imports({
 
     run_on_main,
     module_drop,
+    worker_id,
+    end_worker: (worker, wait) => end_worker(worker >>> 0, wait >>> 0),
   };
 }

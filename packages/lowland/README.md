@@ -215,6 +215,21 @@ console.log(await motd.text());
 `await result.disk()` to `blockDevice` to attach a tree to a machine as a
 read-only EROFS disk, without writing an image file.
 
+## Programs that compute
+
+A signal that a program does not handle ends it, even in a loop that makes no
+system calls. A signal handler, `SIGSTOP` and Ctrl-Z wait for the program's next
+system call.
+
+More such loops than CPUs take turns about 50 times a second. A loop runs on
+while others have its CPU, so a guest can use more of the host's cores than it
+has CPUs.
+
+Safari cannot stop a loop in Wasm. The program is gone from the guest, but its
+worker keeps one of the host's cores and its memory until the page closes, even
+after the machine has closed. Chromium stops the worker after about two seconds,
+Firefox and Node at once.
+
 ## License
 
 The TypeScript and JavaScript sources are available under the MIT license. The
