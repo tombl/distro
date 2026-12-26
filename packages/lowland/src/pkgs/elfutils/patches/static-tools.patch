@@ -1,0 +1,108 @@
+Add --enable-static-tools to link the tools with libelf.a and libdw.a. Only
+the profiling builds did, and there are no shared libraries here.
+
+diff --git a/configure b/configure
+index 7f79594..8c395f8 100755
+--- a/configure
++++ b/configure
+@@ -945,6 +945,7 @@ enable_valgrind
+ with_valgrind
+ enable_valgrind_annotations
+ enable_install_elfh
++enable_static_tools
+ enable_tests_rpath
+ with_zlib
+ with_bzlib
+@@ -1654,6 +1655,7 @@ Optional Features:
+   --enable-valgrind-annotations
+                           insert extra annotations for better valgrind support
+   --enable-install-elfh   install elf.h in include dir
++  --enable-static-tools   link the tools with the static libraries
+   --enable-tests-rpath    build $ORIGIN-using rpath into tests
+   --disable-demangler     Disable libstdc++ demangle support
+   --disable-textrelcheck  Disable textrelcheck being a fatal error
+@@ -8398,7 +8400,17 @@ else
+ fi
+ 
+ 
+- if test "$use_gprof" = yes -o "$use_gcov" = yes; then
++# Check whether --enable-static-tools was given.
++if test ${enable_static_tools+y}
++then :
++  enableval=$enable_static_tools; use_static_tools=$enableval
++else case e in #(
++  e) use_static_tools=no ;;
++esac
++fi
++
++
++ if test "$use_gprof" = yes -o "$use_gcov" = yes -o "$use_static_tools" = yes; then
+   BUILD_STATIC_TRUE=
+   BUILD_STATIC_FALSE='#'
+ else
+diff --git a/configure.ac b/configure.ac
+index 1eb75ea..6bebb3c 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -464,8 +464,12 @@ AS_HELP_STRING([--enable-install-elfh],[install elf.h in include dir]),
+                [install_elfh=$enableval], [install_elfh=no])
+ AM_CONDITIONAL(INSTALL_ELFH, test "$install_elfh" = yes)
+ 
++AC_ARG_ENABLE([static-tools],
++AS_HELP_STRING([--enable-static-tools],[link the tools with the static libraries]),
++	       [use_static_tools=$enableval], [use_static_tools=no])
++
+ AM_CONDITIONAL(BUILD_STATIC, [dnl
+-test "$use_gprof" = yes -o "$use_gcov" = yes])
++test "$use_gprof" = yes -o "$use_gcov" = yes -o "$use_static_tools" = yes])
+ 
+ AC_ARG_ENABLE([tests-rpath],
+ AS_HELP_STRING([--enable-tests-rpath],[build $ORIGIN-using rpath into tests]),
+diff --git a/src/Makefile.am b/src/Makefile.am
+index 155e5a9..1e4747a 100644
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -26,7 +26,11 @@ AM_CPPFLAGS += -I$(srcdir)/../libelf -I$(srcdir)/../libebl \
+ 	    -I$(srcdir)/../libdwfl -I$(srcdir)/../libdwfl_stacktrace \
+ 	    -I$(srcdir)/../libasm -I../debuginfod
+ 
++if BUILD_STATIC
++AM_LDFLAGS = $(STACK_USAGE_NO_ERROR)
++else
+ AM_LDFLAGS = -Wl,-rpath-link,../libelf:../libdw $(STACK_USAGE_NO_ERROR)
++endif
+ 
+ bin_PROGRAMS = readelf nm size strip elflint findtextrel addr2line \
+ 	       elfcmp objdump ranlib strings ar unstrip stack elfcompress \
+@@ -67,7 +71,7 @@ endif
+ 
+ if BUILD_STATIC
+ libasm = ../libasm/libasm.a
+-libdw = ../libdw/libdw.a -lz $(zip_LIBS) $(libelf) -ldl -lpthread
++libdw = ../libdw/libdw.a -lz $(zip_LIBS) $(libelf) $(fts_LIBS) $(obstack_LIBS) -ldl -lpthread
+ libelf = ../libelf/libelf.a -lz $(zstd_LIBS)
+ if LIBDEBUGINFOD
+ libdebuginfod = ../debuginfod/libdebuginfod.a -lpthread $(libcurl_LIBS) $(crypto_LIBS) $(jsonc_LIBS)
+diff --git a/src/Makefile.in b/src/Makefile.in
+index cd9d2ee..c5d0745 100644
+--- a/src/Makefile.in
++++ b/src/Makefile.in
+@@ -634,7 +634,8 @@ textrel_msg = echo "WARNING: TEXTREL found in '$@'"
+ @FATAL_TEXTREL_TRUE@textrel_found = $(textrel_msg); exit 1
+ textrel_check = if $(READELF) -d $@ | grep -F -q TEXTREL; then $(textrel_found); fi
+ DEFAULT_INCLUDES = 
+-AM_LDFLAGS = -Wl,-rpath-link,../libelf:../libdw $(STACK_USAGE_NO_ERROR)
++@BUILD_STATIC_FALSE@AM_LDFLAGS = -Wl,-rpath-link,../libelf:../libdw $(STACK_USAGE_NO_ERROR)
++@BUILD_STATIC_TRUE@AM_LDFLAGS = $(STACK_USAGE_NO_ERROR)
+ noinst_LIBRARIES = libar.a $(am__append_3)
+ libar_a_SOURCES = arlib.c arlib2.c arlib-argp.c
+ bin_SCRIPTS = make-debug-archive
+@@ -649,7 +650,7 @@ CLEANFILES = $(bin_SCRIPTS) $(EXTRA_libar_a_DEPENDENCIES) \
+ @BUILD_STATIC_FALSE@libasm = ../libasm/libasm.so
+ @BUILD_STATIC_TRUE@libasm = ../libasm/libasm.a
+ @BUILD_STATIC_FALSE@libdw = ../libdw/libdw.so
+-@BUILD_STATIC_TRUE@libdw = ../libdw/libdw.a -lz $(zip_LIBS) $(libelf) -ldl -lpthread
++@BUILD_STATIC_TRUE@libdw = ../libdw/libdw.a -lz $(zip_LIBS) $(libelf) $(fts_LIBS) $(obstack_LIBS) -ldl -lpthread
+ @BUILD_STATIC_FALSE@libelf = ../libelf/libelf.so
+ @BUILD_STATIC_TRUE@libelf = ../libelf/libelf.a -lz $(zstd_LIBS)
+ @BUILD_STATIC_FALSE@@LIBDEBUGINFOD_FALSE@libdebuginfod = 

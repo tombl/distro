@@ -1,0 +1,57 @@
+eu-strings reads a file it can't map in chunks of 64 KiB. After each chunk its
+offsets were wrong, it lost part of a string longer than a chunk, and it
+aborted when a short last chunk ended inside a string.
+
+diff --git a/src/strings.c b/src/strings.c
+index 28e26c5..87b5949 100644
+--- a/src/strings.c
++++ b/src/strings.c
+@@ -429,7 +429,7 @@ process_chunk (const char *fname, const unsigned char *buf, off_t to,
+ 		printf ((radix == radix_octal ? "%7" PRIo64 " "
+ 			 : (radix == radix_decimal ? "%7" PRId64 " "
+ 			    : "%7" PRIx64 " ")),
+-			(int64_t) to - len - (buf - start));
++			(int64_t) to - len - curlen);
+ 
+ 	      if (unlikely (*unprinted != NULL))
+ 		{
+@@ -451,7 +451,15 @@ process_chunk (const char *fname, const unsigned char *buf, off_t to,
+       --len;
+     }
+ 
+-  if (curlen != 0)
++  if (*unprinted != NULL)
++    {
++      /* The string goes on through this whole chunk.  */
++      char *longer = xasprintf ("%s%.*s", *unprinted,
++				(int) (buf - start), (const char *) start);
++      free (*unprinted);
++      *unprinted = longer;
++    }
++  else if (curlen != 0)
+     *unprinted = xstrndup ((const char *) start, curlen);
+ }
+ 
+@@ -540,7 +548,7 @@ read_block_no_mmap (int fd, const char *fname, off_t from, off_t fdlen)
+       /* Do not use the signed N value.  Note that the addition cannot
+ 	 overflow.  */
+       size_t nb = (size_t) n + ntrailer;
+-      if (nb >= min_len_bytes)
++      if (nb >= min_len_bytes || unprinted != NULL)
+ 	{
+ 	  /* We only use complete characters.  */
+ 	  nb &= ~(bytes_per_char - 1);
+@@ -549,11 +557,11 @@ read_block_no_mmap (int fd, const char *fname, off_t from, off_t fdlen)
+ 
+ 	  /* If the last bytes of the buffer (modulo the character
+ 	     size) have been printed we are not copying them.  */
+-	  size_t to_keep = unprinted != NULL ? 0 : min_len_bytes;
++	  size_t to_keep = unprinted != NULL ? 0 : MIN (nb, min_len_bytes);
+ 
+ 	  memmove (buf, buf + nb - to_keep, to_keep);
+ 	  ntrailer = to_keep;
+-	  from += nb;
++	  from += nb - to_keep;
+ 	}
+       else
+ 	ntrailer = nb;

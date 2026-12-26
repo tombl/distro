@@ -1,0 +1,174 @@
+Reject extended wildcard patterns when fnmatch() doesn't have them, as they
+would silently match nothing. eu-elfcompress used one by default.
+
+diff --git a/lib/Makefile.am b/lib/Makefile.am
+index bf5f9ee..7888e8f 100644
+--- a/lib/Makefile.am
++++ b/lib/Makefile.am
+@@ -40,7 +40,7 @@ libeu_a_SOURCES = xasprintf.c xstrdup.c xstrndup.c xmalloc.c next_prime.c \
+ noinst_HEADERS = fixedsizehash.h libeu.h system.h dynamicsizehash.h list.h \
+ 		 eu-config.h color.h printversion.h bpf.h \
+ 		 dynamicsizehash_concurrent.h \
+-		 eu-search.h locks.h
++		 eu-search.h eu-fnmatch.h locks.h
+ 
+ EXTRA_DIST = dynamicsizehash.c dynamicsizehash_concurrent.c
+ 
+diff --git a/lib/Makefile.in b/lib/Makefile.in
+index 2a3b392..dc1c5af 100644
+--- a/lib/Makefile.in
++++ b/lib/Makefile.in
+@@ -462,7 +462,7 @@ libeu_a_SOURCES = xasprintf.c xstrdup.c xstrndup.c xmalloc.c next_prime.c \
+ noinst_HEADERS = fixedsizehash.h libeu.h system.h dynamicsizehash.h list.h \
+ 		 eu-config.h color.h printversion.h bpf.h \
+ 		 dynamicsizehash_concurrent.h \
+-		 eu-search.h locks.h
++		 eu-search.h eu-fnmatch.h locks.h
+ 
+ EXTRA_DIST = dynamicsizehash.c dynamicsizehash_concurrent.c
+ EXTRA_libeu_a_DEPENDENCIES = libeu.manifest
+diff --git a/lib/eu-fnmatch.h b/lib/eu-fnmatch.h
+new file mode 100644
+index 0000000..346fc47
+--- /dev/null
++++ b/lib/eu-fnmatch.h
+@@ -0,0 +1,52 @@
++/* fnmatch with extended wildcard patterns, where the C library has them.
++   This file is part of elfutils.
++
++   This file is free software; you can redistribute it and/or modify
++   it under the terms of either
++
++     * the GNU Lesser General Public License as published by the Free
++       Software Foundation; either version 3 of the License, or (at
++       your option) any later version
++
++   or
++
++     * the GNU General Public License as published by the Free
++       Software Foundation; either version 2 of the License, or (at
++       your option) any later version
++
++   or both in parallel, as here.
++
++   elfutils is distributed in the hope that it will be useful, but
++   WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++   General Public License for more details.
++
++   You should have received copies of the GNU General Public License and
++   the GNU Lesser General Public License along with this program.  If
++   not, see <http://www.gnu.org/licenses/>.  */
++
++#ifndef EU_FNMATCH_H
++#define EU_FNMATCH_H 1
++
++#include <fnmatch.h>
++#include <stdbool.h>
++#include <string.h>
++
++/* Return true if fnmatch understands PATTERN.  Extended patterns, such as
++   ".?(z)debug", are a GNU extension that would match literally without
++   FNM_EXTMATCH.  */
++static inline bool
++fnmatch_supports (const char *pattern)
++{
++#ifndef FNM_EXTMATCH
++# define FNM_EXTMATCH 0
++  for (const char *p = strchr (pattern, '('); p != NULL; p = strchr (p + 1, '('))
++    if (p != pattern && strchr ("?*+@!", p[-1]) != NULL)
++      return false;
++#else
++  (void) pattern;
++#endif
++  return true;
++}
++
++#endif
+diff --git a/src/elfcompress.c b/src/elfcompress.c
+index 7818cce..6d8477c 100644
+--- a/src/elfcompress.c
++++ b/src/elfcompress.c
+@@ -26,7 +26,6 @@
+ #include <string.h>
+ #include <locale.h>
+ #include <fcntl.h>
+-#include <fnmatch.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+@@ -34,6 +33,7 @@
+ #include ELFUTILS_HEADER(ebl)
+ #include ELFUTILS_HEADER(dwelf)
+ #include <gelf.h>
++#include "eu-fnmatch.h"
+ #include "system.h"
+ #include "libeu.h"
+ #include "printversion.h"
+@@ -124,6 +124,8 @@ parse_opt (int key, char *arg __attribute__ ((unused)),
+       break;
+ 
+     case 'n':
++      if (! fnmatch_supports (arg))
++	argp_error (state, N_("Unsupported pattern '%s'"), arg);
+       add_pattern (arg);
+       break;
+ 
+@@ -158,7 +160,10 @@ parse_opt (int key, char *arg __attribute__ ((unused)),
+       if (type == UNSET)
+ 	type = ZLIB;
+       if (patterns == NULL)
+-	add_pattern (".?(z)debug*");
++	{
++	  add_pattern (".debug*");
++	  add_pattern (".zdebug*");
++	}
+       break;
+ 
+     case ARGP_KEY_NO_ARGS:
+@@ -1516,7 +1521,7 @@ main (int argc, char **argv)
+ 	   "'zlib-gnu' (.zdebug GNU style compression, 'gnu' is an alias) or 'zstd' (ELF ZSTD compression)"),
+ 	0 },
+       { "name", 'n', "SECTION", 0,
+-	N_("SECTION name to (de)compress, SECTION is an extended wildcard pattern (defaults to '.?(z)debug*')"),
++	N_("SECTION name to (de)compress, SECTION is an extended wildcard pattern (defaults to '.debug*' and '.zdebug*')"),
+ 	0 },
+       { "verbose", 'v', NULL, 0,
+ 	N_("Print a message for each section being (de)compressed"),
+diff --git a/src/strip.c b/src/strip.c
+index a8ecc80..1996365 100644
+--- a/src/strip.c
++++ b/src/strip.c
+@@ -25,7 +25,6 @@
+ #include <byteswap.h>
+ #include <endian.h>
+ #include <fcntl.h>
+-#include <fnmatch.h>
+ #include <gelf.h>
+ #include <libelf.h>
+ #include <locale.h>
+@@ -42,6 +41,7 @@
+ #include <libebl.h>
+ #include "libdwelf.h"
+ #include <libeu.h>
++#include "eu-fnmatch.h"
+ #include <system.h>
+ #include <printversion.h>
+ 
+@@ -326,12 +326,16 @@ parse_opt (int key, char *arg, struct argp_state *state)
+       break;
+ 
+     case 'R':
++      if (! fnmatch_supports (arg))
++	argp_error (state, N_("Unsupported pattern '%s'"), arg);
+       if (fnmatch (arg, ".comment", FNM_EXTMATCH) == 0)
+ 	remove_comment = true;
+       add_pattern (&remove_secs, arg);
+       break;
+ 
+     case OPT_KEEP_SECTION:
++      if (! fnmatch_supports (arg))
++	argp_error (state, N_("Unsupported pattern '%s'"), arg);
+       add_pattern (&keep_secs, arg);
+       break;
+ 

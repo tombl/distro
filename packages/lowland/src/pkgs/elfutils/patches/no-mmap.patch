@@ -1,0 +1,322 @@
+Read files where there is no mmap(). Each of these already has code that
+reads, for when mapping a file fails.
+
+diff --git a/config.h.in b/config.h.in
+index 2fcbefa..80dbbbc 100644
+--- a/config.h.in
++++ b/config.h.in
+@@ -113,6 +113,9 @@
+ /* Define to 1 if you have the 'malloc_trim' function. */
+ #undef HAVE_MALLOC_TRIM
+ 
++/* Define to 1 if you have the 'mmap' function. */
++#undef HAVE_MMAP
++
+ /* Define to 1 if you have the 'mremap' function. */
+ #undef HAVE_MREMAP
+ 
+diff --git a/configure b/configure
+index 52867c9..7f79594 100755
+--- a/configure
++++ b/configure
+@@ -9251,6 +9251,12 @@ if test "x$ac_cv_func_process_vm_readv" = xyes
+ then :
+   printf "%s\n" "#define HAVE_PROCESS_VM_READV 1" >>confdefs.h
+ 
++fi
++ac_fn_c_check_func "$LINENO" "mmap" "ac_cv_func_mmap"
++if test "x$ac_cv_func_mmap" = xyes
++then :
++  printf "%s\n" "#define HAVE_MMAP 1" >>confdefs.h
++
+ fi
+ ac_fn_c_check_func "$LINENO" "mremap" "ac_cv_func_mremap"
+ if test "x$ac_cv_func_mremap" = xyes
+diff --git a/configure.ac b/configure.ac
+index d3c0292..1eb75ea 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -532,7 +532,7 @@ AC_CHECK_HEADERS([sys/random.h])
+ AC_CHECK_DECLS([getrandom],[],[],
+ 	       [#include <sys/random.h>])
+ 
+-AC_CHECK_FUNCS([process_vm_readv mremap])
++AC_CHECK_FUNCS([process_vm_readv mmap mremap])
+ 
+ AS_IF([test "x$ac_cv_func_mremap" = "xno"],
+       [AC_MSG_WARN([elf_update needs mremap to support ELF_C_RDWR_MMAP])])
+diff --git a/lib/crc32_file.c b/lib/crc32_file.c
+index f7607d0..a040daa 100644
+--- a/lib/crc32_file.c
++++ b/lib/crc32_file.c
+@@ -34,7 +34,9 @@
+ #include <errno.h>
+ #include <unistd.h>
+ #include <sys/stat.h>
++#ifdef HAVE_MMAP
+ #include <sys/mman.h>
++#endif
+ #include "system.h"
+ 
+ int
+@@ -45,6 +47,7 @@ crc32_file (int fd, uint32_t *resp)
+   off_t off = 0;
+   ssize_t count;
+ 
++#ifdef HAVE_MMAP
+   struct stat st;
+   if (fstat (fd, &st) == 0)
+     {
+@@ -78,6 +81,7 @@ crc32_file (int fd, uint32_t *resp)
+ 	  munmap (mapped, mapsize);
+ 	}
+     }
++#endif
+ 
+   while ((count = TEMP_FAILURE_RETRY (pread (fd, buffer, sizeof buffer,
+ 					     off))) > 0)
+diff --git a/libelf/elf32_updatefile.c b/libelf/elf32_updatefile.c
+index 46afa1f..74ec83d 100644
+--- a/libelf/elf32_updatefile.c
++++ b/libelf/elf32_updatefile.c
+@@ -97,6 +97,7 @@ sort_sections (Elf_Scn **scns, Elf_ScnList *list)
+ }
+ 
+ 
++#ifdef HAVE_MMAP
+ static inline void
+ fill_mmap (size_t offset, char *last_position, char *scn_start,
+            char *const shdr_start, char *const shdr_end)
+@@ -482,6 +483,7 @@ __elfw2(LIBELFBITS,updatemmap) (Elf *elf, int change_bo, size_t shnum)
+ 
+   return 0;
+ }
++#endif
+ 
+ 
+ /* Size of the buffer we use to generate the blocks of fill bytes.  */
+diff --git a/libelf/elf_begin.c b/libelf/elf_begin.c
+index 0c9b95d..b50b34e 100644
+--- a/libelf/elf_begin.c
++++ b/libelf/elf_begin.c
+@@ -613,15 +613,18 @@ read_unmmaped_file (int fildes, int64_t offset, size_t maxsize, Elf_Cmd cmd,
+ }
+ 
+ 
+-/* Open a file for reading.  If possible we will try to mmap() the file.  */
++/* Open a file for reading.  If possible we will try to mmap() the file.
++   Without mmap() we read the parts that are needed.  */
+ static struct Elf *
+ read_file (int fildes, int64_t offset, size_t maxsize,
+ 	   Elf_Cmd cmd, Elf *parent)
+ {
++#ifdef HAVE_MMAP
+   void *map_address = NULL;
+   int use_mmap = (cmd == ELF_C_READ_MMAP || cmd == ELF_C_RDWR_MMAP
+ 		  || cmd == ELF_C_WRITE_MMAP
+ 		  || cmd == ELF_C_READ_MMAP_PRIVATE);
++#endif
+ 
+   if (parent == NULL)
+     {
+@@ -643,6 +646,7 @@ read_file (int fildes, int64_t offset, size_t maxsize,
+       assert (maxsize != ~((size_t) 0));
+     }
+ 
++#ifdef HAVE_MMAP
+   if (use_mmap)
+     {
+       if (parent == NULL)
+@@ -686,6 +690,7 @@ read_file (int fildes, int64_t offset, size_t maxsize,
+ 
+       return result;
+     }
++#endif
+ 
+   /* Otherwise we have to do it the hard way.  We read as much as necessary
+      from the file whenever we need information which is not available.  */
+diff --git a/libelf/elf_end.c b/libelf/elf_end.c
+index 9df2e16..10daf70 100644
+--- a/libelf/elf_end.c
++++ b/libelf/elf_end.c
+@@ -239,8 +239,10 @@ elf_end (Elf *elf)
+       /* The file was read or mapped for this descriptor.  */
+       if ((elf->flags & ELF_F_MALLOCED) != 0)
+ 	free (elf->map_address);
++#ifdef HAVE_MMAP
+       else if ((elf->flags & ELF_F_MMAPPED) != 0)
+ 	munmap (elf->map_address, elf->maximum_size);
++#endif
+     }
+ 
+   rwlock_unlock (elf->lock);
+diff --git a/libelf/elf_update.c b/libelf/elf_update.c
+index 56af3a1..0bd7278 100644
+--- a/libelf/elf_update.c
++++ b/libelf/elf_update.c
+@@ -65,6 +65,7 @@ write_file (Elf *elf, int64_t size, int change_bo, size_t shnum)
+       return -1;
+     }
+ 
++#ifdef HAVE_MMAP
+   /* Try to map the file if this isn't done yet.  */
+   if (elf->map_address == NULL && elf->cmd == ELF_C_WRITE_MMAP)
+     {
+@@ -125,6 +126,7 @@ write_file (Elf *elf, int64_t size, int change_bo, size_t shnum)
+ 	size = -1;
+     }
+   else
++#endif
+     {
+       /* The file is not mmaped.  */
+       if ((class == ELFCLASS32
+diff --git a/src/ar.c b/src/ar.c
+index 03118c4..9d385da 100644
+--- a/src/ar.c
++++ b/src/ar.c
+@@ -431,10 +431,12 @@ copy_content (Elf *elf, int newfd, off_t off, size_t n)
+ 
+   assert (off + n <= len);
+ 
++#ifdef HAVE_MMAP
+   /* Tell the kernel we will read all the pages sequentially.  */
+   size_t ps = sysconf (_SC_PAGESIZE);
+   if (n > 2 * ps)
+     posix_madvise (rawfile + (off & ~(ps - 1)), n, POSIX_MADV_SEQUENTIAL);
++#endif
+ 
+   return write_retry (newfd, rawfile + off, n) != (ssize_t) n;
+ }
+diff --git a/src/ranlib.c b/src/ranlib.c
+index 073df8c..1311469 100644
+--- a/src/ranlib.c
++++ b/src/ranlib.c
+@@ -121,10 +121,12 @@ copy_content (Elf *elf, int newfd, off_t off, size_t n)
+ 
+   assert (off + n <= len);
+ 
++#ifdef HAVE_MMAP
+   /* Tell the kernel we will read all the pages sequentially.  */
+   size_t ps = sysconf (_SC_PAGESIZE);
+   if (n > 2 * ps)
+     posix_madvise (rawfile + (off & ~(ps - 1)), n, POSIX_MADV_SEQUENTIAL);
++#endif
+ 
+   return write_retry (newfd, rawfile + off, n) != (ssize_t) n;
+ }
+diff --git a/src/strings.c b/src/strings.c
+index fe0f3a4..28e26c5 100644
+--- a/src/strings.c
++++ b/src/strings.c
+@@ -35,7 +35,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
++#ifdef HAVE_MMAP
+ #include <sys/mman.h>
++#endif
+ #include <sys/stat.h>
+ 
+ #include <libeu.h>
+@@ -129,6 +131,7 @@ static enum
+ 
+ 
+ /* Page size in use.  */
++#ifdef HAVE_MMAP
+ static size_t ps;
+ 
+ 
+@@ -137,6 +140,7 @@ static unsigned char *elfmap;
+ static unsigned char *elfmap_base;
+ static size_t elfmap_size;
+ static off_t elfmap_off;
++#endif
+ 
+ 
+ int
+@@ -163,7 +167,9 @@ main (int argc, char *argv[])
+   elf_version (EV_CURRENT);
+ 
+   /* Determine the page size.  We will likely need it a couple of times.  */
++#ifdef HAVE_MMAP
+   ps = sysconf (_SC_PAGESIZE);
++#endif
+ 
+   struct stat st;
+   int result = 0;
+@@ -210,9 +216,11 @@ main (int argc, char *argv[])
+ 	      close (fd);
+ 	  }
+ 
++#ifdef HAVE_MMAP
+ 	if (elfmap != NULL && elfmap != MAP_FAILED)
+ 	  munmap (elfmap, elfmap_size);
+ 	elfmap = NULL;
++#endif
+       }
+     while (++remaining < argc);
+ 
+@@ -448,6 +456,7 @@ process_chunk (const char *fname, const unsigned char *buf, off_t to,
+ }
+ 
+ 
++#ifdef HAVE_MMAP
+ /* Map a file in as large chunks as possible.  */
+ static void *
+ map_file (int fd, off_t start_off, off_t fdlen, size_t *map_sizep)
+@@ -494,6 +503,7 @@ map_file (int fd, off_t start_off, off_t fdlen, size_t *map_sizep)
+   *map_sizep = map_size;
+   return mem;
+ }
++#endif
+ 
+ 
+ /* Read the file without mapping.  */
+@@ -560,8 +570,10 @@ read_block_no_mmap (int fd, const char *fname, off_t from, off_t fdlen)
+ 
+ 
+ static int
+-read_block (int fd, const char *fname, off_t fdlen, off_t from, off_t to)
++read_block (int fd, const char *fname, off_t fdlen __attribute__ ((unused)),
++	    off_t from, off_t to)
+ {
++#ifdef HAVE_MMAP
+   if (elfmap == NULL)
+     {
+       /* We need a completely new mapping.  */
+@@ -574,6 +586,7 @@ read_block (int fd, const char *fname, off_t fdlen, off_t from, off_t to)
+     }
+ 
+   if (unlikely (elfmap == MAP_FAILED))
++#endif
+     {
+       /* Read from the file descriptor.  For this we must position the
+ 	 read pointer.  */
+@@ -585,6 +598,7 @@ read_block (int fd, const char *fname, off_t fdlen, off_t from, off_t to)
+       return read_block_no_mmap (fd, fname, from, to - from);
+     }
+ 
++#ifdef HAVE_MMAP
+   assert ((off_t) min_len_bytes < fdlen);
+ 
+   if (to < (off_t) elfmap_off || from > (off_t) (elfmap_off + elfmap_size))
+@@ -679,6 +693,7 @@ read_block (int fd, const char *fname, off_t fdlen, off_t from, off_t to)
+   free (unprinted);
+ 
+   return 0;
++#endif
+ }
+ 
+ 
+@@ -734,9 +749,11 @@ read_elf (Elf *elf, int fd, const char *fname, off_t fdlen)
+     }
+   while ((scn = elf_nextscn (elf, scn)) != NULL);
+ 
++#ifdef HAVE_MMAP
+   if (elfmap != NULL && elfmap != MAP_FAILED)
+     munmap (elfmap, elfmap_size);
+   elfmap = NULL;
++#endif
+ 
+   return result;
+ }

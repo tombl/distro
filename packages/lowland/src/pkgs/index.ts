@@ -16,6 +16,7 @@ export { default as curl } from "./curl/recipe.ts";
 export { default as diffutils } from "./diffutils/recipe.ts";
 export { default as dropbear } from "./dropbear/recipe.ts";
 export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";
+export { default as elfutils } from "./elfutils/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as filesystem } from "./filesystem/recipe.ts";
