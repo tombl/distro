@@ -55,5 +55,6 @@ export { default as uutils } from "./uutils/recipe.ts";
 export { default as vim } from "./vim/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
+export { default as zoxide } from "./zoxide/recipe.ts";
 export { default as zstd } from "./zstd/recipe.ts";
 export { Package } from "./lib/pkg.ts";
