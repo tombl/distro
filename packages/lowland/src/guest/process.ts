@@ -160,6 +160,8 @@ export class ChildProcess implements AsyncDisposable {
         if (this.#stdin_error !== null) {
           return Promise.reject(this.#stdin_error);
         }
+        // Nothing takes the data any more, so a stream piped here must stop.
+        if (this.#stdin_stopped) return Promise.reject(new Error("the process is closed"));
         const data = chunk.slice();
         this.#stdin_tail = this.#stdin_tail
           .then(() => {
