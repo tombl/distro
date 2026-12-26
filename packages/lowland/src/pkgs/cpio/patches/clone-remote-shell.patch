@@ -1,0 +1,179 @@
+Start the remote shell with clone() on WebAssembly, which has no fork().
+
+A call can't return twice there, so what the child does becomes a function. The
+stand-in for a missing fork(), which always failed, goes away: a use of fork()
+is now an error when linking.
+
+diff --git a/lib/rtapelib.c b/lib/rtapelib.c
+index 82522b9..9e6ffdb 100644
+--- a/lib/rtapelib.c
++++ b/lib/rtapelib.c
+@@ -54,6 +54,9 @@
+ #endif
+ 
+ #include <signal.h>
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ 
+ #if HAVE_NETDB_H
+ # include <netdb.h>
+@@ -371,6 +374,55 @@ sys_reset_uid_gid (void)
+   return NULL;
+ }
+ 
++#if !WITH_REXEC
++/* What the child process of rmt_open__ runs, and where.  */
++struct remote_shell
++{
++  int pipe_number;
++  char const *shell;
++  char const *shell_basename;
++  char const *host;
++  char const *user;
++  char const *command;
++};
++
++/* Run the remote shell on its ends of the pipes, in a child process.  */
++static int
++exec_remote_shell (void *arg)
++{
++  struct remote_shell const *remote = arg;
++  int const *to = to_remote[remote->pipe_number];
++  int const *from = from_remote[remote->pipe_number];
++
++  if (dup2 (to[PREAD], STDIN_FILENO) < 0
++      || (to[PREAD] != STDIN_FILENO && close (to[PREAD]) != 0)
++      || (to[PWRITE] != STDIN_FILENO && close (to[PWRITE]) != 0)
++      || dup2 (from[PWRITE], STDOUT_FILENO) < 0
++      || close (from[PREAD]) != 0
++      || close (from[PWRITE]) != 0)
++    error (EXIT_ON_EXEC_ERROR, errno,
++	   _("Cannot redirect files for remote shell"));
++
++  char const *reseterr = sys_reset_uid_gid ();
++  if (reseterr)
++    error (EXIT_ON_EXEC_ERROR, errno,
++	   _("Cannot reset uid and gid: %s"), reseterr);
++
++  if (remote->user)
++    execl (remote->shell, remote->shell_basename, remote->host,
++	   "-l", remote->user, remote->command, (char *) 0);
++  else
++    execl (remote->shell, remote->shell_basename, remote->host,
++	   remote->command, (char *) 0);
++
++  /* Bad problems if we get here.  */
++
++  /* In a previous version, _exit was used here instead of exit.  */
++  error (EXIT_ON_EXEC_ERROR, errno, _("Cannot execute remote shell"));
++  return EXIT_ON_EXEC_ERROR;
++}
++#endif
++
+ /* Open a file (a magnetic tape device?) on the system specified in
+    FILE_NAME, as the given user. FILE_NAME has the form `[USER@]HOST:FILE'.
+    OPEN_MODE is O_RDONLY, O_WRONLY, etc.  If successful, return the
+@@ -498,7 +550,26 @@ rmt_open__ (const char *file_name, int open_mode, int bias,
+ 	return -1;
+       }
+ 
++    struct remote_shell remote = {
++      .pipe_number = remote_pipe_number,
++      .shell = remote_shell,
++      .shell_basename = remote_shell_basename,
++      .host = remote_host,
++      .user = remote_user,
++      .command = rmt_command
++    };
++#ifdef __wasm__
++    /* WebAssembly has no fork, because a call can't return twice there.  Its
++       clone copies the process too, but starts the child in a function.  */
++    enum { STACK_SIZE = 64 * 1024 };
++    char *stack = xmalloc (STACK_SIZE);
++    status = clone (exec_remote_shell, stack + STACK_SIZE, SIGCHLD, &remote);
++    free (stack);
++#else
+     status = fork ();
++    if (status == 0)
++      _exit (exec_remote_shell (&remote));
++#endif
+     if (status == -1)
+       {
+ 	int e = errno;
+@@ -507,39 +578,6 @@ rmt_open__ (const char *file_name, int open_mode, int bias,
+ 	return -1;
+       }
+ 
+-    if (status == 0)
+-      {
+-	/* Child.  */
+-
+-	if (dup2 (to_remote[remote_pipe_number][PREAD], STDIN_FILENO) < 0
+-	    || (to_remote[remote_pipe_number][PREAD] != STDIN_FILENO
+-		&& close (to_remote[remote_pipe_number][PREAD]) != 0)
+-	    || (to_remote[remote_pipe_number][PWRITE] != STDIN_FILENO
+-		&& close (to_remote[remote_pipe_number][PWRITE]) != 0)
+-	    || dup2 (from_remote[remote_pipe_number][PWRITE], STDOUT_FILENO) < 0
+-	    || close (from_remote[remote_pipe_number][PREAD]) != 0
+-	    || close (from_remote[remote_pipe_number][PWRITE]) != 0)
+-	  error (EXIT_ON_EXEC_ERROR, errno,
+-		 _("Cannot redirect files for remote shell"));
+-
+-	char const *reseterr = sys_reset_uid_gid ();
+-	if (reseterr)
+-	  error (EXIT_ON_EXEC_ERROR, errno,
+-		 _("Cannot reset uid and gid: %s"), reseterr);
+-
+-	if (remote_user)
+-	  execl (remote_shell, remote_shell_basename, remote_host,
+-		 "-l", remote_user, rmt_command, (char *) 0);
+-	else
+-	  execl (remote_shell, remote_shell_basename, remote_host,
+-		 rmt_command, (char *) 0);
+-
+-	/* Bad problems if we get here.  */
+-
+-	/* In a previous version, _exit was used here instead of exit.  */
+-	error (EXIT_ON_EXEC_ERROR, errno, _("Cannot execute remote shell"));
+-      }
+-
+     /* Parent.  */
+ 
+     close (from_remote[remote_pipe_number][PWRITE]);
+diff --git a/lib/sysdep.c b/lib/sysdep.c
+index 19b7f72..eccc355 100644
+--- a/lib/sysdep.c
++++ b/lib/sysdep.c
+@@ -81,16 +81,6 @@ pipe ( int filedes[2] __attribute__ ((unused)) )
+ }
+ #endif
+ 
+-#ifndef HAVE_FORK
+-# warning "Providing stub placeholder for fork function"
+-int
+-fork (void)
+-{
+-  errno = ENOSYS;
+-  return -1;
+-}
+-#endif
+-
+ 
+ 
+ #ifndef HAVE_GETUID
+diff --git a/lib/sysdep.h b/lib/sysdep.h
+index b08e7c4..ee9be2d 100644
+--- a/lib/sysdep.h
++++ b/lib/sysdep.h
+@@ -85,10 +85,6 @@ int pipe (int filedes[2]);
+ #endif
+ 
+ 
+-#ifndef HAVE_FORK
+-int fork (void);
+-#endif
+-
+ 
+ 
+ 
