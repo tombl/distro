@@ -256,10 +256,17 @@ test("disconnecting ends everything the session started, and nothing else", asyn
     const pid = Number(new TextDecoder().decode(stdout));
     assert.ok((await guest.fs.stat(`/proc/${pid}`)).isDirectory);
     const blocked = assert.rejects(guest.fs.open("/tmp/fifo"));
+    const cancelled = Promise.withResolvers<unknown>();
+    const silent = new ReadableStream({ cancel: cancelled.resolve });
+    const writing = assert.rejects(guest.fs.writeFile("/tmp/file", silent), /session closed/);
+    while (!silent.locked) await new Promise((resolve) => setTimeout(resolve, 10));
     await assert.rejects(agent.connect(machine), /already active/);
 
     guest.disconnect();
     await blocked;
+    await writing;
+    assert.match(String(await cancelled.promise), /session closed/);
+    assert.equal(silent.locked, false);
     await assert.rejects(guest.run(["true"]));
 
     const again = await agent.connect(machine);
