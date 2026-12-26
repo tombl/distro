@@ -23,6 +23,7 @@ import {
   type Machine,
   type VsockDevice,
 } from "../../src/machine/index.ts";
+import type { Network, NetworkAttachment } from "../../src/network/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
 import { shell } from "../../src/pkgs/lib/index.ts";
 
@@ -53,6 +54,8 @@ export interface Child {
 }
 
 export interface System {
+  /** Its place on the network it was booted with. */
+  readonly network?: NetworkAttachment;
   readonly machine: Machine;
   readonly fs: FileSystem;
   readonly vsock: VsockDevice;
@@ -166,10 +169,15 @@ export async function boot(
   t: TestContext,
   root: Artifact,
   options: BuildOptions,
-  { cpus = 1, devices = [] }: { cpus?: number; devices?: readonly Device[] } = {},
+  {
+    cpus = 1,
+    devices = [],
+    network,
+  }: { cpus?: number; devices?: readonly Device[]; network?: Network } = {},
 ): Promise<System> {
   const disk = await (await build(tree({ "/": root, [HELPER]: helper }), options)).disk();
   const agent = guestAgent();
+  const attachment = network?.attach(agent);
   const terminals = Array.from({ length: TERMINALS }, (_, i) => new Terminal(i + 1));
   const messages: string[] = [];
   const machine = await bootMachine({
@@ -179,6 +187,7 @@ export async function boot(
       entropyDevice(),
       blockDevice(disk),
       ...devices,
+      ...(attachment ? [attachment] : []),
       consoleDevice(
         null,
         new WritableStream({ write: (chunk) => void messages.push(decoder.decode(chunk)) }),
@@ -211,6 +220,7 @@ export async function boot(
     return { output, errors };
   };
   return {
+    network: attachment,
     machine,
     fs: guest.fs,
     vsock: agent.vsock,
