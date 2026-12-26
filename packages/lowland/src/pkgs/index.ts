@@ -28,6 +28,7 @@ export { default as less } from "./less/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as m4 } from "./m4/recipe.ts";
 export { default as make } from "./make/recipe.ts";
+export { default as muslFts } from "./musl-fts/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
