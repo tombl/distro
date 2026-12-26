@@ -1,0 +1,101 @@
+Read a configuration file into memory instead of mapping it.
+
+diff --git a/config.c b/config.c
+index d988008..921691d 100644
+--- a/config.c
++++ b/config.c
+@@ -17,7 +17,6 @@
+ #include <wchar.h>
+ #include <wctype.h>
+ #include <fnmatch.h>
+-#include <sys/mman.h>
+ #include <libgen.h>
+ 
+ #if !defined(PATH_MAX) && defined(__FreeBSD__)
+@@ -1112,9 +1111,8 @@ static int readConfigFile(const char *configFile, struct logInfo *defConfig)
+     static unsigned recursion_depth = 0U;
+     char *globerr_msg = NULL;
+     int in_config = 0;
+-#ifdef HAVE_MADVISE
+-    int r;
+-#endif
++    size_t n_read;
++    ssize_t r;
+     struct flock fd_lock = {
+         .l_start = 0,
+         .l_len = 0,
+@@ -1181,7 +1179,7 @@ static int readConfigFile(const char *configFile, struct logInfo *defConfig)
+ 
+     length = (size_t)sb_config.st_size;
+ 
+-    /* We can't mmap empty file... */
++    /* There is nothing to parse */
+     if (length == 0) {
+         message(MESS_DEBUG,
+                 "Ignoring %s because it's empty.\n",
+@@ -1190,35 +1188,24 @@ static int readConfigFile(const char *configFile, struct logInfo *defConfig)
+         return 0;
+     }
+ 
+-#ifdef MAP_POPULATE
+-    buf = mmap(NULL, length, PROT_READ,
+-            MAP_PRIVATE | MAP_POPULATE, fd, (off_t) 0);
+-#else /* MAP_POPULATE */
+-    buf = mmap(NULL, length, PROT_READ,
+-            MAP_PRIVATE, fd, (off_t) 0);
+-#endif /* MAP_POPULATE */
+-
+-    if (buf == MAP_FAILED) {
+-        message(MESS_ERROR, "Error mapping config file %s: %s\n",
+-                configFile, strerror(errno));
++    buf = malloc(length);
++    if (buf == NULL) {
++        message_OOM();
+         close(fd);
+         return 1;
+     }
+ 
+-#ifdef HAVE_MADVISE
+-    r = madvise(buf, length, MADV_SEQUENTIAL);
+-    if (r == -1) {
+-        message(MESS_DEBUG, "Failed to advise sequential use of memory: %s\n",
+-                strerror(errno));
++    for (n_read = 0; n_read < length; n_read += (size_t)r) {
++        r = read(fd, buf + n_read, length - n_read);
++        if (r <= 0) {
++            message(MESS_ERROR, "Error reading config file %s: %s\n",
++                    configFile, r == 0 ? "unexpected end" : strerror(errno));
++            free(buf);
++            close(fd);
++            return 1;
++        }
+     }
+ 
+-    r = madvise(buf, length, MADV_WILLNEED);
+-    if (r == -1) {
+-        message(MESS_DEBUG, "Failed to advise willneed use of memory: %s\n",
+-                strerror(errno));
+-    }
+-#endif /* HAVE_MADVISE */
+-
+     message(MESS_DEBUG, "reading config file %s\n", configFile);
+ 
+     for (start = buf; (size_t)(start - buf) < length; start++) {
+@@ -2283,7 +2270,7 @@ next_state: ;
+ 
+     free(key);
+ 
+-    munmap(buf, length);
++    free(buf);
+     close(fd);
+     free(globerr_msg);
+     return logerror;
+@@ -2292,7 +2279,7 @@ error:
+         freeTailLogs(1);
+     /* free is a NULL-safe operation */
+     free(key);
+-    munmap(buf, length);
++    free(buf);
+     close(fd);
+     free(globerr_msg);
+     return 1;

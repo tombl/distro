@@ -1,0 +1,434 @@
+Start scripts and the compress, shred and mail commands with clone().
+
+Each child is now a function. The ones that drop to another user must be copies
+of the process, so posix_spawn() can't replace them.
+
+diff --git a/logrotate.c b/logrotate.c
+index 1292b46..21ee940 100644
+--- a/logrotate.c
++++ b/logrotate.c
+@@ -19,6 +19,10 @@
+ #include <utime.h>
+ #include <stdint.h>
+ #include <libgen.h>
++#ifdef __wasm__
++#include <sched.h>
++#include <signal.h>
++#endif
+ 
+ #if !defined(PATH_MAX) && defined(__FreeBSD__)
+ #include <sys/param.h>
+@@ -516,10 +520,64 @@ static struct logState *findState(const char *fn)
+     return p;
+ }
+ 
++/* Start a child process, which runs func with arg and exits with what it
++   returns. */
++static pid_t startChild(int (*func)(void *), void *arg)
++{
++    pid_t pid;
++#ifdef __wasm__
++    /* A WebAssembly function can't return a second time in the child, as
++       fork() needs. clone() starts the copy of the process in a function,
++       on a copy of the stack. */
++    const size_t stackSize = 64 * 1024;
++    char *stack = malloc(stackSize);
++
++    if (stack == NULL)
++        return -1;
++    pid = clone(func, stack + stackSize, SIGCHLD, arg);
++    free(stack);
++#else
++    pid = fork();
++    if (pid == 0)
++        exit(func(arg));
++#endif
++    return pid;
++}
++
++/* what the child processes need */
++struct childArgs {
++    const struct logInfo *log;
++    const char *name;
++    const char *command;
++    const char *const *argv;
++    int inFile;
++    int outFile;
++    int errFile;
++    int unusedFile;
++};
++
++static int scriptChild(void *arg)
++{
++    const struct childArgs *args = arg;
++
++    if (args->log->flags & LOG_FLAG_SU) {
++        if (switch_user_back_permanently() != 0) {
++            return 1;
++        }
++    }
++    execv("/bin/sh", (char **) args->argv);
++    message(MESS_ERROR, "cannot execute sub-shell: %s\n", strerror(errno));
++    return 1;
++}
++
+ static int runScript(const struct logInfo *log, const char *logfn, const char *logrotfn, const char *script)
+ {
+     int rc;
+     pid_t pid;
++    const char *const argv[] = {
++        "sh", "-c", script, "logrotate_script", logfn, logrotfn, NULL
++    };
++    struct childArgs args = { .log = log, .argv = argv };
+ 
+     if (debug) {
+         message(MESS_DEBUG, "running script with args %s %s: \"%s\"\n",
+@@ -527,24 +585,13 @@ static int runScript(const struct logInfo *log, const char *logfn, const char *l
+         return 0;
+     }
+ 
+-    pid = fork();
++    pid = startChild(scriptChild, &args);
+ 
+     if (pid == -1) {
+         message(MESS_ERROR, "cannot fork: %s\n", strerror(errno));
+         return 1;
+     }
+ 
+-    if (pid == 0) {
+-        if (log->flags & LOG_FLAG_SU) {
+-            if (switch_user_back_permanently() != 0) {
+-                exit(1);
+-            }
+-        }
+-        execl("/bin/sh", "sh", "-c", (char *) script, "logrotate_script", (char *) logfn, (char *) logrotfn, (char *) NULL);
+-        message(MESS_ERROR, "cannot execute sub-shell: %s\n", strerror(errno));
+-        exit(1);
+-    }
+-
+     wait(&rc);
+     return rc;
+ }
+@@ -679,6 +726,21 @@ static int createOutputFile(const char *fileName, int flags, const struct stat *
+     return fd;
+ }
+ 
++static int shredChild(void *arg)
++{
++    const struct childArgs *args = arg;
++
++    movefd(args->outFile, STDOUT_FILENO);
++
++    if (switch_user_permanently(args->log) != 0) {
++        return 1;
++    }
++
++    execvp(args->argv[0], (char **) args->argv);
++    message(MESS_ERROR, "cannot execute shred command: %s\n", strerror(errno));
++    return 1;
++}
++
+ /* unlink, but try to call shred from GNU coreutils if LOG_FLAG_SHRED
+  * is enabled (in that case fd needs to be a valid file descriptor) */
+ static int shred_file(int fd, const char *filename, const struct logInfo *log)
+@@ -688,6 +750,7 @@ static int shred_file(int fd, const char *filename, const struct logInfo *log)
+     int id = 0;
+     int status;
+     pid_t pid;
++    struct childArgs args = { .log = log, .argv = fullCommand, .outFile = fd };
+ 
+     if (log->preremove) {
+         message(MESS_DEBUG, "running preremove script\n");
+@@ -734,25 +797,13 @@ static int shred_file(int fd, const char *filename, const struct logInfo *log)
+     fullCommand[id++] = "-";
+     fullCommand[id++] = NULL;
+ 
+-    pid = fork();
++    pid = startChild(shredChild, &args);
+ 
+     if (pid == -1) {
+         message(MESS_ERROR, "cannot fork: %s\n", strerror(errno));
+         return 1;
+     }
+ 
+-    if (pid == 0) {
+-        movefd(fd, STDOUT_FILENO);
+-
+-        if (switch_user_permanently(log) != 0) {
+-            exit(1);
+-        }
+-
+-        execvp(fullCommand[0], (void *) fullCommand);
+-        message(MESS_ERROR, "cannot execute shred command: %s\n", strerror(errno));
+-        exit(1);
+-    }
+-
+     wait(&status);
+ 
+     if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+@@ -833,6 +884,52 @@ static void setAtimeMtime(int fd, const char *filename, const struct stat *sb)
+ #endif
+ }
+ 
++static int compressChild(void *arg)
++{
++    const struct childArgs *args = arg;
++    const struct logInfo *log = args->log;
++    const char **fullCommand;
++    int i;
++
++    /* close read end of pipe in the child process */
++    close(args->unusedFile);
++
++    movefd(args->inFile, STDIN_FILENO);
++    movefd(args->outFile, STDOUT_FILENO);
++
++    if (switch_user_permanently(log) != 0) {
++        return 1;
++    }
++
++    movefd(args->errFile, STDERR_FILENO);
++
++    /* export name of file to compress for custom compress scripts */
++    {
++            char *envInFilename;
++            if (asprintf(&envInFilename, "LOGROTATE_COMPRESSED_FILENAME=%s", args->name) < 0) {
++                message_OOM();
++                return 1;
++            }
++            putenv(envInFilename);
++            /* do not free envInFilename, cause putenv(3) might not create a copy */
++    }
++
++    fullCommand = malloc(sizeof(*fullCommand) * ((size_t)log->compress_options_count + 2));
++    if (!fullCommand) {
++        message_OOM();
++        return 1;
++    }
++
++    fullCommand[0] = log->compress_prog;
++    for (i = 0; i < log->compress_options_count; i++)
++        fullCommand[i + 1] = log->compress_options_list[i];
++    fullCommand[log->compress_options_count + 1] = NULL;
++
++    execvp(fullCommand[0], (void *) fullCommand);
++    message(MESS_ERROR, "cannot execute compress command '%s': %s\n", fullCommand[0], strerror(errno));
++    return 1;
++}
++
+ static int compressLogFile(const char *name, const struct logInfo *log, const struct stat *sb)
+ {
+     char *compressedName;
+@@ -842,6 +939,7 @@ static int compressLogFile(const char *name, const struct logInfo *log, const st
+     int compressPipe[2];
+     char *prevCtx;
+     pid_t pid;
++    struct childArgs args = { .log = log, .name = name };
+ 
+     message(MESS_DEBUG, "compressing log with: %s\n", log->compress_prog);
+     if (debug)
+@@ -902,7 +1000,11 @@ static int compressLogFile(const char *name, const struct logInfo *log, const st
+         return 1;
+     }
+ 
+-    pid = fork();
++    args.inFile = inFile;
++    args.outFile = outFile;
++    args.errFile = compressPipe[1];
++    args.unusedFile = compressPipe[0];
++    pid = startChild(compressChild, &args);
+ 
+     if (pid == -1) {
+         message(MESS_ERROR, "cannot fork: %s\n", strerror(errno));
+@@ -914,50 +1016,6 @@ static int compressLogFile(const char *name, const struct logInfo *log, const st
+         return 1;
+     }
+ 
+-    if (pid == 0) {
+-        const char **fullCommand;
+-        int i;
+-
+-        /* close read end of pipe in the child process */
+-        close(compressPipe[0]);
+-        free(compressedName);
+-
+-        movefd(inFile, STDIN_FILENO);
+-        movefd(outFile, STDOUT_FILENO);
+-
+-        if (switch_user_permanently(log) != 0) {
+-            exit(1);
+-        }
+-
+-        movefd(compressPipe[1], STDERR_FILENO);
+-
+-        /* export name of file to compress for custom compress scripts */
+-        {
+-                char *envInFilename;
+-                if (asprintf(&envInFilename, "LOGROTATE_COMPRESSED_FILENAME=%s", name) < 0) {
+-                    message_OOM();
+-                    exit(1);
+-                }
+-                putenv(envInFilename);
+-                /* do not free envInFilename, cause putenv(3) might not create a copy */
+-        }
+-
+-        fullCommand = malloc(sizeof(*fullCommand) * ((size_t)log->compress_options_count + 2));
+-        if (!fullCommand) {
+-            message_OOM();
+-            exit(1);
+-        }
+-
+-        fullCommand[0] = log->compress_prog;
+-        for (i = 0; i < log->compress_options_count; i++)
+-            fullCommand[i + 1] = log->compress_options_list[i];
+-        fullCommand[log->compress_options_count + 1] = NULL;
+-
+-        execvp(fullCommand[0], (void *) fullCommand);
+-        message(MESS_ERROR, "cannot execute compress command '%s': %s\n", fullCommand[0], strerror(errno));
+-        exit(1);
+-    }
+-
+     /* close write end of pipe in the parent process */
+     close(compressPipe[1]);
+ 
+@@ -1017,14 +1075,53 @@ static int compressLogFile(const char *name, const struct logInfo *log, const st
+     return 0;
+ }
+ 
++static int uncompressChild(void *arg)
++{
++    const struct childArgs *args = arg;
++
++    /* close read end of pipe in the child process */
++    close(args->unusedFile);
++
++    movefd(args->inFile, STDIN_FILENO);
++    movefd(args->outFile, STDOUT_FILENO);
++
++    if (switch_user_permanently(args->log) != 0) {
++        return 1;
++    }
++
++    execlp(args->command, args->command, (char *) NULL);
++    message(MESS_ERROR, "cannot execute uncompress command: %s\n", strerror(errno));
++    return 1;
++}
++
++static int mailChild(void *arg)
++{
++    const struct childArgs *args = arg;
++
++    movefd(args->inFile, STDIN_FILENO);
++    close(STDOUT_FILENO);
++
++    /* mail command runs as root */
++    if (args->log->flags & LOG_FLAG_SU) {
++        if (switch_user_back_permanently() != 0) {
++            return 1;
++        }
++    }
++
++    execvp(args->argv[0], (char **) args->argv);
++    message(MESS_ERROR, "cannot execute mail command: %s\n", strerror(errno));
++    return 1;
++}
++
+ static int mailLog(const struct logInfo *log, const char *logFile, const char *mailComm,
+                    const char *uncompressCommand, const char *address, const char *subject)
+ {
+     int mailInput;
+-    pid_t mailChild, uncompressChild = 0;
++    pid_t mailPid, uncompressPid = 0;
+     int mailStatus, uncompressStatus;
+     int uncompressPipe[2];
+-    char * const mailArgv[] = { (char *) mailComm, (char *) "-s", (char *) subject, (char *) address, NULL };
++    const char *const mailArgv[] = { mailComm, "-s", subject, address, NULL };
++    struct childArgs args = { .log = log, .command = uncompressCommand, .argv = mailArgv };
+     int rc = 0;
+ 
+     if ((mailInput = open_logfile(logFile, log, 0)) < 0) {
+@@ -1042,9 +1139,12 @@ static int mailLog(const struct logInfo *log, const char *logFile, const char *m
+             return 1;
+         }
+ 
+-        uncompressChild = fork();
++        args.inFile = mailInput;
++        args.outFile = uncompressPipe[1];
++        args.unusedFile = uncompressPipe[0];
++        uncompressPid = startChild(uncompressChild, &args);
+ 
+-        if (uncompressChild == -1) {
++        if (uncompressPid == -1) {
+             message(MESS_ERROR, "cannot fork: %s\n", strerror(errno));
+             close(mailInput);
+             close(uncompressPipe[1]);
+@@ -1052,56 +1152,23 @@ static int mailLog(const struct logInfo *log, const char *logFile, const char *m
+             return 1;
+         }
+ 
+-        if (uncompressChild == 0) {
+-            /* uncompress child */
+-
+-            /* close read end of pipe in the child process */
+-            close(uncompressPipe[0]);
+-
+-            movefd(mailInput, STDIN_FILENO);
+-            movefd(uncompressPipe[1], STDOUT_FILENO);
+-
+-            if (switch_user_permanently(log) != 0) {
+-                exit(1);
+-            }
+-
+-            execlp(uncompressCommand, uncompressCommand, (char *) NULL);
+-            message(MESS_ERROR, "cannot execute uncompress command: %s\n", strerror(errno));
+-            exit(1);
+-        }
+-
+         close(mailInput);
+         mailInput = uncompressPipe[0];
+         close(uncompressPipe[1]);
+     }
+ 
+-    mailChild = fork();
++    args.inFile = mailInput;
++    mailPid = startChild(mailChild, &args);
+ 
+-    if (mailChild == -1) {
++    if (mailPid == -1) {
+         message(MESS_ERROR, "cannot fork: %s\n", strerror(errno));
+         close(mailInput);
+         return 1;
+     }
+ 
+-    if (mailChild == 0) {
+-        movefd(mailInput, STDIN_FILENO);
+-        close(STDOUT_FILENO);
+-
+-        /* mail command runs as root */
+-        if (log->flags & LOG_FLAG_SU) {
+-            if (switch_user_back_permanently() != 0) {
+-                exit(1);
+-            }
+-        }
+-
+-        execvp(mailArgv[0], mailArgv);
+-        message(MESS_ERROR, "cannot execute mail command: %s\n", strerror(errno));
+-        exit(1);
+-    }
+-
+     close(mailInput);
+ 
+-    waitpid(mailChild, &mailStatus, 0);
++    waitpid(mailPid, &mailStatus, 0);
+ 
+     if (!WIFEXITED(mailStatus) || WEXITSTATUS(mailStatus)) {
+         message(MESS_ERROR, "mail command failed for %s\n", logFile);
+@@ -1109,7 +1176,7 @@ static int mailLog(const struct logInfo *log, const char *logFile, const char *m
+     }
+ 
+     if (uncompressCommand) {
+-        waitpid(uncompressChild, &uncompressStatus, 0);
++        waitpid(uncompressPid, &uncompressStatus, 0);
+ 
+         if (!WIFEXITED(uncompressStatus) || WEXITSTATUS(uncompressStatus)) {
+             message(MESS_ERROR, "uncompress command failed mailing %s\n",
