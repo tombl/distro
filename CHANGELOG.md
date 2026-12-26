@@ -106,6 +106,8 @@
 - Aborting `guest.exec` or `guest.run` before the process has started keeps it
   from starting. It ran anyway, and while eight others were running, the call
   went on waiting for one of them to end.
+- `guest.fs.writeFile` with a stream fails when the machine or the session ends,
+  and cancels the stream. It waited for data that the stream might never have.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
