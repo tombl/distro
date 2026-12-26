@@ -110,6 +110,7 @@ function create_vsock_connection(
   let last_credit_update = 0;
   let peer_buf_alloc = DEFAULT_VSOCK_BUF_ALLOC;
   let peer_fwd_cnt = 0;
+  let read_tail: Promise<unknown> = Promise.resolve();
   let write_tail = Promise.resolve();
 
   function wake_credit_waiters() {
@@ -155,13 +156,13 @@ function create_vsock_connection(
     }
   }
 
-  async function read(): Promise<Uint8Array> {
+  async function read_serialized(): Promise<Uint8Array> {
     const chunk = await read_chunk();
     consume(chunk.byteLength);
     return chunk;
   }
 
-  async function read_exactly(length: number): Promise<Uint8Array> {
+  async function read_exactly_serialized(length: number): Promise<Uint8Array> {
     const out = new Uint8Array(length);
     let offset = 0;
     while (offset < length) {
@@ -176,6 +177,13 @@ function create_vsock_connection(
       }
     }
     return out.subarray(0, offset);
+  }
+
+  /** A read may take several chunks, so the next one starts once it has them all. */
+  function read_next(operation: () => Promise<Uint8Array>): Promise<Uint8Array> {
+    const result = read_tail.then(operation);
+    read_tail = result.catch(() => {});
+    return result;
   }
 
   async function write_serialized(data: Uint8Array) {
@@ -204,8 +212,8 @@ function create_vsock_connection(
   }
 
   const connection: VsockConnection = {
-    read,
-    readExactly: read_exactly,
+    read: () => read_next(read_serialized),
+    readExactly: (length) => read_next(() => read_exactly_serialized(length)),
     write,
     close() {
       if (closed) return;
