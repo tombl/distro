@@ -1,0 +1,179 @@
+Start the pinentry from an agent that has threads.
+
+Libassuan starts it in a copy of the process, and calls back to change its
+environment and to wipe the secure memory. A process with threads can't be
+copied, so give the connection a spawn hook of its own. It puts the environment
+together first, and starts the pinentry as GnuPG starts other programs.
+
+diff --git a/agent/call-pinentry.c b/agent/call-pinentry.c
+index d236e11..2a9a590 100644
+--- a/agent/call-pinentry.c
++++ b/agent/call-pinentry.c
+@@ -37,6 +37,7 @@
+ #include "agent.h"
+ #include <assuan.h>
+ #include "../common/sysutils.h"
++#include "../common/exechelp.h"
+ #include "../common/i18n.h"
+ #include "../common/zb32.h"
+ 
+@@ -203,6 +204,28 @@ unlock_pinentry (ctrl_t ctrl, gpg_error_t rc)
+ }
+ 
+ 
++/* Return true if the environment variable NAME with the assuan name
++ * ASSNAME is passed to the pinentry in its environment.  */
++static int
++is_pinentry_envvar (const char *name, const char *assname)
++{
++  /* For all new envvars (!ASSNAME) and the two medium old ones
++   * which do have an assuan name but are conveyed using
++   * environment variables, update the environment of the forked
++   * process.  We also pass DISPLAY despite that --display is also
++   * used when exec-ing the pinentry.  The reason is that for
++   * example the qt5ct tool does not have any arguments and thus
++   * relies on the DISPLAY envvar.  The use case here is a global
++   * envvar like "QT_QPA_PLATFORMTHEME=qt5ct" which for example is
++   * useful when using the Qt pinentry under GNOME or XFCE.
++   */
++  return (!assname
++          || (!opt.keep_display && !strcmp (name, "DISPLAY"))
++          || !strcmp (name, "XAUTHORITY")
++          || !strcmp (name, "PINENTRY_USER_DATA"));
++}
++
++
+ /* Helper for at_fork_cb which can also be called by the parent to
+  * show which envvars will be set.  */
+ static void
+@@ -213,20 +236,7 @@ atfork_core (ctrl_t ctrl, int debug_mode)
+ 
+   while ((name = session_env_list_stdenvnames (&iterator, &assname)))
+     {
+-      /* For all new envvars (!ASSNAME) and the two medium old ones
+-       * which do have an assuan name but are conveyed using
+-       * environment variables, update the environment of the forked
+-       * process.  We also pass DISPLAY despite that --display is also
+-       * used when exec-ing the pinentry.  The reason is that for
+-       * example the qt5ct tool does not have any arguments and thus
+-       * relies on the DISPLAY envvar.  The use case here is a global
+-       * envvar like "QT_QPA_PLATFORMTHEME=qt5ct" which for example is
+-       * useful when using the Qt pinentry under GNOME or XFCE.
+-       */
+-      if (!assname
+-          || (!opt.keep_display && !strcmp (name, "DISPLAY"))
+-          || !strcmp (name, "XAUTHORITY")
+-          || !strcmp (name, "PINENTRY_USER_DATA"))
++      if (is_pinentry_envvar (name, assname))
+         {
+           value = session_env_getenv (ctrl->session_env, name);
+           if (value)
+@@ -256,6 +266,91 @@ atfork_cb (void *opaque, int where)
+ }
+ 
+ 
++#ifdef __wasm__
++extern char **environ;
++
++/* Return a copy of our environment with the changes for a pinentry
++ * started for CTRL.  Its first R_NOWNED strings must be freed too.  */
++static char **
++pinentry_environ (ctrl_t ctrl, int *r_nowned)
++{
++  int iterator = 0;
++  const char *name, *assname, *value;
++  char **env;
++  int n, i, j, len;
++
++  for (n=0; environ[n]; n++)
++    ;
++  while (session_env_list_stdenvnames (&iterator, NULL))
++    n++;
++  env = xtrycalloc (n + 1, sizeof *env);
++  if (!env)
++    return NULL;
++
++  n = iterator = 0;
++  while ((name = session_env_list_stdenvnames (&iterator, &assname)))
++    if (is_pinentry_envvar (name, assname)
++        && (value = session_env_getenv (ctrl->session_env, name))
++        && (env[n] = strconcat (name, "=", value, NULL)))
++      n++;
++  *r_nowned = n;
++
++  for (i=0; environ[i]; i++)
++    {
++      len = strcspn (environ[i], "=") + 1;
++      for (j=0; j < *r_nowned && strncmp (env[j], environ[i], len); j++)
++        ;
++      if (j == *r_nowned)
++        env[n++] = environ[i];
++    }
++  return env;
++}
++
++
++/* The spawn hook of the pinentry's assuan context.  The one of
++ * Libassuan copies the process, which is not possible here: we have
++ * threads.  Our child shares the memory with us instead, so that
++ * ATFORK can't be used to change its environment.  */
++static int
++spawn_pinentry (assuan_context_t ctx, assuan_pid_t *r_pid, const char *name,
++                const char **argv, assuan_fd_t fd_in, assuan_fd_t fd_out,
++                assuan_fd_t *fd_child_list,
++                void (*atfork) (void *opaque, int reserved),
++                void *atforkvalue, unsigned int flags)
++{
++  ctrl_t ctrl = assuan_get_pointer (ctx);
++  char **saved_environ = environ;
++  char **env;
++  int nowned, i;
++  gpg_error_t err;
++
++  (void)atfork;
++  (void)atforkvalue;
++  (void)flags;
++
++  env = pinentry_environ (ctrl, &nowned);
++  if (!env)
++    return -1;
++
++  /* No other nPth thread runs before we are back.  */
++  environ = env;
++  err = gnupg_spawn_process_fd (name, argv + 1, fd_in, fd_out,
++                                *fd_child_list, r_pid);
++  environ = saved_environ;
++
++  for (i=0; i < nowned; i++)
++    xfree (env[i]);
++  xfree (env);
++  if (err)
++    {
++      gpg_err_set_errno (gpg_err_code_to_errno (gpg_err_code (err)));
++      return -1;
++    }
++  return 0;
++}
++#endif /*__wasm__*/
++
++
+ /* Status line callback for the FEATURES status.  */
+ static gpg_error_t
+ getinfo_features_cb (void *opaque, const char *line)
+@@ -417,6 +512,16 @@ start_pinentry (ctrl_t ctrl)
+   assuan_set_flag (ctx, ASSUAN_NO_LOGGING, !opt.debug_pinentry);
+ #endif
+ 
++#ifdef __wasm__
++  {
++    struct assuan_system_hooks hooks = _assuan_system_npth;
++
++    hooks.spawn = spawn_pinentry;
++    assuan_set_pointer (ctx, ctrl);
++    assuan_ctx_set_system_hooks (ctx, &hooks);
++  }
++#endif
++
+   /* Connect to the pinentry and perform initial handshaking.  Note
+      that atfork is used to change the environment for pinentry.  We
+      start the server in detached mode to suppress the console window

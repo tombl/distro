@@ -1,0 +1,224 @@
+Run gpg-agent's daemon with clone().
+
+What the child did in the rest of main() becomes a function, run_daemon().
+
+diff --git a/agent/gpg-agent.c b/agent/gpg-agent.c
+index c4b281d..b7f54a8 100644
+--- a/agent/gpg-agent.c
++++ b/agent/gpg-agent.c
+@@ -47,6 +47,9 @@
+ #ifdef HAVE_SIGNAL_H
+ # include <signal.h>
+ #endif
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ #include <npth.h>
+ 
+ #define INCLUDED_BY_MAIN_MODULE 1
+@@ -1033,6 +1036,25 @@ finalize_rereadable_options (void)
+ }
+ 
+ 
++#ifdef __wasm__
++/* The main thread of the daemon runs on a stack of its own.  */
++# define DAEMON_STACK_SIZE (8*1024*1024)
++#endif
++
++/* What the regular server needs once it is a process of its own.  */
++struct daemon_args
++{
++  gnupg_fd_t fd;
++  gnupg_fd_t fd_extra;
++  gnupg_fd_t fd_browser;
++  gnupg_fd_t fd_ssh;
++  int nodetach;
++  int with_command;  /* The parent runs a program.  */
++};
++
++static int run_daemon (void *arg);
++
++
+ static void
+ thread_init_once (void)
+ {
+@@ -1595,6 +1617,7 @@ main (int argc, char **argv)
+       gnupg_fd_t fd_extra = GNUPG_INVALID_FD;
+       gnupg_fd_t fd_browser = GNUPG_INVALID_FD;
+       gnupg_fd_t fd_ssh = GNUPG_INVALID_FD;
++      struct daemon_args daemon_args;
+ #ifndef HAVE_W32_SYSTEM
+       pid_t pid;
+ #endif
+@@ -1659,15 +1682,33 @@ main (int argc, char **argv)
+ 
+       fflush (NULL);
+ 
++      daemon_args.fd = fd;
++      daemon_args.fd_extra = fd_extra;
++      daemon_args.fd_browser = fd_browser;
++      daemon_args.fd_ssh = fd_ssh;
++      daemon_args.nodetach = nodetach;
++      daemon_args.with_command = !!argc;
++
+ #ifdef HAVE_W32_SYSTEM
+ 
+       (void)csh_style;
+-      (void)nodetach;
+-      initialize_modules ();
++      return run_daemon (&daemon_args);
+ 
+ #else /*!HAVE_W32_SYSTEM*/
+ 
++#ifdef __wasm__
++      /* A WebAssembly function can't return a second time in the child,
++         as fork needs.  clone copies the process too, but starts the
++         child in a function.  The child uses its copy of the stack, and
++         the parent is about to exit or exec.  */
++      pid = clone (run_daemon,
++                   (char *) xmalloc (DAEMON_STACK_SIZE) + DAEMON_STACK_SIZE,
++                   SIGCHLD, &daemon_args);
++#else
+       pid = fork ();
++      if (!pid)
++        return run_daemon (&daemon_args);
++#endif
+       if (pid == (pid_t)-1)
+         {
+           log_fatal ("fork failed: %s\n", strerror (errno) );
+@@ -1775,73 +1816,82 @@ main (int argc, char **argv)
+           /*NOTREACHED*/
+         } /* End parent */
+ 
+-      /*
+-         This is the child
+-       */
++#endif /*!HAVE_W32_SYSTEM*/
++    }
+ 
+-      initialize_modules ();
++  return 0;
++}
+ 
+-      /* Detach from tty and put process into a new session */
+-      if (!nodetach )
++
++/* Regular server mode after the sockets have been created.  On POSIX
++ * systems this runs in the child process.  */
++static int
++run_daemon (void *arg)
++{
++  struct daemon_args *args = arg;
++
++  initialize_modules ();
++
++#ifndef HAVE_W32_SYSTEM
++  /* Detach from tty and put process into a new session */
++  if (!args->nodetach)
++    {
++      int i;
++      unsigned int oldflags;
++
++      /* Close stdin, stdout and stderr unless it is the log stream */
++      for (i=0; i <= 2; i++)
+         {
+-          int i;
+-          unsigned int oldflags;
+-
+-          /* Close stdin, stdout and stderr unless it is the log stream */
+-          for (i=0; i <= 2; i++)
++          if (!log_test_fd (i) && i != args->fd)
+             {
+-              if (!log_test_fd (i) && i != fd )
++              if ( ! close (i)
++                   && open ("/dev/null", i? O_WRONLY : O_RDONLY) == -1)
+                 {
+-                  if ( ! close (i)
+-                       && open ("/dev/null", i? O_WRONLY : O_RDONLY) == -1)
+-                    {
+-                      log_error ("failed to open '%s': %s\n",
+-                                 "/dev/null", strerror (errno));
+-                      cleanup ();
+-                      exit (1);
+-                    }
++                  log_error ("failed to open '%s': %s\n",
++                             "/dev/null", strerror (errno));
++                  cleanup ();
++                  exit (1);
+                 }
+             }
+-          if (setsid() == -1)
+-            {
+-              log_error ("setsid() failed: %s\n", strerror(errno) );
+-              cleanup ();
+-              exit (1);
+-            }
+-
+-          log_get_prefix (&oldflags);
+-          log_set_prefix (NULL, oldflags | GPGRT_LOG_RUN_DETACHED);
+-          opt.running_detached = 1;
+-
+-          /* Unless we are running with a program given on the command
+-           * line we can assume that the inotify things works and thus
+-           * we can avoid the regular stat calls.  */
+-          if (!argc)
+-            reliable_homedir_inotify = 1;
+         }
+-
+-      {
+-        struct sigaction sa;
+-
+-        sa.sa_handler = SIG_IGN;
+-        sigemptyset (&sa.sa_mask);
+-        sa.sa_flags = 0;
+-        sigaction (SIGPIPE, &sa, NULL);
+-      }
+-#endif /*!HAVE_W32_SYSTEM*/
+-
+-      if (gnupg_chdir (gnupg_daemon_rootdir ()))
++      if (setsid() == -1)
+         {
+-          log_error ("chdir to '%s' failed: %s\n",
+-                     gnupg_daemon_rootdir (), strerror (errno));
++          log_error ("setsid() failed: %s\n", strerror(errno) );
++          cleanup ();
+           exit (1);
+         }
+ 
+-      log_info ("%s %s started\n", gpgrt_strusage(11), gpgrt_strusage(13) );
+-      handle_connections (fd, fd_extra, fd_browser, fd_ssh);
+-      assuan_sock_close (fd);
++      log_get_prefix (&oldflags);
++      log_set_prefix (NULL, oldflags | GPGRT_LOG_RUN_DETACHED);
++      opt.running_detached = 1;
++
++      /* Unless we are running with a program given on the command
++       * line we can assume that the inotify things works and thus
++       * we can avoid the regular stat calls.  */
++      if (!args->with_command)
++        reliable_homedir_inotify = 1;
+     }
+ 
++  {
++    struct sigaction sa;
++
++    sa.sa_handler = SIG_IGN;
++    sigemptyset (&sa.sa_mask);
++    sa.sa_flags = 0;
++    sigaction (SIGPIPE, &sa, NULL);
++  }
++#endif /*!HAVE_W32_SYSTEM*/
++
++  if (gnupg_chdir (gnupg_daemon_rootdir ()))
++    {
++      log_error ("chdir to '%s' failed: %s\n",
++                 gnupg_daemon_rootdir (), strerror (errno));
++      exit (1);
++    }
++
++  log_info ("%s %s started\n", gpgrt_strusage(11), gpgrt_strusage(13) );
++  handle_connections (args->fd, args->fd_extra, args->fd_browser, args->fd_ssh);
++  assuan_sock_close (args->fd);
+   return 0;
+ }
+ 

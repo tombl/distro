@@ -1,0 +1,30 @@
+Ask for mmap() only when dirmngr is built, the only program that uses it.
+
+diff --git a/configure b/configure
+index 1fc1f40..ee7f6c6 100755
+--- a/configure
++++ b/configure
+@@ -16129,7 +16129,8 @@ fi
+ 
+ 
+ # Dirmngr requires mmap on Unix systems.
+-if test $ac_cv_func_mmap != yes -a $mmap_needed = yes; then
++if test $ac_cv_func_mmap != yes -a $mmap_needed = yes \
++        -a "$build_dirmngr" = yes; then
+   as_fn_error $? "Sorry, the current implementation requires mmap." "$LINENO" 5
+ fi
+ 
+diff --git a/configure.ac b/configure.ac
+index 94bc805..42758c5 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -1440,7 +1440,8 @@ fi
+ AC_CHECK_TYPES([struct sigaction, sigset_t],,,[#include <signal.h>])
+ 
+ # Dirmngr requires mmap on Unix systems.
+-if test $ac_cv_func_mmap != yes -a $mmap_needed = yes; then
++if test $ac_cv_func_mmap != yes -a $mmap_needed = yes \
++        -a "$build_dirmngr" = yes; then
+   AC_MSG_ERROR([[Sorry, the current implementation requires mmap.]])
+ fi
+ 

@@ -1,0 +1,285 @@
+Start programs with clone().
+
+gpg-agent starts programs from its threads, and only a process without threads
+can be copied. So the child that runs a program shares the parent's memory, as
+after vfork(), and leaves its secure memory alone. A detached program still
+takes two copies, which may change their environment.
+
+configure takes a system without fork() for one that can't pass data to
+programs. That is for Windows.
+
+diff --git a/common/exechelp-posix.c b/common/exechelp-posix.c
+index fa61344..dadc47e 100644
+--- a/common/exechelp-posix.c
++++ b/common/exechelp-posix.c
+@@ -56,6 +56,9 @@
+ #include <npth.h>
+ #endif
+ #include <sys/wait.h>
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ 
+ #ifdef HAVE_GETRLIMIT
+ #include <sys/time.h>
+@@ -340,6 +343,113 @@ do_exec (const char *pgmname, const char *argv[],
+ }
+ 
+ 
++/* What the child needs to run its program.  */
++struct exec_child
++{
++  const char *pgmname;
++  const char **argv;
++  const char **envp;
++  int fd[3];
++  int *except;
++  unsigned int flags;
++};
++
++
++/* Start a child process which runs FN with ARG and exits with the
++   value returned.  FLAGS are for clone.  Returns the pid of the child
++   or -1.  */
++static pid_t
++start_child (int (*fn)(void *), void *arg, int flags)
++{
++#ifdef __wasm__
++  /* A WebAssembly function can't return a second time in the child, as
++     fork needs.  clone starts the child in a function instead.  The
++     parent can free the stack: the child has a copy, or is done with it
++     if FLAGS has CLONE_VFORK.  */
++  size_t stacksize = 64*1024;
++  char *stack;
++  pid_t pid;
++
++  stack = xtrymalloc (stacksize);
++  if (!stack)
++    return (pid_t)(-1);
++  pid = clone (fn, stack + stacksize, flags | SIGCHLD, arg);
++  xfree (stack);
++  return pid;
++#else
++  pid_t pid;
++
++  (void)flags;
++  pid = fork ();
++  if (!pid)
++    _exit (fn (arg));
++  return pid;
++#endif
++}
++
++
++/* The child of gnupg_spawn_process and gnupg_spawn_process_fd.  */
++static int
++exec_child (void *arg)
++{
++  struct exec_child *child = arg;
++
++#ifndef __wasm__ /* There it would be the secure memory of the parent.  */
++  gcry_control (GCRYCTL_TERM_SECMEM);
++#endif
++
++  do_exec (child->pgmname, child->argv,
++           child->fd[0], child->fd[1], child->fd[2],
++           child->except, child->flags);
++  return 127; /*NOTREACHED*/
++}
++
++
++/* Start a child process which runs a program, using CHILD.  */
++static pid_t
++start_program (struct exec_child *child)
++{
++#ifdef __wasm__
++  /* gpg-agent runs programs from its threads, and a process with threads
++     can't be copied.  The child shares our memory until it runs the
++     program, and we wait for that.  */
++  return start_child (exec_child, child, CLONE_VM | CLONE_VFORK);
++#else
++  return start_child (exec_child, child, 0);
++#endif
++}
++
++
++/* The final child of gnupg_spawn_process_detached.  */
++static int
++detached_child (void *arg)
++{
++  struct exec_child *child = arg;
++  int i;
++
++  if (child->envp)
++    for (i=0; child->envp[i]; i++)
++      putenv (xstrdup (child->envp[i]));
++
++  return exec_child (child);
++}
++
++
++/* The intermediate child of gnupg_spawn_process_detached.  */
++static int
++detaching_child (void *arg)
++{
++  gcry_control (GCRYCTL_TERM_SECMEM);
++  if (setsid() == -1 || chdir ("/"))
++    return 1;
++
++  /* Double fork to let init take over the new child.  */
++  if (start_child (detached_child, arg, 0) == (pid_t)(-1))
++    return 1;
++  return 0;  /* Let the parent exit immediately. */
++}
++
++
+ static gpg_error_t
+ do_create_pipe (int filedes[2])
+ {
+@@ -449,6 +559,7 @@ gnupg_spawn_process (const char *pgmname, const char *argv[],
+   estream_t outfp = NULL;
+   estream_t errfp = NULL;
+   int nonblock = !!(flags & GNUPG_SPAWN_NONBLOCK);
++  struct exec_child child;
+ 
+   if (r_infp)
+     *r_infp = NULL;
+@@ -504,8 +615,16 @@ gnupg_spawn_process (const char *pgmname, const char *argv[],
+         }
+     }
+ 
++  child.pgmname = pgmname;
++  child.argv = argv;
++  child.envp = NULL;
++  child.fd[0] = inpipe[0];
++  child.fd[1] = outpipe[1];
++  child.fd[2] = errpipe[1];
++  child.except = except;
++  child.flags = flags;
+ 
+-  *pid = fork ();
++  *pid = start_program (&child);
+   if (*pid == (pid_t)(-1))
+     {
+       err = my_error_from_syserror ();
+@@ -534,18 +653,6 @@ gnupg_spawn_process (const char *pgmname, const char *argv[],
+       return err;
+     }
+ 
+-  if (!*pid)
+-    {
+-      /* This is the child. */
+-      gcry_control (GCRYCTL_TERM_SECMEM);
+-      es_fclose (infp);
+-      es_fclose (outfp);
+-      es_fclose (errfp);
+-      do_exec (pgmname, argv, inpipe[0], outpipe[1], errpipe[1],
+-               except, flags);
+-      /*NOTREACHED*/
+-    }
+-
+   /* This is the parent. */
+   if (inpipe[0] != -1)
+     close (inpipe[0]);
+@@ -579,8 +686,10 @@ gnupg_spawn_process_fd (const char *pgmname, const char *argv[],
+                         int infd, int outfd, int errfd, pid_t *pid)
+ {
+   gpg_error_t err;
++  struct exec_child child
++    = { pgmname, argv, NULL, { infd, outfd, errfd }, NULL, 0 };
+ 
+-  *pid = fork ();
++  *pid = start_program (&child);
+   if (*pid == (pid_t)(-1))
+     {
+       err = my_error_from_syserror ();
+@@ -588,14 +697,6 @@ gnupg_spawn_process_fd (const char *pgmname, const char *argv[],
+       return err;
+     }
+ 
+-  if (!*pid)
+-    {
+-      gcry_control (GCRYCTL_TERM_SECMEM);
+-      /* Run child. */
+-      do_exec (pgmname, argv, infd, outfd, errfd, NULL, 0);
+-      /*NOTREACHED*/
+-    }
+-
+   return 0;
+ }
+ 
+@@ -858,8 +959,9 @@ gnupg_spawn_process_detached (const char *pgmname, const char *argv[],
+                               const char *envp[] )
+ {
+   gpg_err_code_t ec;
++  struct exec_child child
++    = { pgmname, argv, envp, { -1, -1, -1 }, NULL, 0 };
+   pid_t pid;
+-  int i;
+ 
+   if (getuid() != geteuid())
+     return my_error (GPG_ERR_BUG);
+@@ -867,34 +969,12 @@ gnupg_spawn_process_detached (const char *pgmname, const char *argv[],
+   if ((ec = gnupg_access (pgmname, X_OK)))
+     return gpg_err_make (default_errsource, ec);
+ 
+-  pid = fork ();
++  pid = start_child (detaching_child, &child, 0);
+   if (pid == (pid_t)(-1))
+     {
+       log_error (_("error forking process: %s\n"), strerror (errno));
+       return my_error_from_syserror ();
+     }
+-  if (!pid)
+-    {
+-      pid_t pid2;
+-
+-      gcry_control (GCRYCTL_TERM_SECMEM);
+-      if (setsid() == -1 || chdir ("/"))
+-        _exit (1);
+-
+-      pid2 = fork (); /* Double fork to let init take over the new child. */
+-      if (pid2 == (pid_t)(-1))
+-        _exit (1);
+-      if (pid2)
+-        _exit (0);  /* Let the parent exit immediately. */
+-
+-      if (envp)
+-        for (i=0; envp[i]; i++)
+-          putenv (xstrdup (envp[i]));
+-
+-      do_exec (pgmname, argv, -1, -1, -1, NULL, 0);
+-
+-      /*NOTREACHED*/
+-    }
+ 
+   if (waitpid (pid, NULL, 0) == -1)
+     log_error ("waitpid failed in gnupg_spawn_process_detached: %s",
+diff --git a/config.h.in b/config.h.in
+index 1fe3862..397fc9f 100644
+--- a/config.h.in
++++ b/config.h.in
+@@ -992,7 +992,8 @@
+ #endif
+ 
+ /* Derive some other constants. */
+-#if !(defined(HAVE_FORK) && defined(HAVE_PIPE) && defined(HAVE_WAITPID))
++#if !((defined(HAVE_FORK) || defined(__wasm__)) \
++      && defined(HAVE_PIPE) && defined(HAVE_WAITPID))
+ #define EXEC_TEMPFILE_ONLY
+ #endif
+ 
+diff --git a/configure.ac b/configure.ac
+index 94bc805..2d8cdf3 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -549,7 +549,8 @@ AH_BOTTOM([
+ #endif
+ 
+ /* Derive some other constants. */
+-#if !(defined(HAVE_FORK) && defined(HAVE_PIPE) && defined(HAVE_WAITPID))
++#if !((defined(HAVE_FORK) || defined(__wasm__)) \
++      && defined(HAVE_PIPE) && defined(HAVE_WAITPID))
+ #define EXEC_TEMPFILE_ONLY
+ #endif
+ 
