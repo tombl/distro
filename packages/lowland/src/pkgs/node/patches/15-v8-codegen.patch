@@ -1,0 +1,23 @@
+v8-codegen: compile a function that is too large only once
+
+A function that Turbofan can't make code for should stay interpreted for
+good, but V8 looks for the reason in Maglev's list, so it tries again each time
+the function gets hot. Functions that are too large to be written as
+WebAssembly took seconds each time, and once a process has no more room for
+code, no function can be loaded.
+
+This is a line of V8's 0fc08deac2a4, which fixes this on its main branch.
+
+diff --git a/deps/v8/src/codegen/bailout-reason.h b/deps/v8/src/codegen/bailout-reason.h
+index 4a3d95e279f9..6c1ffc10b4cd 100644
+--- a/deps/v8/src/codegen/bailout-reason.h
++++ b/deps/v8/src/codegen/bailout-reason.h
+@@ -198,7 +198,7 @@ inline bool IsTerminalBailoutReasonForTurbofan(BailoutReason reason) {
+   switch (reason) {
+ #define CASE(name, _) case BailoutReason::name:
+     TERMINAL_BAILOUT_MESSAGES_LIST(CASE)
+-    TERMINAL_MAGLEV_BAILOUT_MESSAGES_LIST(CASE)
++    TERMINAL_TURBOFAN_BAILOUT_MESSAGES_LIST(CASE)
+ #undef CASE
+     return true;
+     default:

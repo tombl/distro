@@ -18,6 +18,7 @@ async function start(t: TestContext) {
       "/hot.mjs": file("hot.mjs"),
       "/regexps.mjs": file("regexps.mjs"),
       "/snapshot.cjs": file("snapshot.cjs"),
+      "/too-large.cjs": file("too-large.cjs"),
       "/webassembly.mjs": file("webassembly.mjs"),
       "/types.ts": file("types.ts"),
     }),
@@ -37,6 +38,13 @@ test("optimized functions compute what the interpreter does", async (t) => {
   const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
   assert.match(interpreted, /^[0-9a-f]{8}\n$/);
   assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+});
+
+test("V8 tries only once to compile a function that is too large", async (t) => {
+  const guest = await start(t);
+  const flags = ["--allow-natives-syntax", "--trace-opt"];
+  const log = await guest.text(["node", ...flags, "/too-large.cjs"]);
+  assert.equal(log.match(/aborted optimizing .* large /g)?.length, 1, log);
 });
 
 test("compiled regular expressions match what the interpreter does", async (t) => {
