@@ -2,6 +2,7 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
+import { finishes_before } from "../abort.ts";
 import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import {
@@ -50,6 +51,7 @@ export interface ExecOptions {
   env?: Readonly<Record<string, string>>;
   /**
    * Aborting kills the process, and `status` rejects with the abort reason.
+   * If the process has not started yet, it never does, and the call rejects.
    *
    * @example Give a command a time budget
    * ```ts
@@ -572,7 +574,12 @@ class GuestClient {
       ...options.env,
     };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot();
+    const slot = this.#acquire_process_slot();
+    if (options.signal && !(await finishes_before(options.signal, slot))) {
+      void slot.then((release) => release());
+      throw options.signal.reason;
+    }
+    const release = await slot;
     try {
       const spawned = await spawn(session, argv, options.cwd ?? "/", env);
       return new ChildProcess({

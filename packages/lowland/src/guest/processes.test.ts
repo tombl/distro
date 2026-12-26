@@ -163,6 +163,30 @@ guest_test("processes", async (t, fixture) => {
       await assert.rejects(aborted.status, (error) => error === abort_reason);
     });
 
+    await t.test("does not start a process that is aborted first", async () => {
+      const reason = new Error("never mind");
+      const abort_run = async (delay?: number) => {
+        const controller = new AbortController();
+        const run = guest.run(["touch", `${directory}/started`], { signal: controller.signal });
+        const rejected = assert.rejects(run, (error) => error === reason);
+        if (delay !== undefined) await new Promise((resolve) => setTimeout(resolve, delay));
+        controller.abort(reason);
+        await rejected;
+      };
+      await abort_run();
+
+      // The second time shows that a call that gave up holds no place.
+      for (let i = 0; i < 2; i++) {
+        const running = await Promise.all(
+          Array.from({ length: 8 }, () => guest.exec(["sleep", "30"])),
+        );
+        await abort_run(20);
+        await Promise.all(running.map((process) => process.kill()));
+        await Promise.all(running.map((process) => process.status));
+      }
+      await assert.rejects(guest.fs.stat(`${directory}/started`), { code: "ENOENT" });
+    });
+
     await t.test("settles buffered stdin before its descriptor is reused", async () => {
       // The short-lived background process keeps the old stdin pipe open
       // after close kills the tracked process, holding one injected write in
