@@ -8,9 +8,9 @@
 // contents, so that it can be cached for good.
 import { createHash } from "node:crypto";
 import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-const site = new URL("..", import.meta.url);
-process.chdir(site.pathname);
+process.chdir(dirname(import.meta.dirname));
 
 const assets = "build/assets";
 for (const path of [assets, "build/installed", "dist"])
