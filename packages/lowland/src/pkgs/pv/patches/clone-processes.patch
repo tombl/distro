@@ -1,0 +1,750 @@
+Start child processes with clone() where Autoconf finds no fork().
+
+pv has two: one runs the command that -M monitors, and one looks for a process
+by its name (-d =NAME). Their code moves to functions that both ways of starting
+a child can run. configure and config.h.in are what the Autotools make of the
+change to configure.ac.
+
+diff --git a/configure b/configure
+index 5f5de85..91241f7 100755
+--- a/configure
++++ b/configure
+@@ -8550,6 +8550,13 @@ then :
+ 
+ fi
+ 
++ac_fn_c_check_func "$LINENO" "fork" "ac_cv_func_fork"
++if test "x$ac_cv_func_fork" = xyes
++then :
++  printf "%s\n" "#define HAVE_FORK 1" >>confdefs.h
++
++fi
++
+ ac_fn_c_check_header_compile "$LINENO" "getopt.h" "ac_cv_header_getopt_h" "$ac_includes_default"
+ if test "x$ac_cv_header_getopt_h" = xyes
+ then :
+diff --git a/configure.ac b/configure.ac
+index 59745e4..e68fc55 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -35,6 +35,7 @@ AC_CHECK_FUNCS([setitimer])
+ AC_CHECK_FUNCS([setproctitle])
+ AC_CHECK_FUNCS([nftw])
+ AC_CHECK_FUNCS([strsignal])
++AC_CHECK_FUNCS([fork])
+ AC_CHECK_HEADERS([getopt.h])
+ AC_CHECK_HEADERS([limits.h])
+ AC_CHECK_HEADERS([langinfo.h])
+diff --git a/src/include/config.h.in b/src/include/config.h.in
+index 2593555..e3748cb 100644
+--- a/src/include/config.h.in
++++ b/src/include/config.h.in
+@@ -50,6 +50,9 @@
+ /* Define to 1 if you have the 'fmod' function. */
+ #undef HAVE_FMOD
+ 
++/* Define to 1 if you have the 'fork' function. */
++#undef HAVE_FORK
++
+ /* Define to 1 if you have the 'fpathconf' function. */
+ #undef HAVE_FPATHCONF
+ 
+diff --git a/src/include/pv.h b/src/include/pv.h
+index e9627d1..7d68dda 100644
+--- a/src/include/pv.h
++++ b/src/include/pv.h
+@@ -214,6 +214,15 @@ extern void pv_perror(char *, ...);
+  */
+ extern bool pv_fd_is_dev_null(int, bool);
+ 
++/*
++ * Start a child process which runs the given function with the given
++ * argument, and exits with the status it returns.  The child has a copy of
++ * this process's memory, so the argument can point to anything.
++ *
++ * Returns the child's process ID, or -1 on error, setting errno.
++ */
++extern pid_t pv_start_child(int (*)(void *), void *);
++
+ 
+ /*
+  * Create a new state structure, and return it, or 0 (NULL) on error.
+diff --git a/src/main/main.c b/src/main/main.c
+index 185c9e1..be9206f 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -362,6 +362,127 @@ static int pv__run_monitor(pvstate_t state, pvside_t side, int command_fd,
+ }
+ 
+ 
++/* Common idiom to close an fd, and set it to -1, if it's open. */
++#define close_if_open(x) if (-1 != x) { \
++(void) close(x); \
++x = -1; \
++}
++
++/*
++ * What the processes of monitor mode share.
++ */
++struct pv__monitor_s {
++	pvstate_t state;
++	opts_t opts;
++	pvformatoptions_s format_options;
++	int pipefd_cmd_in[2];		 /* pipe from the monitor to the command */
++	int pipefd_cmd_out[2];		 /* pipe from the command to the monitor */
++	int pipefd_in_to_out[2];	 /* from in monitor to out monitor */
++	int pipefd_out_to_in[2];	 /* from out monitor to in monitor */
++	pid_t in_monitor_pid;
++	char *pidfile_sub;
++};
++
++
++/*
++ * Run the monitored command, in a process of its own.  Returns an exit
++ * status if that fails.
++ */
++static int pv__run_command(void *arg)
++{
++	struct pv__monitor_s *monitor = arg;
++
++	/* Close the write end of the "in" pipe. */
++	close_if_open(monitor->pipefd_cmd_in[1]);
++
++	/* Close the read end of the "out" pipe. */
++	close_if_open(monitor->pipefd_cmd_out[0]);
++
++	/* Put the read end of the "in" pipe on stdin. */
++	if (-1 != monitor->pipefd_cmd_in[0]) {
++		debug("replacing command stdin with fd %d", monitor->pipefd_cmd_in[0]);
++		if (dup2(monitor->pipefd_cmd_in[0], STDIN_FILENO) < 0) {
++			pv_perror("%s", "dup2");
++			return EXIT_FAILURE;
++		}
++		(void) close(monitor->pipefd_cmd_in[0]);
++		debug("replaced command stdin with fd %d", monitor->pipefd_cmd_in[0]);
++		monitor->pipefd_cmd_in[0] = -1;
++	}
++
++	/* Put the write end of the "out" pipe on stdout. */
++	if (-1 != monitor->pipefd_cmd_out[1]) {
++		debug("replacing command stdout with fd %d", monitor->pipefd_cmd_out[1]);
++		if (dup2(monitor->pipefd_cmd_out[1], STDOUT_FILENO) < 0) {
++			pv_perror("%s", "dup2");
++			return EXIT_FAILURE;
++		}
++		(void) close(monitor->pipefd_cmd_out[1]);
++		debug("replaced command stdout with fd %d", monitor->pipefd_cmd_out[1]);
++		monitor->pipefd_cmd_out[1] = -1;
++	}
++
++	/*
++	 * Execute the command.
++	 *
++	 * flawfinder recommends using a library call instead of
++	 * executing another program with execvp(), but that isn't
++	 * appropriate here, the whole purpose of monitor mode is to
++	 * execute a process and monitor it.
++	 */
++	(void) execvp(monitor->opts->argv[0], (char *const *) (monitor->opts->argv));	/* flawfinder: ignore */
++	pv_perror("%s", "exec");
++	return EXIT_FAILURE;
++}
++
++
++/*
++ * Monitor the output side of a command, in a process of its own, when also
++ * monitoring its input side.  Returns the appropriate exit status.
++ */
++static int pv__run_out_monitor(void *arg)
++{
++	struct pv__monitor_s *monitor = arg;
++	int retcode;
++
++	/* Close the write end of the command "in" pipe. */
++	close_if_open(monitor->pipefd_cmd_in[1]);
++
++	/* Close the write end of the in-to-out pipe. */
++	close_if_open(monitor->pipefd_in_to_out[1]);
++
++	/* Close the read end of the out-to-in pipe. */
++	close_if_open(monitor->pipefd_out_to_in[0]);
++
++	/* Write the PID file for the subprocess, if applicable. */
++	if (NULL != monitor->pidfile_sub) {
++		if (0 != pv__write_pidfile(monitor->pidfile_sub)) {
++			/* Not written, so don't delete it. */
++			monitor->pidfile_sub = NULL;
++		}
++	}
++
++	retcode =
++	    pv__run_monitor(monitor->state, PV_SIDE_OUT, monitor->pipefd_cmd_out[0], monitor->in_monitor_pid,
++			    monitor->pipefd_in_to_out[0], monitor->pipefd_out_to_in[1], monitor->opts->size, monitor->format_options);
++
++	/* Close the other ends of the intra-monitor pipes. */
++	close_if_open(monitor->pipefd_in_to_out[0]);
++	close_if_open(monitor->pipefd_out_to_in[1]);
++
++	/* Remove the PID file, if applicable. */
++	if (NULL != monitor->pidfile_sub) {
++		if (0 != remove(monitor->pidfile_sub)) {
++			pv_perror("%s", monitor->pidfile_sub);
++		}
++	}
++
++	pv_sig_fini(monitor->state);
++
++	return retcode;
++}
++
++
+ /*
+  * Monitor mode: run a process and run the main transfer loop on its input,
+  * output, or both.  Returns the appropriate exit status.
+@@ -374,14 +495,10 @@ static int pv__run_monitor(pvstate_t state, pvside_t side, int command_fd,
+  */
+ static int pv__monitor(pvstate_t state, opts_t opts, pvformatoptions_s format_options)
+ {
+-	int pipefd_cmd_in[2];		 /* pipe from the monitor to the command */
+-	int pipefd_cmd_out[2];		 /* pipe from the command to the monitor */
+-	int pipefd_in_to_out[2];	 /* from in monitor to out monitor */
+-	int pipefd_out_to_in[2];	 /* from out monitor to in monitor */
++	struct pv__monitor_s monitor;
+ 	int retcode, pid_status;
+-	pid_t command_pid, in_monitor_pid, out_monitor_pid, waited_pid;
++	pid_t command_pid, out_monitor_pid, waited_pid;
+ 	char *pidfile_main;
+-	char *pidfile_sub;
+ 
+ 	/* Arguments check. */
+ 	if ((NULL == opts->argv) || (opts->argc < 1) || (NULL == opts->argv[0])) {
+@@ -393,17 +510,21 @@ static int pv__monitor(pvstate_t state, opts_t opts, pvformatoptions_s format_op
+ 
+ 	retcode = 0;
+ 
++	monitor.state = state;
++	monitor.opts = opts;
++	monitor.format_options = format_options;
++
+ 	/*
+ 	 * Select the PID files to write for the main process and, if
+ 	 * monitoring both sides, for the sub-process monitoring the other
+ 	 * side.
+ 	 */
+ 	pidfile_main = NULL;
+-	pidfile_sub = NULL;
++	monitor.pidfile_sub = NULL;
+ 	if (NULL != opts->pidfile1) {
+ 		/* Two "-P" options were passed. */
+ 		pidfile_main = opts->pidfile1;	/* PID of main side to first -P. */
+-		pidfile_sub = opts->pidfile;	/* PID of "out" side to second -P. */
++		monitor.pidfile_sub = opts->pidfile;	/* PID of "out" side to second -P. */
+ 	} else {
+ 		/* One "-P" option, so only write the main process PID. */
+ 		pidfile_main = opts->pidfile;
+@@ -425,213 +546,127 @@ static int pv__monitor(pvstate_t state, opts_t opts, pvformatoptions_s format_op
+ 	 * Create the pipes for communicating with the command.
+ 	 */
+ 
+-	pipefd_cmd_in[0] = -1;
+-	pipefd_cmd_in[1] = -1;
+-	pipefd_cmd_out[0] = -1;
+-	pipefd_cmd_out[1] = -1;
++	monitor.pipefd_cmd_in[0] = -1;
++	monitor.pipefd_cmd_in[1] = -1;
++	monitor.pipefd_cmd_out[0] = -1;
++	monitor.pipefd_cmd_out[1] = -1;
+ 
+ 	/* Pipe for the input side of the command, if it's to be monitored. */
+ 	if ((PV_SIDE_IN == opts->side) || (PV_SIDE_BOTH == opts->side)) {
+-		if (0 != pipe(pipefd_cmd_in)) {
++		if (0 != pipe(monitor.pipefd_cmd_in)) {
+ 			pv_perror("%s", "pipe");
+ 			if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 				pv_perror("%s", pidfile_main);
+ 			}
+ 			return PV_ERROREXIT_MONITOR;
+ 		}
+-		debug("pipefd_cmd_in[]=(%d,%d)", pipefd_cmd_in[0], pipefd_cmd_in[1]);
++		debug("pipefd_cmd_in[]=(%d,%d)", monitor.pipefd_cmd_in[0], monitor.pipefd_cmd_in[1]);
+ 	}
+ 
+ 	/* Pipe for the output side of the command, if it's to be monitored. */
+ 	if ((PV_SIDE_OUT == opts->side) || (PV_SIDE_BOTH == opts->side)) {
+-		if (0 != pipe(pipefd_cmd_out)) {
++		if (0 != pipe(monitor.pipefd_cmd_out)) {
+ 			pv_perror("%s", "pipe");
+-			if (-1 != pipefd_cmd_in[0])
+-				(void) close(pipefd_cmd_in[0]);
+-			if (-1 != pipefd_cmd_in[1])
+-				(void) close(pipefd_cmd_in[1]);
++			if (-1 != monitor.pipefd_cmd_in[0])
++				(void) close(monitor.pipefd_cmd_in[0]);
++			if (-1 != monitor.pipefd_cmd_in[1])
++				(void) close(monitor.pipefd_cmd_in[1]);
+ 			if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 				pv_perror("%s", pidfile_main);
+ 			}
+ 			return PV_ERROREXIT_MONITOR;
+ 		}
+-		debug("pipefd_cmd_out[]=(%d,%d)", pipefd_cmd_out[0], pipefd_cmd_out[1]);
++		debug("pipefd_cmd_out[]=(%d,%d)", monitor.pipefd_cmd_out[0], monitor.pipefd_cmd_out[1]);
+ 	}
+ 
+-	/* Common idiom to close an fd, and set it to -1, if it's open. */
+-#define close_if_open(x) if (-1 != x) { \
+-(void) close(x); \
+-x = -1; \
+-}
+-
+ 	/* Create a process to run the command. */
+-	command_pid = (pid_t) fork();
++	command_pid = pv_start_child(pv__run_command, &monitor);
+ 	if (command_pid < 0) {
+ 		pv_perror("%s", "fork");
+-		close_if_open(pipefd_cmd_in[0]);
+-		close_if_open(pipefd_cmd_in[1]);
+-		close_if_open(pipefd_cmd_out[0]);
+-		close_if_open(pipefd_cmd_out[1]);
++		close_if_open(monitor.pipefd_cmd_in[0]);
++		close_if_open(monitor.pipefd_cmd_in[1]);
++		close_if_open(monitor.pipefd_cmd_out[0]);
++		close_if_open(monitor.pipefd_cmd_out[1]);
+ 		if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 			pv_perror("%s", pidfile_main);
+ 		}
+ 		return PV_ERROREXIT_MONITOR;
+-	} else if (0 == command_pid) {
+-		/* Command process. */
+-
+-		/* Close the write end of the "in" pipe. */
+-		close_if_open(pipefd_cmd_in[1]);
+-
+-		/* Close the read end of the "out" pipe. */
+-		close_if_open(pipefd_cmd_out[0]);
+-
+-		/* Put the read end of the "in" pipe on stdin. */
+-		if (-1 != pipefd_cmd_in[0]) {
+-			debug("replacing command stdin with fd %d", pipefd_cmd_in[0]);
+-			if (dup2(pipefd_cmd_in[0], STDIN_FILENO) < 0) {
+-				pv_perror("%s", "dup2");
+-				exit(EXIT_FAILURE);
+-			}
+-			(void) close(pipefd_cmd_in[0]);
+-			debug("replaced command stdin with fd %d", pipefd_cmd_in[0]);
+-			pipefd_cmd_in[0] = -1;
+-		}
+-
+-		/* Put the write end of the "out" pipe on stdout. */
+-		if (-1 != pipefd_cmd_out[1]) {
+-			debug("replacing command stdout with fd %d", pipefd_cmd_out[1]);
+-			if (dup2(pipefd_cmd_out[1], STDOUT_FILENO) < 0) {
+-				pv_perror("%s", "dup2");
+-				exit(EXIT_FAILURE);
+-			}
+-			(void) close(pipefd_cmd_out[1]);
+-			debug("replaced command stdout with fd %d", pipefd_cmd_out[1]);
+-			pipefd_cmd_out[1] = -1;
+-		}
+-
+-		/* Execute the command. */
+-		(void) execvp(opts->argv[0], (char *const *) (opts->argv));	/* flawfinder: ignore */
+-		pv_perror("%s", "exec");
+-		exit(EXIT_FAILURE);
+-
+-		/*
+-		 * flawfinder recommends using a library call instead of
+-		 * executing another program with execvp(), but that isn't
+-		 * appropriate here, the whole purpose of monitor mode is to
+-		 * execute a process and monitor it.
+-		 */
+ 	}
+ 
+ 	/* Main process, not the command process. */
+ 
+ 	/* Close the read end of the "in" pipe. */
+-	close_if_open(pipefd_cmd_in[0]);
++	close_if_open(monitor.pipefd_cmd_in[0]);
+ 
+ 	/* Close the write end of the "out" pipe. */
+-	close_if_open(pipefd_cmd_out[1]);
++	close_if_open(monitor.pipefd_cmd_out[1]);
+ 
+ 	/*
+ 	 * If monitoring both input and output, create pipes for the two
+ 	 * monitors to talk to each other in both directions.
+ 	 */
+-	pipefd_in_to_out[0] = -1;
+-	pipefd_in_to_out[1] = -1;
+-	pipefd_out_to_in[0] = -1;
+-	pipefd_out_to_in[1] = -1;
++	monitor.pipefd_in_to_out[0] = -1;
++	monitor.pipefd_in_to_out[1] = -1;
++	monitor.pipefd_out_to_in[0] = -1;
++	monitor.pipefd_out_to_in[1] = -1;
+ 	if (PV_SIDE_BOTH == opts->side) {
+-		if (0 != pipe(pipefd_in_to_out)) {
++		if (0 != pipe(monitor.pipefd_in_to_out)) {
+ 			pv_perror("%s", "pipe");
+-			close_if_open(pipefd_cmd_in[1]);
+-			close_if_open(pipefd_cmd_out[0]);
++			close_if_open(monitor.pipefd_cmd_in[1]);
++			close_if_open(monitor.pipefd_cmd_out[0]);
+ 			(void) kill(command_pid, SIGTERM);
+ 			if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 				pv_perror("%s", pidfile_main);
+ 			}
+ 			return PV_ERROREXIT_MONITOR;
+ 		}
+-		debug("pipefd_in_to_out[]=(%d,%d)", pipefd_in_to_out[0], pipefd_in_to_out[1]);
+-		if (0 != pipe(pipefd_out_to_in)) {
++		debug("pipefd_in_to_out[]=(%d,%d)", monitor.pipefd_in_to_out[0], monitor.pipefd_in_to_out[1]);
++		if (0 != pipe(monitor.pipefd_out_to_in)) {
+ 			pv_perror("%s", "pipe");
+-			close_if_open(pipefd_in_to_out[0]);
+-			close_if_open(pipefd_in_to_out[1]);
+-			close_if_open(pipefd_cmd_in[1]);
+-			close_if_open(pipefd_cmd_out[0]);
++			close_if_open(monitor.pipefd_in_to_out[0]);
++			close_if_open(monitor.pipefd_in_to_out[1]);
++			close_if_open(monitor.pipefd_cmd_in[1]);
++			close_if_open(monitor.pipefd_cmd_out[0]);
+ 			(void) kill(command_pid, SIGTERM);
+ 			if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 				pv_perror("%s", pidfile_main);
+ 			}
+ 			return PV_ERROREXIT_MONITOR;
+ 		}
+-		debug("pipefd_out_to_in[]=(%d,%d)", pipefd_out_to_in[0], pipefd_out_to_in[1]);
++		debug("pipefd_out_to_in[]=(%d,%d)", monitor.pipefd_out_to_in[0], monitor.pipefd_out_to_in[1]);
+ 	}
+ 
+ 	/*
+ 	 * If monitoring both input and output, create a process for
+ 	 * monitoring the output side.
+ 	 */
+-	in_monitor_pid = -1;
++	monitor.in_monitor_pid = -1;
+ 	out_monitor_pid = -1;
+ 	if (PV_SIDE_BOTH == opts->side) {
+-		in_monitor_pid = (pid_t) getpid();
+-		out_monitor_pid = (pid_t) fork();
++		monitor.in_monitor_pid = (pid_t) getpid();
++		out_monitor_pid = pv_start_child(pv__run_out_monitor, &monitor);
+ 		if (out_monitor_pid < 0) {
+ 			pv_perror("%s", "fork");
+-			close_if_open(pipefd_in_to_out[0]);
+-			close_if_open(pipefd_in_to_out[1]);
+-			close_if_open(pipefd_out_to_in[0]);
+-			close_if_open(pipefd_out_to_in[1]);
+-			close_if_open(pipefd_cmd_in[1]);
+-			close_if_open(pipefd_cmd_out[0]);
++			close_if_open(monitor.pipefd_in_to_out[0]);
++			close_if_open(monitor.pipefd_in_to_out[1]);
++			close_if_open(monitor.pipefd_out_to_in[0]);
++			close_if_open(monitor.pipefd_out_to_in[1]);
++			close_if_open(monitor.pipefd_cmd_in[1]);
++			close_if_open(monitor.pipefd_cmd_out[0]);
+ 			(void) kill(command_pid, SIGTERM);
+ 			if ((NULL != pidfile_main) && (0 != remove(pidfile_main))) {
+ 				pv_perror("%s", pidfile_main);
+ 			}
+ 			return PV_ERROREXIT_MONITOR;
+-		} else if (0 == out_monitor_pid) {
+-			/* Output side monitoring process. */
+-
+-			/* Close the write end of the command "in" pipe. */
+-			close_if_open(pipefd_cmd_in[1]);
+-
+-			/* Close the write end of the in-to-out pipe. */
+-			close_if_open(pipefd_in_to_out[1]);
+-
+-			/* Close the read end of the out-to-in pipe. */
+-			close_if_open(pipefd_out_to_in[0]);
+-
+-			/* Write the PID file for the subprocess, if applicable. */
+-			if (NULL != pidfile_sub) {
+-				if (0 != pv__write_pidfile(pidfile_sub)) {
+-					/* Not written, so don't delete it. */
+-					pidfile_sub = NULL;
+-				}
+-			}
+-
+-			retcode =
+-			    pv__run_monitor(state, PV_SIDE_OUT, pipefd_cmd_out[0], in_monitor_pid,
+-					    pipefd_in_to_out[0], pipefd_out_to_in[1], opts->size, format_options);
+-
+-			/* Close the other ends of the intra-monitor pipes. */
+-			close_if_open(pipefd_in_to_out[0]);
+-			close_if_open(pipefd_out_to_in[1]);
+-
+-			/* Remove the PID file, if applicable. */
+-			if (NULL != pidfile_sub) {
+-				if (0 != remove(pidfile_sub)) {
+-					pv_perror("%s", pidfile_sub);
+-				}
+-			}
+-
+-			return retcode;
+ 		}
+ 
+ 		/* Input side monitoring process. */
+ 
+ 		/* Close the read end of the in-to-out pipe. */
+-		close_if_open(pipefd_in_to_out[0]);
++		close_if_open(monitor.pipefd_in_to_out[0]);
+ 
+ 		/* Close the write end of the out-to-in pipe. */
+-		close_if_open(pipefd_out_to_in[1]);
++		close_if_open(monitor.pipefd_out_to_in[1]);
+ 	}
+ 
+ 	/* Monitor the remaining side. */
+@@ -659,17 +694,17 @@ x = -1; \
+ 	case PV_SIDE_BOTH:
+ 	case PV_SIDE_IN:
+ 		/* Close the read end of the "out" pipe. */
+-		close_if_open(pipefd_cmd_out[0]);
++		close_if_open(monitor.pipefd_cmd_out[0]);
+ 		retcode =
+-		    pv__run_monitor(state, PV_SIDE_IN, pipefd_cmd_in[1], out_monitor_pid,
+-				    pipefd_out_to_in[0], pipefd_in_to_out[1], opts->size, format_options);
++		    pv__run_monitor(state, PV_SIDE_IN, monitor.pipefd_cmd_in[1], out_monitor_pid,
++				    monitor.pipefd_out_to_in[0], monitor.pipefd_in_to_out[1], opts->size, format_options);
+ 		break;
+ 	case PV_SIDE_OUT:
+ 		/* Close the write end of the "in" pipe. */
+-		close_if_open(pipefd_cmd_in[1]);
++		close_if_open(monitor.pipefd_cmd_in[1]);
+ 		retcode =
+-		    pv__run_monitor(state, PV_SIDE_OUT, pipefd_cmd_out[0], in_monitor_pid,
+-				    pipefd_in_to_out[0], pipefd_out_to_in[1], opts->size, format_options);
++		    pv__run_monitor(state, PV_SIDE_OUT, monitor.pipefd_cmd_out[0], monitor.in_monitor_pid,
++				    monitor.pipefd_in_to_out[0], monitor.pipefd_out_to_in[1], opts->size, format_options);
+ 		break;
+ 	}
+ 
+@@ -695,8 +730,8 @@ x = -1; \
+ 	/* If monitoring both sides, wait for the "out" side to exit. */
+ 	if (PV_SIDE_BOTH == opts->side && -1 != out_monitor_pid) {
+ 		/* Close our ends of the intra-monitor pipes. */
+-		close_if_open(pipefd_in_to_out[1]);
+-		close_if_open(pipefd_out_to_in[0]);
++		close_if_open(monitor.pipefd_in_to_out[1]);
++		close_if_open(monitor.pipefd_out_to_in[0]);
+ 		/* Wait for the "out" side to exit. */
+ 		do {
+ 			/*@-type@ */
+diff --git a/src/main/options.c b/src/main/options.c
+index f96ec2d..fe95a32 100644
+--- a/src/main/options.c
++++ b/src/main/options.c
+@@ -179,13 +179,69 @@ static bool opts_watchfd_add_item(opts_t opts, pid_t pid, int fd)
+ }
+ 
+ 
++/*
++ * What the child process that runs pgrep needs to know.
++ */
++struct opts_pgrep_s {
++	int fds[2];			 /* pipe from pgrep to us */
++	const char *process_name;
++};
++
++
++/*
++ * Run pgrep in a child process, with no input, and with its output going to
++ * the pipe.  Returns an exit status if that fails.
++ */
++static int opts_run_pgrep(void *arg)
++{
++	struct opts_pgrep_s *pgrep = arg;
++	int nullfd;
++
++	/* Replace stdin with /dev/null. */
++	nullfd = open("/dev/null", O_RDONLY);	/* flawfinder: ignore */
++	/* flawfinder: /dev/null is trusted. */
++	if (nullfd < 0) {
++		pv_perror("%s", "/dev/null");
++		return EXIT_FAILURE;
++	}
++	if (!pv_fd_is_dev_null(nullfd, true)) {
++		return EXIT_FAILURE;
++	}
++	if (dup2(nullfd, STDIN_FILENO) < 0) {
++		pv_perror("%s", "dup2");
++		return EXIT_FAILURE;
++	}
++	(void) close(nullfd);
++
++	/* Replace stdout with the write end of the pipe. */
++	if (dup2(pgrep->fds[1], STDOUT_FILENO) < 0) {
++		pv_perror("%s", "dup2");
++		return EXIT_FAILURE;
++	}
++	(void) close(pgrep->fds[1]);
++
++	/* Close the read end of the pipe. */
++	(void) close(pgrep->fds[0]);
++
++	/* Run pgrep. */
++	if (execlp("pgrep", "pgrep", pgrep->process_name, NULL) < 0) {	/* flawfinder: ignore */
++		pv_perror("%s", "pgrep");
++	}
++	/*
++	 * flawfinder: deliberately calling pgrep as there isn't a
++	 * portable library to use instead.
++	 */
++	return EXIT_FAILURE;
++}
++
++
+ /*
+  * Look for processes with the given name, and add all of them to the list
+  * of watched PIDs.  Returns false on error.
+  */
+ static bool opts_watchfd_processname(opts_t opts, const char *process_name)
+ {
+-	int fds[2];
++	struct opts_pgrep_s pgrep;
+ 	pid_t pid;
+ 	FILE *fptr;
+ 	char *linebuf_ptr = NULL;
+@@ -194,71 +250,32 @@ static bool opts_watchfd_processname(opts_t opts, const char *process_name)
+ 	int pid_status;
+ 	bool ok;
+ 
++	pgrep.process_name = process_name;
++
+ 	/* Pipe for communicating with pgrep. */
+-	if (pipe(fds) < 0) {
++	if (pipe(pgrep.fds) < 0) {
+ 		pv_perror("%s", "pipe");
+ 		return false;
+ 	}
+ 
+ 	/* Subprocess in which to run pgrep. */
+-	pid = (pid_t) fork();
++	pid = pv_start_child(opts_run_pgrep, &pgrep);
+ 	if (pid < 0) {
+ 		/* Fork failure - error return. */
+ 		pv_perror("%s", "fork");
+-		(void) close(fds[0]);
+-		(void) close(fds[1]);
++		(void) close(pgrep.fds[0]);
++		(void) close(pgrep.fds[1]);
+ 		return false;
+-
+-	} else if (0 == pid) {
+-		int nullfd;
+-
+-		/* Child process - close stdin, set up stdout, run pgrep. */
+-
+-		/* Replace stdin with /dev/null. */
+-		nullfd = open("/dev/null", O_RDONLY);	/* flawfinder: ignore */
+-		/* flawfinder: /dev/null is trusted. */
+-		if (nullfd < 0) {
+-			pv_perror("%s", "/dev/null");
+-			exit(EXIT_FAILURE);
+-		}
+-		if (!pv_fd_is_dev_null(nullfd, true)) {
+-			exit(EXIT_FAILURE);
+-		}
+-		if (dup2(nullfd, STDIN_FILENO) < 0) {
+-			pv_perror("%s", "dup2");
+-			exit(EXIT_FAILURE);
+-		}
+-		(void) close(nullfd);
+-
+-		/* Replace stdout with the write end of the pipe. */
+-		if (dup2(fds[1], STDOUT_FILENO) < 0) {
+-			pv_perror("%s", "dup2");
+-			exit(EXIT_FAILURE);
+-		}
+-		(void) close(fds[1]);
+-
+-		/* Close the read end of the pipe. */
+-		(void) close(fds[0]);
+-
+-		/* Run pgrep. */
+-		if (execlp("pgrep", "pgrep", process_name, NULL) < 0) {	/* flawfinder: ignore */
+-			pv_perror("%s", "pgrep");
+-		}
+-		/*
+-		 * flawfinder: deliberately calling pgrep as there isn't a
+-		 * portable library to use instead.
+-		 */
+-		exit(EXIT_FAILURE);
+ 	}
+ 
+ 	/* Close the write end of the pipe. */
+-	(void) close(fds[1]);
++	(void) close(pgrep.fds[1]);
+ 
+ 	/* Open a file stream on the read end of the pipe. */
+-	fptr = fdopen(fds[0], "r");
++	fptr = fdopen(pgrep.fds[0], "r");
+ 	if (NULL == fptr) {
+ 		pv_perror("%s", "fdopen");
+-		(void) close(fds[0]);
++		(void) close(pgrep.fds[0]);
+ 		return false;
+ 	}
+ 
+diff --git a/src/pv/signal.c b/src/pv/signal.c
+index def8b20..431e0d1 100644
+--- a/src/pv/signal.c
++++ b/src/pv/signal.c
+@@ -17,6 +17,9 @@
+ #include <unistd.h>
+ #include <sys/stat.h>
+ #include <fcntl.h>
++#ifndef HAVE_FORK
++#include <sched.h>
++#endif
+ 
+ #ifdef HAVE_IPC
+ void pv_crs_needreinit(pvcursorstate_t);
+@@ -25,6 +28,42 @@ void pv_crs_needreinit(pvcursorstate_t);
+ /*@null@*/ static pvstate_t pv_sig_state = NULL;
+ 
+ 
++/*
++ * Start a child process which runs the given function with the given
++ * argument, and exits with the status it returns.  Returns the child's
++ * process ID, or -1 on error.
++ *
++ * Without fork(), as on WebAssembly, where nothing can return twice, this
++ * uses Linux's clone(), which also gives the child a copy of our memory.
++ */
++pid_t pv_start_child(int (*child_function)(void *), void *arg)
++{
++#ifdef HAVE_FORK
++	pid_t pid;
++
++	pid = (pid_t) fork();
++	if (0 == pid)
++		exit(child_function(arg));
++	return pid;
++#else
++	const size_t child_stack_size = 256 * 1024;
++	char *child_stack;
++	pid_t pid;
++
++	child_stack = malloc(child_stack_size);
++	if (NULL == child_stack)
++		return -1;
++
++	pid = (pid_t) clone(child_function, child_stack + child_stack_size, SIGCHLD, arg);
++
++	/* The child uses its own copy of the stack. */
++	free(child_stack);
++
++	return pid;
++#endif
++}
++
++
+ /*
+  * Check whether the terminal attribute TOSTOP is set.  If it is not, set
+  * it, and record that fact by setting "clear_tty_tostop_on_exit" to true,
