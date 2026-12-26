@@ -88,6 +88,15 @@ guest_test("filesystem", async (t, fixture) => {
     assert.equal(await fs.readTextFile(`${directory}/open.txt`), "abcdefghi");
   });
 
+  await t.test("reads a file into the reader's own buffer", async () => {
+    const file = await fs.open(`${directory}/open.txt`);
+    const reader = file.readable.getReader({ mode: "byob" });
+    const { value } = await reader.read(new Uint8Array(16));
+    assert.equal(new TextDecoder().decode(value), "abcdefghi");
+    const { done } = await reader.read(new Uint8Array(16));
+    assert.equal(done, true);
+  });
+
   await t.test("finishes queued file operations before closing", async () => {
     const queued = await fs.open(`${directory}/queued.txt`, {
       create: true,
