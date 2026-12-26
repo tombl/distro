@@ -20,6 +20,7 @@ export default /* @__PURE__ */ lib.pkg(
   }) => ({
     name: "curl",
     version: pin.version,
+    apk: { revision: 1 },
     description: "Transfer files over HTTP and HTTPS",
     // The few ISC files stand in for functions that musl has.
     license: "curl",

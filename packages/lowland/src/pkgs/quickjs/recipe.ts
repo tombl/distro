@@ -9,6 +9,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "quickjs",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Small JavaScript engine and shell",
   license: "MIT",
   src: lib.source(pin, {

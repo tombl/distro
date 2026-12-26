@@ -62,6 +62,7 @@ const settings = Object.entries(CONFIG)
 export default /* @__PURE__ */ pkg(({ filesystem = pkgs.filesystem() }) => ({
   name: "busybox",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Shell and common Unix commands in one small program",
   license: "GPL-2.0-only",
   src: tree({

@@ -21,7 +21,7 @@ export default /* @__PURE__ */ pkg(() => ({
   src: source(pin, {
     patches: [host(new URL("./patches/blkid-lseek.patch", import.meta.url))],
   }),
-  apk: { replaces: ["busybox"] },
+  apk: { revision: 1, replaces: ["busybox"] },
   cache: ccache(),
   // libuuid starts uuidd with fork().
   build: `

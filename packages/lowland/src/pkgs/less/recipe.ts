@@ -11,7 +11,7 @@ export default /* @__PURE__ */ lib.pkg(({ ncurses = pkgs.ncurses() }) => ({
   // README offers the choice. The Less License is like BSD-2-Clause, but not
   // the same text, and has no SPDX identifier.
   license: "GPL-3.0-or-later OR LicenseRef-Less",
-  apk: { replaces: ["busybox"] },
+  apk: { revision: 1, replaces: ["busybox"] },
   src: lib.source(pin),
   buildDeps: [ncurses.dev],
   // The terminal database.

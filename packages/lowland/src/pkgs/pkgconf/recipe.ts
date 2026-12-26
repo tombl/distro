@@ -8,6 +8,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "pkgconf",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Look up compiler and linker flags for libraries",
   license: "ISC",
   src: lib.source(pin),

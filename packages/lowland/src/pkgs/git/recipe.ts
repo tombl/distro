@@ -27,6 +27,7 @@ export default /* @__PURE__ */ lib.pkg(
   }) => ({
     name: "git",
     version: pin.version,
+    apk: { revision: 1 },
     description: "Track changes to source code, and share them",
     // Git's own code is version 2 only, with some that allows later versions.
     // xdiff and the regular expressions are under the LGPL, reftable is

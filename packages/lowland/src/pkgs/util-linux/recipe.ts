@@ -59,7 +59,7 @@ export default /* @__PURE__ */ lib.pkg(
     buildDeps: [pkgconf, ncurses.dev, readline, sqlite3.dev, file.dev, zlib],
     // more asks libmagic, which reads file's database.
     runtimeDeps: [busybox, file, ncurses],
-    apk: { replaces: ["busybox", "coreutils"] },
+    apk: { revision: 1, replaces: ["busybox", "coreutils"] },
     // Upstream's programs for testing code that others only reach as init, on
     // a stuck terminal or as another user.
     outputs: { dev: true, tests: true },

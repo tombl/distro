@@ -37,7 +37,7 @@ test("apk installs, replaces and removes packages", async (t) => {
   const guest = await boot(t, root, options);
   const add = "apk --allow-untrusted --repository /repo/wasm32/Packages.adb";
   const found = await guest.sh(`${add} search --verbose lua`);
-  assert.match(found, /^lua-5\.4\.\d-r0 - Small scripting language, made to be embedded$/m);
+  assert.match(found, /^lua-5\.4\.\d-r1 - Small scripting language, made to be embedded$/m);
 
   await t.test("reports its version and help", async () => {
     assert.match(await guest.text(["apk", "--version"]), /^apk-tools 3\.0\.5, compiled for wasm32/);

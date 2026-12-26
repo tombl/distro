@@ -11,6 +11,7 @@ export default /* @__PURE__ */ lib.pkg(
   ({ zlib = pkgs.zlib(), readline = pkgs.readline(), ncurses = pkgs.ncurses() }) => ({
     name: "sqlite3",
     version: pin.version,
+    apk: { revision: 1 },
     description: "SQL database engine and command-line shell",
     // The second is readline's, which the shell contains.
     license: "blessing AND GPL-3.0-or-later",

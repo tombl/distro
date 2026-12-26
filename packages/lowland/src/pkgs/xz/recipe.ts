@@ -12,7 +12,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // xzgrep and the other scripts are under the GPL.
   license: "0BSD AND GPL-2.0-or-later",
   runtimeDeps: [busybox],
-  apk: { replaces: ["busybox"] },
+  apk: { revision: 1, replaces: ["busybox"] },
   src: lib.source(pin, {
     patches: [host(new URL("./patches/wasm-sigmask.patch", import.meta.url))],
   }),

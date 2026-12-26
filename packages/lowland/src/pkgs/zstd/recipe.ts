@@ -9,6 +9,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "zstd",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Fast compression with the Zstandard format",
   license: "BSD-3-Clause OR GPL-2.0-only",
   src: lib.source(pin, { patches: [host(new URL("./patches/mmap.patch", import.meta.url))] }),

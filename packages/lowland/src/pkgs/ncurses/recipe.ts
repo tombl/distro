@@ -9,6 +9,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "ncurses",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Library and terminal database for text interfaces",
   license: "X11-distribute-modifications-variant",
   src: lib.source(pin),

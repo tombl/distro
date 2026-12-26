@@ -40,7 +40,7 @@ export default /* @__PURE__ */ lib.pkg(
     // The terminal database, and OpenSSL's configuration and certificates.
     runtimeDeps: [ncurses, openssl],
     outputs: { dev: true },
-    apk: { provides: [`python=${pin.version}-r0`] },
+    apk: { revision: 1, provides: [`python=${pin.version}-r1`] },
     cache: lib.ccache(),
     maxMemory: 1024 ** 3,
     // An empty CFLAGS keeps Python's own -O3.

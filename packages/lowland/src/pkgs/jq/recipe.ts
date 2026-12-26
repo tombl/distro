@@ -6,6 +6,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "jq",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Read, filter and change JSON",
   // COPYING lists the parts with their own terms: decNumber (ICU), David Gay's
   // number conversion (dtoa), jv_thread.h (BSD) and the manual (CC-BY).

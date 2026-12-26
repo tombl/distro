@@ -31,7 +31,7 @@ export default /* @__PURE__ */ lib.pkg(
       "ISC",
       "MIT",
     ].join(" AND "),
-    apk: { replaces: ["busybox"] },
+    apk: { revision: 1, replaces: ["busybox"] },
     src: lib.source(pin, {
       patches: [host(new URL("./patches/wasm-sys-wait.patch", import.meta.url))],
     }),

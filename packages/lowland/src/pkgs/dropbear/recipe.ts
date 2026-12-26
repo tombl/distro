@@ -39,6 +39,7 @@ const OPTIONS = `
 export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib(), busybox = pkgs.busybox() }) => ({
   name: "dropbear",
   version: pin.version,
+  apk: { revision: 1 },
   description: "Small SSH server and client",
   // Besides Dropbear's own MIT: atomicio.c, loginrec.c and strlcat() are
   // BSD-2-Clause, sshpty.c is Tatu Ylonen's, and LibTomMath is Unlicense.

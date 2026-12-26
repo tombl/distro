@@ -29,6 +29,7 @@ export default /* @__PURE__ */ lib.pkg(
   ({ busybox = pkgs.busybox(), ncurses = pkgs.ncurses(), readline = pkgs.readline() }) => ({
     name: "bash",
     version: pin.version,
+    apk: { revision: 1 },
     description: "GNU's shell, for scripts and the command line",
     // The manual is under the GFDL.
     license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",

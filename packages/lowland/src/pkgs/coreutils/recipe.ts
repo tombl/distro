@@ -12,7 +12,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   description: "GNU's basic commands for files, text and the shell",
   // The Info manual is under the GFDL.
   license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",
-  apk: { replaces: ["busybox"] },
+  apk: { revision: 1, replaces: ["busybox"] },
   src: lib.source(pin, {
     patches: [
       host(new URL("./patches/savewd-no-fork.patch", import.meta.url)),

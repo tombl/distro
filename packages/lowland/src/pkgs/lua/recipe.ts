@@ -10,6 +10,7 @@ export default /* @__PURE__ */ lib.pkg(
   ({ readline = pkgs.readline(), ncurses = pkgs.ncurses() }) => ({
     name: "lua",
     version: pin.version,
+    apk: { revision: 1 },
     description: "Small scripting language, made to be embedded",
     // The second is readline's, which the interpreter contains.
     license: "MIT AND GPL-3.0-or-later",
