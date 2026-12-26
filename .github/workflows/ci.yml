@@ -590,7 +590,17 @@ jobs:
       # is at the older addresses stays as it is, for the systems that use it.
       - run: node scripts/apk-repository.ts apk/2
       - run: node --test scripts/apk-repository.test.ts
-      - run: tar --zstd -cf site.tar.zst apk -C apps/site dist
+      # The site's tests install from this repository, with an index signed like
+      # the published one, by a key that only they trust.
+      - name: Sign an index for the tests
+        run: |
+          mkdir test
+          openssl genrsa -out "$RUNNER_TEMP/test.rsa" 2048
+          openssl rsa -in "$RUNNER_TEMP/test.rsa" -pubout -out test/test.rsa.pub
+          cp apk/2/wasm32/Packages.adb test/
+          APK_SIGNING_KEY=$(base64 -w0 "$RUNNER_TEMP/test.rsa") \
+            node scripts/apk-sign.ts test/Packages.adb
+      - run: tar --zstd -cf site.tar.zst apk test -C apps/site dist
       - uses: actions/upload-artifact@v4
         with:
           name: site
@@ -625,6 +635,8 @@ jobs:
           mkdir assets
           tar -xf site.tar.zst -C assets
           mv assets/dist assets/site
+          mv assets/test/Packages.adb assets/apk/2/wasm32/
+          mv assets/test/test.rsa.pub assets/apk/
           echo "LOWLAND_TEST_ASSETS=$PWD/assets" >> "$GITHUB_ENV"
       # Ubuntu's package mirror sometimes stalls. An install takes under a minute.
       - name: Install the browser

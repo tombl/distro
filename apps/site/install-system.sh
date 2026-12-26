@@ -2,7 +2,6 @@
 set -e
 
 target=/mnt
-repository=http://assets.low.land/apk/2/wasm32/Packages.adb
 
 # The page only attaches a disk without a finished installation. Without one,
 # /boot can be an installed system's, so stop before writing to it.
@@ -33,11 +32,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The new system's own settings, so that it can upgrade whatever this installs.
+mkdir -p "$target/etc/apk"
+cp -r /etc/apk/keys /etc/apk/repositories "$target/etc/apk/"
 apk \
   --root "$target" \
   --arch wasm32 \
-  --allow-untrusted \
-  --repository "$repository" \
   add --initdb \
   apk-tools \
   busybox \
@@ -45,9 +45,6 @@ apk \
   lowland-boot
 
 cp /sbin/site-init "$target/init"
-mkdir -p "$target/etc/apk/keys"
-cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
-cp /etc/apk/repositories "$target/etc/apk/repositories"
 cp /etc/os-release "$target/etc/os-release"
 cp /etc/resolv.conf "$target/etc/resolv.conf"
 touch "$target/etc/lowland-installed"
