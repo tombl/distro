@@ -5,6 +5,20 @@ the child stays a copy of the process. Starting a detached program takes two
 children, as before. A call without a program, whose child would go on in the
 caller, fails as it does on Windows.
 
+diff --git a/src/gpg-error.h.in b/src/gpg-error.h.in
+index 4b4c60f..684a5cf 100644
+--- a/src/gpg-error.h.in
++++ b/src/gpg-error.h.in
+@@ -1316,6 +1316,9 @@ gpg_err_code_t gpgrt_make_pipe (int filedes[2], gpgrt_stream_t *r_fp,
+ void gpgrt_close_all_fds (int from, int *keep_fds);
+ #endif /*0*/
+ 
++/* Run the program PGMNAME with the arguments ARGV1.  If PGMNAME is
++ * NULL, the caller goes on in the child process, which needs fork: on
++ * Windows and WebAssembly the call fails with GPG_ERR_INV_ARG.  */
+ gpg_err_code_t gpgrt_process_spawn (const char *pgmname, const char *argv1[],
+                                     unsigned int flags,
+                                     gpgrt_spawn_actions_t act,
 diff --git a/src/spawn-posix.c b/src/spawn-posix.c
 index ac19761..b512612 100644
 --- a/src/spawn-posix.c
