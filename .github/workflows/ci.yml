@@ -587,7 +587,7 @@ jobs:
           finished: true
       - run: npm run --prefix apps/site build
       - run: node scripts/apk-repository.ts apk
-      - run: node --test scripts/apk-repository.test.ts
+      - run: node --test scripts/*.test.ts
       # The site's tests install from this repository, with an index signed like
       # the published one, by a key that only they trust.
       - name: Sign an index for the tests
