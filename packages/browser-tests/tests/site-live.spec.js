@@ -62,8 +62,10 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
       rootfsRequests.push(request.headers());
     }
   });
+  let refused = "/lowland-boot-";
   await page.route("https://assets.low.land/apk/**", async (route) => {
     const requested = new URL(route.request().url());
+    if (refused && requested.pathname.includes(refused)) return route.fulfill({ status: 404 });
     const local = new URL(requested.pathname + requested.search, page.url());
     const response = await page.request.get(local.href);
     await route.fulfill({ response });
@@ -90,7 +92,14 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^install-disk-blank$/m);
 
-  await run(input, "install-lowland");
+  // An installation that failed can be run again, even after a reload.
+  await run(input, "install-lowland || printf 'install-%s\\n' failed");
+  await expectOutput(page, /^install-failed$/m, { timeout: 120_000 });
+  refused = undefined;
+  await page.reload();
+  const secondInput = await waitForGuest(page);
+  await expectOutput(page, /Run install-lowland to install this machine locally\./);
+  await run(secondInput, "install-lowland");
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
   const liveRootfsRequests = rootfsRequests.length;
@@ -116,6 +125,32 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   expect(rootfsRequests).toHaveLength(liveRootfsRequests);
   expect(rootfsRequests.some((headers) => headers.range?.startsWith("bytes="))).toBe(true);
+
+  // A live system can repair the boot files, but not install over the system.
+  await page.goto("/?live=1&webgl=0");
+  const liveInput = await waitForGuest(page);
+  await run(liveInput, "mv /boot/index.html.apk-new /boot/index.html; install-lowland");
+  await expectOutput(page, /^install-lowland: there is no disk to install to$/m);
+  await page.goto("/?webgl=0");
+  const repairedInput = await waitForGuest(page);
+  await run(repairedInput, "mount | grep ' on / type'");
+  await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m);
+});
+
+test("boots without a disk to install to while another tab has it", async ({ page, context }) => {
+  await page.goto("/?webgl=0");
+  await waitForShell(page);
+  const second = await context.newPage();
+  const dialogs = [];
+  second.on("dialog", async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await second.goto("/?webgl=0");
+  const input = await waitForShell(second);
+  await run(input, "test ! -e /dev/vdb && printf 'disk-%s\\n' none");
+  await expectOutput(second, /^disk-none$/m);
+  expect(dialogs).toEqual([]);
 });
 
 test("falls back to live-only mode when persistent storage is unavailable", async ({ page }) => {
