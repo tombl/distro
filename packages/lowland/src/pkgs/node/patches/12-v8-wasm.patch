@@ -1,0 +1,587 @@
+v8-wasm: run WebAssembly
+
+V8 compiles WebAssembly as on other hosts, up to the last step: there Turbofan's
+WebAssembly writer takes over, as it does for JavaScript. Threads share such
+functions, so the "instructions" of a WasmCode are a record of the function,
+and each function is made into a chunk and loaded when it is first called. The
+layout is in wasm-chunk-loader.h.
+
+Traps and exceptions unwind like JavaScript's exceptions. Every trap calls one
+small function in the chunk, since bounds checks alone would be a third of the
+code otherwise. A function that the writer can't handle throws when it is
+called.
+
+Liftoff, tiering, and inlining into JavaScript are off, since they need machine
+code. So are switching stacks (JSPI) and memories with resizable buffers, which
+this host can't do: programs find them missing.
+
+diff --git a/configure.py b/configure.py
+index bb56dbb31924..3e9046da56c3 100755
+--- a/configure.py
++++ b/configure.py
+@@ -2316,7 +2316,6 @@ def configure_v8(o, configs):
+     o['variables']['arm_version'] = '7'
+     o['variables']['arm_fpu'] = 'neon'
+     o['variables']['arm_float_abi'] = 'hard'
+-    o['variables']['v8_enable_webassembly'] = 0
+     o['variables']['v8_enable_sparkplug'] = 0
+   o['variables']['v8_enable_javascript_promise_hooks'] = 1
+   o['variables']['v8_enable_lite_mode'] = 1 if options.v8_lite_mode else 0
+diff --git a/deps/v8/BUILD.gn b/deps/v8/BUILD.gn
+index b0cb14b8b6f3..e702ee92a645 100644
+--- a/deps/v8/BUILD.gn
++++ b/deps/v8/BUILD.gn
+@@ -4830,6 +4830,7 @@ v8_header_set("v8_internal_headers") {
+       "src/wasm/value-type.h",
+       "src/wasm/wasm-arguments.h",
+       "src/wasm/wasm-builtin-list.h",
++      "src/wasm/wasm-chunk-loader.h",
+       "src/wasm/wasm-code-coverage.h",
+       "src/wasm/wasm-code-manager.h",
+       "src/wasm/wasm-code-pointer-table-inl.h",
+@@ -6368,6 +6369,7 @@ v8_source_set("v8_base_without_compiler") {
+       "src/wasm/streaming-decoder.cc",
+       "src/wasm/sync-streaming-decoder.cc",
+       "src/wasm/value-type.cc",
++      "src/wasm/wasm-chunk-loader.cc",
+       "src/wasm/wasm-code-manager.cc",
+       "src/wasm/wasm-code-pointer-table.cc",
+       "src/wasm/wasm-debug.cc",
+diff --git a/deps/v8/include/v8-wasm.h b/deps/v8/include/v8-wasm.h
+index 550cdfb32783..5a2e59d4bf6c 100644
+--- a/deps/v8/include/v8-wasm.h
++++ b/deps/v8/include/v8-wasm.h
+@@ -314,8 +314,10 @@ class V8_EXPORT WasmMemoryMapDescriptor : public Object {
+ 
+   using WasmFileDescriptor = int32_t;
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+   static Local<WasmMemoryMapDescriptor> New(Isolate* isolate,
+                                             WasmFileDescriptor fd);
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+  private:
+   static void CheckCast(Value* object);
+diff --git a/deps/v8/src/api/api.cc b/deps/v8/src/api/api.cc
+index eb3cd7dee28f..10a3c208dbd5 100644
+--- a/deps/v8/src/api/api.cc
++++ b/deps/v8/src/api/api.cc
+@@ -8879,6 +8879,7 @@ MaybeLocal<WasmModuleObject> WasmModuleObject::Compile(
+ #endif  // V8_ENABLE_WEBASSEMBLY
+ }
+ 
++#if V8_HAS_VIRTUAL_MEMORY
+ // static
+ Local<WasmMemoryMapDescriptor> WasmMemoryMapDescriptor::New(
+     v8::Isolate* v8_isolate, WasmMemoryMapDescriptor::WasmFileDescriptor fd) {
+@@ -8894,6 +8895,7 @@ Local<WasmMemoryMapDescriptor> WasmMemoryMapDescriptor::New(
+   UNREACHABLE();
+ #endif
+ }
++#endif  // V8_HAS_VIRTUAL_MEMORY
+ 
+ // static
+ v8::ArrayBuffer::Allocator* v8::ArrayBuffer::Allocator::NewDefaultAllocator() {
+diff --git a/deps/v8/src/codegen/arm/assembler-arm.cc b/deps/v8/src/codegen/arm/assembler-arm.cc
+index 018781a3ec79..b6dbffaffd67 100644
+--- a/deps/v8/src/codegen/arm/assembler-arm.cc
++++ b/deps/v8/src/codegen/arm/assembler-arm.cc
+@@ -206,7 +206,13 @@ static constexpr CpuFeatureSet CpuFeaturesFromCompiler() {
+ #endif
+ }
+ 
+-bool CpuFeatures::SupportsWasmSimd128() { return IsSupported(NEON); }
++bool CpuFeatures::SupportsWasmSimd128() {
++#if V8_HOST_ARCH_WASM32
++  return true;
++#else
++  return IsSupported(NEON);
++#endif
++}
+ 
+ void CpuFeatures::ProbeImpl(bool cross_compile) {
+   dcache_line_size_ = 64;
+diff --git a/deps/v8/src/compiler/code-assembler.cc b/deps/v8/src/compiler/code-assembler.cc
+index 3c8a71da345d..51f0e97c48a3 100644
+--- a/deps/v8/src/compiler/code-assembler.cc
++++ b/deps/v8/src/compiler/code-assembler.cc
+@@ -24,6 +24,7 @@
+ #include "src/compiler/raw-machine-assembler.h"
+ #include "src/compiler/schedule.h"
+ #include "src/compiler/turbofan-graph.h"
++#include "src/compiler/turboshaft/cpp-emitter.h"
+ #include "src/handles/handles-inl.h"
+ #include "src/heap/factory-inl.h"
+ #include "src/numbers/conversions-inl.h"
+@@ -1319,6 +1320,7 @@ TNode<RawPtrT> CodeAssembler::SwitchToTheCentralStack() {
+ }
+ 
+ void CodeAssembler::SwitchFromTheCentralStack(TNode<RawPtrT> old_sp) {
++  if (turboshaft::EmitsCppBuiltins()) return;
+   TNode<ExternalReference> do_switch = ExternalConstant(
+       ExternalReference::wasm_switch_from_the_central_stack_for_js());
+   CodeAssemblerLabel skip(this);
+@@ -1333,6 +1335,8 @@ void CodeAssembler::SwitchFromTheCentralStack(TNode<RawPtrT> old_sp) {
+ }
+ 
+ TNode<RawPtrT> CodeAssembler::SwitchToTheCentralStackIfNeeded() {
++  // A WebAssembly host, which runs these, has no second stack.
++  if (turboshaft::EmitsCppBuiltins()) return PointerConstant(nullptr);
+   TVariable<RawPtrT> old_sp(PointerConstant(nullptr), this);
+   Label no_switch(this);
+   Label end(this);  // -> return value of the call (kTaggedPointer)
+diff --git a/deps/v8/src/compiler/pipeline.cc b/deps/v8/src/compiler/pipeline.cc
+index 6db09eba0f9c..6efe44f83e6b 100644
+--- a/deps/v8/src/compiler/pipeline.cc
++++ b/deps/v8/src/compiler/pipeline.cc
+@@ -1579,6 +1579,15 @@ struct VerifyGraphPhase {
+ #undef DECL_PIPELINE_PHASE_CONSTANTS_HELPER
+ 
+ #if V8_ENABLE_WEBASSEMBLY
++namespace {
++
++// Functions written as WebAssembly have 64-bit integers, whatever the target.
++bool LowersInt64(CodeKind kind) {
++  return !Is64() && !turboshaft::WritesWasm(kind);
++}
++
++}  // namespace
++
+ class WasmHeapStubCompilationJob final : public TurbofanCompilationJob {
+  public:
+   WasmHeapStubCompilationJob(Isolate* isolate, CallDescriptor* call_descriptor,
+@@ -1658,7 +1667,11 @@ class WasmTurboshaftWrapperCompilationJob final
+         data_(&zone_stats_, &info_, isolate, wasm::GetWasmEngine()->allocator(),
+               nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, options,
+               nullptr),
+-        pipeline_(&data_) {}
++        pipeline_(&data_) {
++#if V8_HOST_ARCH_WASM32
++    turboshaft::PrepareWasmFunction(&info_);
++#endif  // V8_HOST_ARCH_WASM32
++  }
+ 
+   WasmTurboshaftWrapperCompilationJob(
+       const WasmTurboshaftWrapperCompilationJob&) = delete;
+@@ -1891,7 +1904,7 @@ CompilationJob::Status WasmTurboshaftWrapperCompilationJob::ExecuteJobImpl(
+   }
+ #endif
+ 
+-  if (!Is64()) {
++  if (LowersInt64(wrapper_info_.code_kind)) {
+     if (!turboshaft_pipeline.Run<turboshaft::Int64LoweringPhase>()) {
+       return FAILED;
+     }
+@@ -2964,7 +2977,7 @@ Pipeline::GenerateCodeForWasmNativeStubFromTurboshaft(
+   }
+   CallDescriptor* call_descriptor =
+       GetWasmCallDescriptor(&zone, sig, call_kind);
+-  if (!Is64()) {
++  if (LowersInt64(wrapper_info.code_kind)) {
+     call_descriptor = GetI32WasmCallDescriptor(&zone, call_descriptor);
+   }
+   Linkage linkage(call_descriptor);
+@@ -3019,7 +3032,7 @@ Pipeline::GenerateCodeForWasmNativeStubFromTurboshaft(
+     }
+ #endif
+ 
+-    if (!Is64()) {
++    if (LowersInt64(wrapper_info.code_kind)) {
+       CHECK(turboshaft_pipeline.Run<turboshaft::Int64LoweringPhase>());
+     }
+ 
+@@ -3036,6 +3049,11 @@ Pipeline::GenerateCodeForWasmNativeStubFromTurboshaft(
+     const bool success = GenerateCodeFromTurboshaftGraph(
+         &linkage, turboshaft_pipeline, &pipeline, data.osr_helper_ptr());
+     CHECK(success);
++#if V8_HOST_ARCH_WASM32
++    if (turboshaft::WritesWasm(wrapper_info.code_kind)) {
++      return turboshaft::FinishSharedWasmFunction(&info);
++    }
++#endif  // V8_HOST_ARCH_WASM32
+ 
+     auto result =
+         WrapperCompilationResult(turboshaft_data.code_generator(),
+@@ -3136,7 +3154,7 @@ wasm::WasmCompilationResult Pipeline::GenerateWasmCode(
+         << " using Turboshaft" << std::endl;
+   }
+ 
+-  if (mcgraph->machine()->Is32()) {
++  if (LowersInt64(info.code_kind())) {
+     call_descriptor =
+         GetI32WasmCallDescriptor(mcgraph->zone(), call_descriptor);
+   }
+@@ -3257,7 +3275,7 @@ wasm::WasmCompilationResult Pipeline::GenerateWasmCode(
+   }
+ #endif
+ 
+-  if (mcgraph->machine()->Is32()) {
++  if (LowersInt64(info.code_kind())) {
+     CHECK(turboshaft_pipeline.Run<turboshaft::Int64LoweringPhase>());
+   }
+ 
+@@ -3282,6 +3300,15 @@ wasm::WasmCompilationResult Pipeline::GenerateWasmCode(
+   CHECK(GenerateCodeFromTurboshaftGraph(&linkage, turboshaft_pipeline,
+                                         &pipeline, data.osr_helper_ptr()));
+ 
++#if V8_HOST_ARCH_WASM32
++  if (turboshaft::WritesWasm(info.code_kind())) {
++    wasm::WasmCompilationResult result =
++        turboshaft::FinishSharedWasmFunction(&info);
++    result.inlining_positions = SerializeInliningPositions(inlining_positions);
++    return result;
++  }
++#endif  // V8_HOST_ARCH_WASM32
++
+   CodeGenerator* code_generator = turboshaft_data.code_generator();
+ 
+   wasm::WasmCompilationResult result;
+diff --git a/deps/v8/src/execution/frames.cc b/deps/v8/src/execution/frames.cc
+index a7f9239bc9a1..5c927c352493 100644
+--- a/deps/v8/src/execution/frames.cc
++++ b/deps/v8/src/execution/frames.cc
+@@ -389,6 +389,26 @@ void IterateCppFrame(RootVisitor* v, Address sp, Address fp, bool js_linkage) {
+   }
+ }
+ 
++#if V8_ENABLE_WEBASSEMBLY
++// WebAssembly functions and wrappers of their imports have one more tagged word
++// before that size: the instance, or the import.
++uint32_t* CppWasmRawSize(Address fp) {
++  static_assert(WasmFrameConstants::kWasmInstanceDataOffset ==
++                -2 * kSystemPointerSize);
++  return reinterpret_cast<uint32_t*>(fp - 3 * kSystemPointerSize);
++}
++
++void IterateCppWasmFrame(RootVisitor* v, Address sp, Address fp) {
++  uint32_t* raw = CppWasmRawSize(fp);
++  v->VisitRootPointers(Root::kStackRoots, nullptr, FullObjectSlot(sp),
++                       FullObjectSlot(reinterpret_cast<Address>(raw) -
++                                      (*raw & ~kCppFrameHasHandler)));
++  v->VisitRootPointer(
++      Root::kStackRoots, nullptr,
++      FullObjectSlot(fp + WasmFrameConstants::kWasmInstanceDataOffset));
++}
++#endif  // V8_ENABLE_WEBASSEMBLY
++
+ }  // namespace
+ 
+ // -------------------------------------------------------------------------
+@@ -1833,6 +1853,7 @@ class DrumBrakeWasmCode {
+ #endif  // V8_ENABLE_DRUMBRAKE
+ 
+ void WasmFrame::Iterate(RootVisitor* v) const {
++  if (UsesCppBuiltins()) return IterateCppWasmFrame(v, sp(), fp());
+   DCHECK(!iterator_->IsStackFrameIteratorForProfiler());
+ 
+   //  ===  WasmFrame ===
+@@ -2405,7 +2426,7 @@ Tagged<HeapObject> TurbofanStubWithContextFrame::unchecked_code() const {
+ 
+ void CommonFrame::IterateTurbofanJSOptimizedFrame(RootVisitor* v) const {
+   if (UsesCppBuiltins()) {
+-    IterateCppFrame(v, sp(), fp(), true);
++    IterateCppFrame(v, sp(), fp(), type() != TURBOFAN_STUB_WITH_CONTEXT);
+     // Code that isn't a builtin may have no other reference than its frame.
+     Tagged<GcSafeCode> code = GcSafeLookupCode();
+     if (!code->is_builtin()) IteratePc(v, constant_pool_address(), code);
+@@ -3837,6 +3858,9 @@ bool WasmFrame::at_to_number_conversion() const {
+ }
+ 
+ int WasmFrame::LookupExceptionHandlerInTable() {
++  if (UsesCppBuiltins()) {
++    return *CppWasmRawSize(fp()) & kCppFrameHasHandler ? 0 : -1;
++  }
+   wasm::WasmCode* code =
+       wasm::GetWasmCodeManager()->LookupCode(isolate(), pc());
+   if (!code->IsAnonymous() && code->handler_table_size() > 0) {
+diff --git a/deps/v8/src/execution/isolate.cc b/deps/v8/src/execution/isolate.cc
+index b421d9c4ecdf..4194f652a0f0 100644
+--- a/deps/v8/src/execution/isolate.cc
++++ b/deps/v8/src/execution/isolate.cc
+@@ -4209,6 +4209,7 @@ void Isolate::IterateRegistersAndStackOfSimulator(
+ 
+ #if V8_ENABLE_WEBASSEMBLY
+ bool Isolate::IsOnCentralStack(Address addr) {
++  if constexpr (!wasm::kCanSwitchStacks) return true;
+   auto stack = SimulatorStack::GetCentralStackView(this);
+   Address stack_top = reinterpret_cast<Address>(stack.begin());
+   Address stack_base = reinterpret_cast<Address>(stack.end());
+diff --git a/deps/v8/src/sandbox/js-dispatch-table-inl.h b/deps/v8/src/sandbox/js-dispatch-table-inl.h
+index cb165bcb0b69..6deadd48491b 100644
+--- a/deps/v8/src/sandbox/js-dispatch-table-inl.h
++++ b/deps/v8/src/sandbox/js-dispatch-table-inl.h
+@@ -94,7 +94,8 @@ uint16_t JSDispatchEntry::GetParameterCount() const {
+ inline Address CodeEntrypoint(Tagged<Code> code) {
+   Address start = code->instruction_start();
+ #if V8_HOST_ARCH_WASM32
+-  if (code->kind() == CodeKind::TURBOFAN_JS) {
++  if (code->kind() == CodeKind::TURBOFAN_JS ||
++      code->kind() == CodeKind::JS_TO_WASM_FUNCTION) {
+     return *reinterpret_cast<Address*>(start);
+   }
+ #endif
+diff --git a/deps/v8/src/wasm/stacks.h b/deps/v8/src/wasm/stacks.h
+index a5ac9b923f8c..136a05bb1258 100644
+--- a/deps/v8/src/wasm/stacks.h
++++ b/deps/v8/src/wasm/stacks.h
+@@ -29,6 +29,15 @@ namespace v8::internal::wasm {
+ 
+ class StackMemory;
+ 
++// Whether code can run on other stacks than the central one, which JSPI needs.
++// WebAssembly can't change the stack that it runs on, so a host that is
++// WebAssembly itself has only that one.
++#if V8_HOST_ARCH_WASM32
++inline constexpr bool kCanSwitchStacks = false;
++#else
++inline constexpr bool kCanSwitchStacks = true;
++#endif
++
+ struct JumpBuffer {
+   Address sp;
+   Address fp;
+@@ -195,7 +204,7 @@ class StackMemory {
+     // TODO(42204615): look into changing the stack check to take outgoing
+     // stack parameters into account.
+     static_assert(kMaxValueTypeSize == 16);
+-    static_assert(kV8MaxWasmFunctionParams == 1000);
++    static_assert(kV8MaxWasmFunctionParams <= 1000);
+     return 20;
+   }
+ 
+diff --git a/deps/v8/src/wasm/turboshaft-graph-interface-inl.h b/deps/v8/src/wasm/turboshaft-graph-interface-inl.h
+index ecef514dc2bc..526a93ddec7f 100644
+--- a/deps/v8/src/wasm/turboshaft-graph-interface-inl.h
++++ b/deps/v8/src/wasm/turboshaft-graph-interface-inl.h
+@@ -232,6 +232,9 @@ template <typename Assembler>
+ inline auto
+ WasmGraphBuilderBase<Assembler>::BuildSwitchToTheCentralStackIfNeeded()
+     -> std::pair<V<WordPtr>, V<WordPtr>> {
++  if constexpr (!kCanSwitchStacks) {
++    return {__ IntPtrConstant(0), __ IntPtrConstant(0)};
++  }
+   V<WordPtr> isolate_root = __ LoadRootRegister();
+   V<Word32> is_on_central_stack_flag = __ Load(
+       isolate_root, LoadOp::Kind::RawAligned(), MemoryRepresentation::Uint8(),
+@@ -252,6 +255,7 @@ WasmGraphBuilderBase<Assembler>::BuildSwitchToTheCentralStackIfNeeded()
+ template <typename Assembler>
+ void WasmGraphBuilderBase<Assembler>::BuildSwitchBackFromCentralStack(
+     V<WordPtr> old_sp, V<WordPtr> old_limit) {
++  if constexpr (!kCanSwitchStacks) return;
+   // The switch involves a write to the StackMemory object, so use the
+   // privileged external C call if the sandbox hardware support is enabled.
+ #ifdef V8_ENABLE_SANDBOX_HARDWARE_SUPPORT
+diff --git a/deps/v8/src/wasm/wasm-code-manager.cc b/deps/v8/src/wasm/wasm-code-manager.cc
+index 705ea3e56be5..e37e5d255b41 100644
+--- a/deps/v8/src/wasm/wasm-code-manager.cc
++++ b/deps/v8/src/wasm/wasm-code-manager.cc
+@@ -41,6 +41,7 @@
+ #include "src/wasm/std-object-sizes.h"
+ #include "src/wasm/wasm-builtin-list.h"
+ #include "src/wasm/wasm-code-coverage.h"
++#include "src/wasm/wasm-chunk-loader.h"
+ #include "src/wasm/wasm-code-pointer-table-inl.h"
+ #include "src/wasm/wasm-debug.h"
+ #include "src/wasm/wasm-deopt-data.h"
+@@ -573,6 +574,9 @@ const char* GetWasmCodeKindAsString(WasmCode::Kind kind) {
+ }
+ 
+ WasmCode::~WasmCode() {
++#if V8_HOST_ARCH_WASM32
++  UnloadWasmCode(this);
++#endif  // V8_HOST_ARCH_WASM32
+   if (has_trap_handler_index()) {
+     trap_handler::ReleaseHandlerData(trap_handler_index());
+   }
+diff --git a/deps/v8/src/wasm/wasm-debug.cc b/deps/v8/src/wasm/wasm-debug.cc
+index 73ed6cf0b5dc..8178dd5890f5 100644
+--- a/deps/v8/src/wasm/wasm-debug.cc
++++ b/deps/v8/src/wasm/wasm-debug.cc
+@@ -990,6 +990,7 @@ bool WasmScript::SetBreakPointOnFirstBreakableForFunction(
+ bool WasmScript::SetBreakPointForFunction(
+     DirectHandle<Script> script, int func_index, int offset,
+     DirectHandle<BreakPoint> break_point) {
++  if constexpr (!wasm::kCanDebugWasm) return false;
+   Isolate* isolate = Isolate::Current();
+ 
+   DCHECK_LE(0, func_index);
+diff --git a/deps/v8/src/wasm/wasm-debug.h b/deps/v8/src/wasm/wasm-debug.h
+index 535c854d67c8..438e8601c91a 100644
+--- a/deps/v8/src/wasm/wasm-debug.h
++++ b/deps/v8/src/wasm/wasm-debug.h
+@@ -28,6 +28,13 @@ class WasmFrame;
+ 
+ namespace wasm {
+ 
++// Only Liftoff makes code that can be debugged, and only machine code.
++#if V8_HOST_ARCH_WASM32
++inline constexpr bool kCanDebugWasm = false;
++#else
++inline constexpr bool kCanDebugWasm = true;
++#endif
++
+ class DebugInfoImpl;
+ class NativeModule;
+ class WasmCode;
+diff --git a/deps/v8/src/wasm/wasm-engine.cc b/deps/v8/src/wasm/wasm-engine.cc
+index 1380f8166b0f..5e3b75b78ee0 100644
+--- a/deps/v8/src/wasm/wasm-engine.cc
++++ b/deps/v8/src/wasm/wasm-engine.cc
+@@ -876,6 +876,7 @@ void WasmEngine::CompileFunction(NativeModule* native_module,
+ 
+ void WasmEngine::EnterDebuggingForIsolate(Isolate* isolate) {
+   if (v8_flags.wasm_jitless) return;
++  if constexpr (!kCanDebugWasm) return;
+ 
+   std::vector<std::shared_ptr<NativeModule>> native_modules;
+   // {mutex_} gets taken both here and in {RemoveCompiledCode} in
+diff --git a/deps/v8/src/wasm/wasm-features.cc b/deps/v8/src/wasm/wasm-features.cc
+index 558e05728226..fca718fdee0e 100644
+--- a/deps/v8/src/wasm/wasm-features.cc
++++ b/deps/v8/src/wasm/wasm-features.cc
+@@ -8,6 +8,7 @@
+ #include "src/flags/flags.h"
+ #include "src/handles/handles-inl.h"
+ #include "src/objects/string.h"
++#include "src/wasm/stacks.h"
+ 
+ namespace v8 {
+ namespace internal {
+@@ -29,6 +30,11 @@ WasmEnabledFeatures WasmEnabledFeatures::FromFlags() {
+     features.Add(WasmEnabledFeature::feat);
+   FOREACH_WASM_FEATURE_FLAG(CHECK_FEATURE_FLAG)
+ #undef CHECK_FEATURE_FLAG
++
++  if (!kCanSwitchStacks) features.Remove(WasmEnabledFeature::wasmfx);
++#if !V8_HAS_VIRTUAL_MEMORY
++  features.Remove(WasmEnabledFeature::memory_control);
++#endif  // !V8_HAS_VIRTUAL_MEMORY
+   return features;
+ }
+ 
+diff --git a/deps/v8/src/wasm/wasm-js.cc b/deps/v8/src/wasm/wasm-js.cc
+index d8866284523f..22ea52e1f9cb 100644
+--- a/deps/v8/src/wasm/wasm-js.cc
++++ b/deps/v8/src/wasm/wasm-js.cc
+@@ -3755,14 +3755,16 @@ void WasmJs::Install(Isolate* isolate) {
+ 
+   // Initialize and install JSPI feature.
+   // JSPI is not supported by Wasm interpreter.
+-  if (!v8_flags.wasm_jitless) {
++  if (wasm::kCanSwitchStacks && !v8_flags.wasm_jitless) {
+     CHECK(native_context->is_wasm_jspi_installed() == Smi::zero());
+     isolate->WasmInitJSPIFeature();
+     InstallJSPromiseIntegration(isolate, native_context, webassembly);
+     native_context->set_is_wasm_jspi_installed(Smi::FromInt(1));
+   }
+ 
+-  if (enabled_features.has_rab_integration()) {
++  // Resizable buffers have to grow in place.
++  if (WasmMemoryObject::kReservesMaximum &&
++      enabled_features.has_rab_integration()) {
+     InstallResizableBufferIntegration(isolate, native_context, webassembly);
+   }
+ }
+@@ -3786,7 +3788,7 @@ void WasmJs::InstallConditionalFeatures(Isolate* isolate,
+   // }
+ 
+   // Install JSPI-related features.
+-  if (!v8_flags.wasm_jitless) {
++  if (wasm::kCanSwitchStacks && !v8_flags.wasm_jitless) {
+     if (context->is_wasm_jspi_installed() == Smi::zero()) {
+       isolate->WasmInitJSPIFeature();
+       if (InstallJSPromiseIntegration(isolate, context, webassembly)) {
+diff --git a/deps/v8/src/wasm/wasm-limits.h b/deps/v8/src/wasm/wasm-limits.h
+index aa38c266ba9c..86f360dd6860 100644
+--- a/deps/v8/src/wasm/wasm-limits.h
++++ b/deps/v8/src/wasm/wasm-limits.h
+@@ -48,7 +48,12 @@ constexpr size_t kV8MaxWasmMemory64Pages = kSystemPointerSize == 4
+ constexpr size_t kV8MaxWasmModuleSize = 1024 * 1024 * 1024;  // = 1 GiB
+ constexpr size_t kV8MaxWasmFunctionSize = 7'654'321;
+ constexpr size_t kV8MaxWasmFunctionLocals = 50'000;
++#if V8_HOST_ARCH_WASM32
++// The host's limit is 1000 too, and generated functions have two of their own.
++constexpr size_t kV8MaxWasmFunctionParams = 998;
++#else
+ constexpr size_t kV8MaxWasmFunctionParams = 1'000;
++#endif
+ constexpr size_t kV8MaxWasmFunctionReturns = 1'000;
+ constexpr size_t kV8MaxWasmFunctionBrTableSize = 65'520;
+ // Don't use this limit directly, but use the value of
+diff --git a/deps/v8/src/wasm/wasm-objects.cc b/deps/v8/src/wasm/wasm-objects.cc
+index 4ccfbebbf118..7c4208178557 100644
+--- a/deps/v8/src/wasm/wasm-objects.cc
++++ b/deps/v8/src/wasm/wasm-objects.cc
+@@ -4,7 +4,7 @@
+ 
+ #include "src/wasm/wasm-objects.h"
+ 
+-#if V8_TARGET_OS_LINUX
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+ // `sys/mman.h defines `MAP_TYPE`, but `MAP_TYPE` also gets defined within V8.
+@@ -955,7 +955,8 @@ MaybeDirectHandle<WasmMemoryObject> WasmMemoryObject::New(
+   if (initial > kGBPages) {
+     // We always allocate at least the initial size.
+     heuristic_maximum = initial;
+-  } else if (has_maximum) {
++  } else if (has_maximum &&
++             (kReservesMaximum || shared == SharedFlag::kShared)) {
+     // We try to reserve the maximum, but at most the allocation_maximum to
+     // avoid OOMs.
+     heuristic_maximum = std::min(maximum, allocation_maximum);
+@@ -964,8 +965,8 @@ MaybeDirectHandle<WasmMemoryObject> WasmMemoryObject::New(
+     // implicit maximum.
+     heuristic_maximum = allocation_maximum;
+   } else {
+-    // If non-shared memory has no maximum, we only allocate the initial size
+-    // and then grow with realloc.
++    // If non-shared memory reserves no maximum, we only allocate the initial
++    // size and then grow with realloc.
+     heuristic_maximum = initial;
+   }
+ #else
+@@ -1285,7 +1286,7 @@ DirectHandle<JSArrayBuffer> WasmMemoryObject::ChangeArrayBufferResizability(
+ 
+ MaybeDirectHandle<WasmMemoryMapDescriptor>
+ WasmMemoryMapDescriptor::NewFromAnonymous(Isolate* isolate, size_t length) {
+-#if V8_TARGET_OS_LINUX
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY
+   CHECK(v8_flags.experimental_wasm_memory_control);
+   DirectHandle<JSFunction> descriptor_ctor(
+       isolate->native_context()->wasm_memory_map_descriptor_constructor(),
+@@ -1327,7 +1328,7 @@ WasmMemoryMapDescriptor::NewFromFileDescriptor(Isolate* isolate,
+ 
+ size_t WasmMemoryMapDescriptor::MapDescriptor(
+     DirectHandle<WasmMemoryObject> memory, size_t offset) {
+-#if V8_TARGET_OS_LINUX
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY
+   CHECK(v8_flags.experimental_wasm_memory_control);
+   std::shared_ptr<BackingStore> backing_store = memory->backing_store();
+   if (backing_store->is_shared()) {
+@@ -1373,7 +1374,7 @@ size_t WasmMemoryMapDescriptor::MapDescriptor(
+ }
+ 
+ bool WasmMemoryMapDescriptor::UnmapDescriptor() {
+-#if V8_TARGET_OS_LINUX
++#if V8_TARGET_OS_LINUX && V8_HAS_VIRTUAL_MEMORY
+   CHECK(v8_flags.experimental_wasm_memory_control);
+   DisallowGarbageCollection no_gc;
+ 
+diff --git a/deps/v8/src/wasm/wasm-objects.h b/deps/v8/src/wasm/wasm-objects.h
+index 02986f36c868..3da7f0601bda 100644
+--- a/deps/v8/src/wasm/wasm-objects.h
++++ b/deps/v8/src/wasm/wasm-objects.h
+@@ -348,6 +348,11 @@ class WasmMemoryObject
+  public:
+   class BodyDescriptor;
+ 
++  // Whether memories reserve address space up to their maximum, and so can grow
++  // in place. Without virtual memory, reserved space is used memory. Only
++  // shared memories reserve it then, since those can't be copied.
++  static constexpr bool kReservesMaximum = V8_HAS_VIRTUAL_MEMORY;
++
+   DECL_ACCESSORS(instances, Tagged<WeakArrayList>)
+ 
+   inline const std::shared_ptr<BackingStore>& backing_store() const;

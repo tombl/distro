@@ -1,0 +1,44 @@
+build-link: link with wasm-ld
+
+It has no --start-group, since it finds symbols in archives in any order, and
+no libatomic, since the instructions are there.
+
+diff --git a/node.gyp b/node.gyp
+index 77fd3a15d710..a42139f8bfb4 100644
+--- a/node.gyp
++++ b/node.gyp
+@@ -584,7 +584,7 @@
+           '-Wl,-bnoerrmsg',
+         ],
+       }],
+-      ['OS=="linux" and clang==1', {
++      ['OS=="linux" and clang==1 and target_arch!="wasm32"', {
+         'libraries': ['-latomic'],
+       }],
+     ],
+diff --git a/tools/gyp/pylib/gyp/generator/make.py b/tools/gyp/pylib/gyp/generator/make.py
+index c47050a52285..f3d21eb2e040 100644
+--- a/tools/gyp/pylib/gyp/generator/make.py
++++ b/tools/gyp/pylib/gyp/generator/make.py
+@@ -2495,7 +2495,7 @@ def GenerateOutput(target_list, target_dicts, data, params):
+ 
+     # wasm-ld doesn't support --start-group/--end-group
+     link_commands = LINK_COMMANDS_LINUX
+-    if flavor in ["wasi", "wasm"]:
++    if flavor in ["wasi", "wasm"] or "__wasm__" in gyp.common.GetCompilerPredefines():
+         link_commands = link_commands.replace(" -Wl,--start-group", "").replace(
+             " -Wl,--end-group", ""
+         )
+diff --git a/tools/v8_gypfiles/v8.gyp b/tools/v8_gypfiles/v8.gyp
+index cd4cceef504d..ebf60a50cb96 100644
+--- a/tools/v8_gypfiles/v8.gyp
++++ b/tools/v8_gypfiles/v8.gyp
+@@ -1441,7 +1441,7 @@
+         # Platforms that don't have Compare-And-Swap (CAS) support need to link atomic library
+         # to implement atomic memory access.
+         # Clang needs it for some atomic operations (https://clang.llvm.org/docs/Toolchain.html#atomics-library).
+-        ['(OS=="linux" and clang==1) or (v8_current_cpu in ["mips64", "mips64el", "arm", "riscv64", "loong64"])', {
++        ['target_arch!="wasm32" and ((OS=="linux" and clang==1) or v8_current_cpu in ["mips64", "mips64el", "arm", "riscv64", "loong64"])', {
+           'link_settings': {
+             'libraries': ['-latomic', ],
+           },

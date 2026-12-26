@@ -1,0 +1,123 @@
+v8-types: compile 32-bit code where uintptr_t is unsigned long
+
+It is unsigned int on Arm and ia32, so uint32_t happened to match it there. The
+offsets of Liftoff's loads, stores and atomic operations are declared as
+uintptr_t, and the lowering of 64-bit integers took sizeof(int32_t) for a
+uint32_t.
+
+diff --git a/deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h b/deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h
+index 52c1c7c30775..f7cd57872a61 100644
+--- a/deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h
++++ b/deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h
+@@ -314,7 +314,7 @@ class Int64LoweringReducer : public Next {
+       if (index.has_value()) {
+         new_index = __ Word32Add(new_index.value(), add_offset);
+       } else {
+-        new_index = __ Word32Constant(sizeof(int32_t));
++        new_index = __ Word32Constant(uint32_t{sizeof(int32_t)});
+       }
+     }
+     return {new_index, new_offset};
+diff --git a/deps/v8/src/wasm/baseline/arm/liftoff-assembler-arm-inl.h b/deps/v8/src/wasm/baseline/arm/liftoff-assembler-arm-inl.h
+index 3f887ba4f107..71e7feac547b 100644
+--- a/deps/v8/src/wasm/baseline/arm/liftoff-assembler-arm-inl.h
++++ b/deps/v8/src/wasm/baseline/arm/liftoff-assembler-arm-inl.h
+@@ -979,7 +979,7 @@ void LiftoffAssembler::StoreTaggedPointer(Register dst_addr,
+ }
+ 
+ void LiftoffAssembler::Load(LiftoffRegister dst, Register src_addr,
+-                            Register offset_reg, uint32_t offset_imm,
++                            Register offset_reg, uintptr_t offset_imm,
+                             LoadType type, uint32_t* protected_load_pc,
+                             bool /* is_load_mem */, bool /* i64_offset */,
+                             bool needs_shift) {
+@@ -991,7 +991,7 @@ void LiftoffAssembler::Load(LiftoffRegister dst, Register src_addr,
+ }
+ 
+ void LiftoffAssembler::Store(Register dst_addr, Register offset_reg,
+-                             uint32_t offset_imm, LiftoffRegister src,
++                             uintptr_t offset_imm, LiftoffRegister src,
+                              StoreType type, LiftoffRegList pinned,
+                              uint32_t* protected_store_pc,
+                              bool /* is_store_mem */, bool /* i64_offset */) {
+@@ -1266,7 +1266,7 @@ inline void I64Store(LiftoffAssembler* lasm, LiftoffRegister dst,
+ }  // namespace liftoff
+ 
+ void LiftoffAssembler::AtomicLoad(LiftoffRegister dst, Register src_addr,
+-                                  Register offset_reg, uint32_t offset_imm,
++                                  Register offset_reg, uintptr_t offset_imm,
+                                   LoadType type, uint32_t* protected_load_pc,
+                                   AtomicMemoryOrder /* memory_order */,
+                                   LiftoffRegList /* pinned */,
+@@ -1300,7 +1300,7 @@ void LiftoffAssembler::AtomicLoad(LiftoffRegister dst, Register src_addr,
+ }
+ 
+ void LiftoffAssembler::AtomicStore(Register dst_addr, Register offset_reg,
+-                                   uint32_t offset_imm, LiftoffRegister src,
++                                   uintptr_t offset_imm, LiftoffRegister src,
+                                    StoreType type, uint32_t* protected_store_pc,
+                                    AtomicMemoryOrder memory_order,
+                                    LiftoffRegList pinned, bool /* i64_offset */,
+@@ -1333,7 +1333,7 @@ void LiftoffAssembler::AtomicStoreTaggedPointer(
+ }
+ 
+ void LiftoffAssembler::AtomicAdd(Register dst_addr, Register offset_reg,
+-                                 uint32_t offset_imm, LiftoffRegister value,
++                                 uintptr_t offset_imm, LiftoffRegister value,
+                                  LiftoffRegister result, StoreType type,
+                                  uint32_t* protected_load_pc,
+                                  bool /* i64_offset */,
+@@ -1348,7 +1348,7 @@ void LiftoffAssembler::AtomicAdd(Register dst_addr, Register offset_reg,
+ }
+ 
+ void LiftoffAssembler::AtomicSub(Register dst_addr, Register offset_reg,
+-                                 uint32_t offset_imm, LiftoffRegister value,
++                                 uintptr_t offset_imm, LiftoffRegister value,
+                                  LiftoffRegister result, StoreType type,
+                                  uint32_t* protected_load_pc,
+                                  bool /* i64_offset */,
+@@ -1363,7 +1363,7 @@ void LiftoffAssembler::AtomicSub(Register dst_addr, Register offset_reg,
+ }
+ 
+ void LiftoffAssembler::AtomicAnd(Register dst_addr, Register offset_reg,
+-                                 uint32_t offset_imm, LiftoffRegister value,
++                                 uintptr_t offset_imm, LiftoffRegister value,
+                                  LiftoffRegister result, StoreType type,
+                                  uint32_t* protected_load_pc,
+                                  bool /* i64_offset */,
+@@ -1378,7 +1378,7 @@ void LiftoffAssembler::AtomicAnd(Register dst_addr, Register offset_reg,
+ }
+ 
+ void LiftoffAssembler::AtomicOr(Register dst_addr, Register offset_reg,
+-                                uint32_t offset_imm, LiftoffRegister value,
++                                uintptr_t offset_imm, LiftoffRegister value,
+                                 LiftoffRegister result, StoreType type,
+                                 uint32_t* protected_load_pc,
+                                 bool /* i64_offset */,
+@@ -1393,7 +1393,7 @@ void LiftoffAssembler::AtomicOr(Register dst_addr, Register offset_reg,
+ }
+ 
+ void LiftoffAssembler::AtomicXor(Register dst_addr, Register offset_reg,
+-                                 uint32_t offset_imm, LiftoffRegister value,
++                                 uintptr_t offset_imm, LiftoffRegister value,
+                                  LiftoffRegister result, StoreType type,
+                                  uint32_t* protected_load_pc,
+                                  bool /* i64_offset */,
+@@ -1408,7 +1408,7 @@ void LiftoffAssembler::AtomicXor(Register dst_addr, Register offset_reg,
+ }
+ 
+ void LiftoffAssembler::AtomicExchange(Register dst_addr, Register offset_reg,
+-                                      uint32_t offset_imm,
++                                      uintptr_t offset_imm,
+                                       LiftoffRegister value,
+                                       LiftoffRegister result, StoreType type,
+                                       uint32_t* protected_load_pc,
+@@ -1527,7 +1527,7 @@ inline void AtomicI64CompareExchange(LiftoffAssembler* lasm,
+ }  // namespace liftoff
+ 
+ void LiftoffAssembler::AtomicCompareExchange(
+-    Register dst_addr, Register offset_reg, uint32_t offset_imm,
++    Register dst_addr, Register offset_reg, uintptr_t offset_imm,
+     LiftoffRegister expected, LiftoffRegister new_value, LiftoffRegister result,
+     StoreType type, uint32_t* protected_load_pc, bool /* i64_offset */,
+     Endianness /* endianness */) {

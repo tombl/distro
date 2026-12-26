@@ -1,0 +1,324 @@
+v8-turbofan: write optimized functions as WebAssembly
+
+diff --git a/deps/v8/BUILD.gn b/deps/v8/BUILD.gn
+index d9e62b7c9980..b0cb14b8b6f3 100644
+--- a/deps/v8/BUILD.gn
++++ b/deps/v8/BUILD.gn
+@@ -3690,6 +3690,7 @@ v8_header_set("v8_internal_headers") {
+     "src/codegen/tick-counter.h",
+     "src/codegen/tnode.h",
+     "src/codegen/unoptimized-compilation-info.h",
++    "src/codegen/wasm-chunk.h",
+     "src/common/assert-scope.h",
+     "src/common/checks.h",
+     "src/common/code-memory-access-inl.h",
+@@ -5446,6 +5447,7 @@ v8_compiler_sources = [
+   "src/compiler/turboshaft/code-elimination-and-simplification-phase.cc",
+   "src/compiler/turboshaft/copying-phase.cc",
+   "src/compiler/turboshaft/cpp-emitter.cc",
++  "src/compiler/turboshaft/wasm-writer.cc",
+   "src/compiler/turboshaft/csa-branch-elimination-phase.cc",
+   "src/compiler/turboshaft/csa-early-machine-optimization-phase.cc",
+   "src/compiler/turboshaft/csa-effects-computation.cc",
+@@ -5823,6 +5825,7 @@ v8_source_set("v8_base_without_compiler") {
+     "src/codegen/tick-counter.cc",
+     "src/codegen/tnode.cc",
+     "src/codegen/unoptimized-compilation-info.cc",
++    "src/codegen/wasm-chunk.cc",
+     "src/common/assert-scope.cc",
+     "src/common/code-memory-access.cc",
+     "src/common/ptr-compr.cc",
+diff --git a/deps/v8/src/codegen/optimized-compilation-info.h b/deps/v8/src/codegen/optimized-compilation-info.h
+index cf7dd4d63653..87b631a986fc 100644
+--- a/deps/v8/src/codegen/optimized-compilation-info.h
++++ b/deps/v8/src/codegen/optimized-compilation-info.h
+@@ -137,6 +137,21 @@ class V8_EXPORT_PRIVATE OptimizedCompilationInfo final {
+   Builtin builtin() const { return builtin_; }
+   void set_builtin(Builtin builtin) { builtin_ = builtin; }
+   BytecodeOffset osr_offset() const { return osr_offset_; }
++
++#if V8_HOST_ARCH_WASM32
++  // For targets that compile to WebAssembly: the function between writing and
++  // installing it, and the stack registers of the thread that will run it. See
++  // src/compiler/turboshaft/wasm-writer.h.
++  struct WasmFunctionBase {
++    virtual ~WasmFunctionBase() = default;
++  };
++  struct WasmState {
++    std::unique_ptr<WasmFunctionBase> function;
++    uint32_t sp_address = 0;
++    uint32_t fp_address = 0;
++  };
++  WasmState& wasm() { return wasm_; }
++#endif
+   void SetNodeObserver(compiler::NodeObserver* observer) {
+     DCHECK_NULL(node_observer_);
+     node_observer_ = observer;
+@@ -314,6 +329,10 @@ class V8_EXPORT_PRIVATE OptimizedCompilationInfo final {
+   // Basic block profiling support.
+   BasicBlockProfilerData* profiler_data_ = nullptr;
+ 
++#if V8_HOST_ARCH_WASM32
++  WasmState wasm_;
++#endif
++
+   // Entry point when compiling for OSR, {BytecodeOffset::None} otherwise.
+   const BytecodeOffset osr_offset_ = BytecodeOffset::None();
+ 
+diff --git a/deps/v8/src/compiler/pipeline.cc b/deps/v8/src/compiler/pipeline.cc
+index 61b6e7ab7483..6db09eba0f9c 100644
+--- a/deps/v8/src/compiler/pipeline.cc
++++ b/deps/v8/src/compiler/pipeline.cc
+@@ -88,6 +88,7 @@
+ #include "src/compiler/turboshaft/simplify-tf-loops.h"
+ #include "src/compiler/turboshaft/tracing.h"
+ #include "src/compiler/turboshaft/zone-with-name.h"
++#include "src/compiler/turboshaft/wasm-writer.h"
+ #include "src/compiler/type-narrowing-reducer.h"
+ #include "src/compiler/typed-optimization.h"
+ #include "src/compiler/value-numbering-reducer.h"
+@@ -490,6 +491,12 @@ TurbofanPipelineStatistics* CreatePipelineStatistics(
+   turboshaft_data->InitializeCodegenComponent(osr_helper);
+   // Run Turboshaft instruction selection.
+   if (!turboshaft_pipeline.PrepareForInstructionSelection()) return false;
++#if V8_HOST_ARCH_WASM32
++  if (turboshaft::WritesWasm(turboshaft_data->info()->code_kind())) {
++    return turboshaft::WriteWasmFunction(turboshaft_data,
++                                         linkage->GetIncomingDescriptor());
++  }
++#endif  // V8_HOST_ARCH_WASM32
+   if (!turboshaft_pipeline.SelectInstructions(linkage)) return false;
+   // We can release the graph now.
+   turboshaft_data->ClearGraphComponent();
+@@ -749,6 +756,12 @@ PipelineCompilationJob::Status PipelineCompilationJob::PrepareJobImpl(
+ 
+   if (compilation_info()->is_osr()) data_.InitializeOsrHelper();
+ 
++#if V8_HOST_ARCH_WASM32
++  if (turboshaft::WritesWasm(compilation_info()->code_kind())) {
++    turboshaft::PrepareWasmFunction(compilation_info());
++  }
++#endif  // V8_HOST_ARCH_WASM32
++
+   // InitializeHeapBroker() and CreateGraph() may already use
+   // IsPendingAllocation.
+   isolate->heap()->PublishMainThreadPendingAllocations();
+diff --git a/deps/v8/src/compiler/turboshaft/register-allocation-phase.h b/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
+index 196a06a66a9d..db9cc4995054 100644
+--- a/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
++++ b/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
+@@ -12,6 +12,7 @@
+ #include "src/compiler/turboshaft/block-instrumentation-reducer.h"
+ #include "src/compiler/turboshaft/copying-phase.h"
+ #include "src/compiler/turboshaft/phase.h"
++#include "src/compiler/turboshaft/wasm-writer.h"
+ #include "src/compiler/turboshaft/value-numbering-reducer.h"
+ 
+ namespace v8::internal::compiler::turboshaft {
+@@ -208,6 +209,11 @@ struct FinalizeCodePhase {
+   static constexpr bool kOutputIsTraceableGraph = false;
+ 
+   void Run(PipelineData* data, Zone* temp_zone) {
++#if V8_HOST_ARCH_WASM32
++    if (WritesWasm(data->info()->code_kind())) {
++      return data->set_code(FinishWasmFunction(data));
++    }
++#endif  // V8_HOST_ARCH_WASM32
+     CodeGenerator* code_generator = data->code_generator();
+     DCHECK_NOT_NULL(code_generator);
+     data->set_code(code_generator->FinalizeCode());
+diff --git a/deps/v8/src/deoptimizer/deoptimizer.h b/deps/v8/src/deoptimizer/deoptimizer.h
+index 7c70e4c38b72..2e517bb00a8c 100644
+--- a/deps/v8/src/deoptimizer/deoptimizer.h
++++ b/deps/v8/src/deoptimizer/deoptimizer.h
+@@ -75,6 +75,11 @@ class Deoptimizer : public Malloced {
+     return code_validity_;
+   }
+   int output_count() const { return output_count_; }
++  // For targets whose deoptimization entry is written in C++.
++  FrameDescription* input_frame() const { return input_; }
++  FrameDescription* output_frame(int i) const { return output_[i]; }
++  Address caller_frame_top() const { return caller_frame_top_; }
++  TranslatedState& translated_state() { return translated_state_; }
+ 
+   // Where the deopt exit occurred *in the outermost frame*, i.e in the
+   // function we generated OSR'd code for. If the deopt occurred in an inlined
+diff --git a/deps/v8/src/diagnostics/disassembler.cc b/deps/v8/src/diagnostics/disassembler.cc
+index 7e67442633df..95e18c27fca7 100644
+--- a/deps/v8/src/diagnostics/disassembler.cc
++++ b/deps/v8/src/diagnostics/disassembler.cc
+@@ -38,7 +38,8 @@
+ namespace v8 {
+ namespace internal {
+ 
+-#ifdef ENABLE_DISASSEMBLER
++// There are no machine instructions to disassemble on a WebAssembly host.
++#if defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ class V8NameConverter : public disasm::NameConverter {
+  public:
+@@ -509,7 +510,7 @@ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+   }
+ }
+ 
+-#else  // ENABLE_DISASSEMBLER
++#else  // defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+                          uint8_t* end, CodeReference code, Address current_pc,
+@@ -517,7 +518,7 @@ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+   return 0;
+ }
+ 
+-#endif  // ENABLE_DISASSEMBLER
++#endif  // defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/src/execution/arm/simulator-arm.h b/deps/v8/src/execution/arm/simulator-arm.h
+index 304483f149fd..5d7d4e2b0239 100644
+--- a/deps/v8/src/execution/arm/simulator-arm.h
++++ b/deps/v8/src/execution/arm/simulator-arm.h
+@@ -495,7 +495,7 @@ class Simulator : public SimulatorBase {
+ 
+   // Simulator support for the stack.
+   uint8_t* stack_;
+-  static const size_t kAllocatedStackSize = 1 * MB;
++  static const size_t kAllocatedStackSize = 4 * MB;
+   // We leave a small buffer below the usable stack to protect against potential
+   // stack underflows.
+   static const int kStackMargin = 64;
+diff --git a/deps/v8/src/execution/frames.cc b/deps/v8/src/execution/frames.cc
+index 16a8b927eaa3..a7f9239bc9a1 100644
+--- a/deps/v8/src/execution/frames.cc
++++ b/deps/v8/src/execution/frames.cc
+@@ -2404,7 +2404,13 @@ Tagged<HeapObject> TurbofanStubWithContextFrame::unchecked_code() const {
+ }
+ 
+ void CommonFrame::IterateTurbofanJSOptimizedFrame(RootVisitor* v) const {
+-  if (UsesCppBuiltins()) return IterateCppFrame(v, sp(), fp(), true);
++  if (UsesCppBuiltins()) {
++    IterateCppFrame(v, sp(), fp(), true);
++    // Code that isn't a builtin may have no other reference than its frame.
++    Tagged<GcSafeCode> code = GcSafeLookupCode();
++    if (!code->is_builtin()) IteratePc(v, constant_pool_address(), code);
++    return;
++  }
+   DCHECK(!iterator_->IsStackFrameIteratorForProfiler());
+ 
+   //  ===  TurbofanJSFrame ===
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 419b13f8a89a..ac2f8cb33f76 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -1366,6 +1366,11 @@ DEFINE_INT(deopt_every_n_times, 0,
+            "deoptimize every n times a deopt point is passed")
+ DEFINE_BOOL(print_deopt_stress, false, "print number of possible deopt points")
+ 
++#if V8_HOST_ARCH_WASM32
++DEFINE_BOOL(dump_wasm_chunks, false,
++            "write each WebAssembly module that V8 loads to chunk-<slot>.wasm")
++#endif
++
+ // Flags for TurboFan.
+ #ifdef V8_ENABLE_TURBOFAN
+ #define V8_ENABLE_TURBOFAN_BOOL true
+diff --git a/deps/v8/src/heap/mark-compact.cc b/deps/v8/src/heap/mark-compact.cc
+index 730dec8a6f7f..70044abc3e0c 100644
+--- a/deps/v8/src/heap/mark-compact.cc
++++ b/deps/v8/src/heap/mark-compact.cc
+@@ -5930,7 +5930,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
+             code_object_was_relocated ? relocated_code
+                                       : Tagged<Object>(code_address));
+         bool instruction_stream_was_relocated =
+-            code->instruction_start() != entrypoint_address;
++            CodeEntrypoint(code) != entrypoint_address;
+         if (code_object_was_relocated || instruction_stream_was_relocated) {
+           Address old_entrypoint = jdt.GetEntrypoint(handle);
+           // Ensure tiering trampolines are not overwritten here.
+@@ -5941,7 +5941,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
+   }
+             BUILTIN_LIST_BASE_TIERING(CASE)
+ #undef CASE
+-            return code->instruction_start();
++            return CodeEntrypoint(code);
+           })();
+           jdt.SetCodeAndEntrypointNoWriteBarrier(handle, code, new_entrypoint);
+           CHECK_IMPLIES(jdt.IsTieringRequested(handle),
+diff --git a/deps/v8/src/sandbox/js-dispatch-table-inl.h b/deps/v8/src/sandbox/js-dispatch-table-inl.h
+index 71aabd862ab5..cb165bcb0b69 100644
+--- a/deps/v8/src/sandbox/js-dispatch-table-inl.h
++++ b/deps/v8/src/sandbox/js-dispatch-table-inl.h
+@@ -89,6 +89,18 @@ uint16_t JSDispatchEntry::GetParameterCount() const {
+ #endif
+ }
+ 
++// Code that was compiled to WebAssembly is called through a table slot, which
++// its instruction stream starts with. See src/compiler/turboshaft/wasm-writer.h.
++inline Address CodeEntrypoint(Tagged<Code> code) {
++  Address start = code->instruction_start();
++#if V8_HOST_ARCH_WASM32
++  if (code->kind() == CodeKind::TURBOFAN_JS) {
++    return *reinterpret_cast<Address*>(start);
++  }
++#endif
++  return start;
++}
++
+ Tagged<Code> JSDispatchTable::GetCode(JSDispatchHandle handle) {
+   const uint32_t index = HandleToIndex(handle);
+   return at(index).GetCode();
+@@ -97,7 +109,7 @@ Tagged<Code> JSDispatchTable::GetCode(JSDispatchHandle handle) {
+ void JSDispatchTable::SetCodeNoWriteBarrier(JSDispatchHandle handle,
+                                             Tagged<Code> new_code) {
+   SetCodeAndEntrypointNoWriteBarrier(handle, new_code,
+-                                     new_code->instruction_start());
++                                     CodeEntrypoint(new_code));
+ }
+ 
+ void JSDispatchTable::SetCodeKeepTieringRequestNoWriteBarrier(
+@@ -106,7 +118,7 @@ void JSDispatchTable::SetCodeKeepTieringRequestNoWriteBarrier(
+     SetCodeAndEntrypointNoWriteBarrier(handle, new_code, GetEntrypoint(handle));
+   } else {
+     SetCodeAndEntrypointNoWriteBarrier(handle, new_code,
+-                                       new_code->instruction_start());
++                                       CodeEntrypoint(new_code));
+   }
+ }
+ 
+@@ -138,7 +150,7 @@ bool JSDispatchTable::IsTieringRequested(JSDispatchHandle handle) {
+   uint32_t index = HandleToIndex(handle);
+   DCHECK_GE(index, kEndOfReadOnlyIndex);
+   Address entrypoint = at(index).GetEntrypoint();
+-  Address code_entrypoint = at(index).GetCode()->instruction_start();
++  Address code_entrypoint = CodeEntrypoint(at(index).GetCode());
+   return code_entrypoint != entrypoint;
+ }
+ 
+@@ -148,7 +160,7 @@ bool JSDispatchTable::IsTieringRequested(JSDispatchHandle handle,
+   uint32_t index = HandleToIndex(handle);
+   DCHECK_GE(index, kEndOfReadOnlyIndex);
+   Address entrypoint = at(index).GetEntrypoint();
+-  Address code_entrypoint = at(index).GetCode()->instruction_start();
++  Address code_entrypoint = CodeEntrypoint(at(index).GetCode());
+   if (entrypoint == code_entrypoint) return false;
+   return entrypoint == EmbeddedData::FromBlob(isolate).InstructionStartOf(
+                            static_cast<Builtin>(builtin));
+@@ -158,7 +170,7 @@ void JSDispatchTable::ResetTieringRequest(JSDispatchHandle handle) {
+   uint32_t index = HandleToIndex(handle);
+   DCHECK_GE(index, kEndOfReadOnlyIndex);
+   CFIMetadataWriteScope write_scope("JSDispatchTable update");
+-  at(index).SetEntrypointPointer(at(index).GetCode()->instruction_start());
++  at(index).SetEntrypointPointer(CodeEntrypoint(at(index).GetCode()));
+ }
+ 
+ JSDispatchHandle JSDispatchTable::AllocateAndInitializeEntry(
+@@ -188,7 +200,7 @@ std::optional<JSDispatchHandle> JSDispatchTable::TryAllocateAndInitializeEntry(
+   }
+   JSDispatchEntry& entry = at(index);
+   CFIMetadataWriteScope write_scope("JSDispatchTable initialize");
+-  entry.MakeJSDispatchEntry(new_code.address(), new_code->instruction_start(),
++  entry.MakeJSDispatchEntry(new_code.address(), CodeEntrypoint(new_code),
+                             parameter_count, space->allocate_black());
+   return IndexToHandle(index);
+ }

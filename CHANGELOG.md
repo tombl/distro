@@ -42,6 +42,8 @@
 - Programs can use shared libraries and `dlopen()`. Link a library with
   `-shared` and a program with `-pie`; it then needs the `musl-loader` package,
   and `libcxx` if it is written in C++. Programs are still static by default.
+- `lowland/pkgs` has Node 26, with npm. V8 compiles hot JavaScript, regular
+  expressions and WebAssembly to WebAssembly while they run.
 
 ### Changed
 
