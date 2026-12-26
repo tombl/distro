@@ -52,6 +52,7 @@ export { default as tar } from "./tar/recipe.ts";
 export { default as tokei } from "./tokei/recipe.ts";
 export { default as utilLinux } from "./util-linux/recipe.ts";
 export { default as uutils } from "./uutils/recipe.ts";
+export { default as uv } from "./uv/recipe.ts";
 export { default as vim } from "./vim/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
