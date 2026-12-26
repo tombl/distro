@@ -21,11 +21,13 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // threads as fit in 1,400 MiB.
   maxMemory: 2 * 1024 ** 3,
   // The sandboxes need system calls the kernel lacks. Alpine leaves out the
-  // documents too. The manual pages aren't among them.
+  // documents too. The manual pages aren't among them. xzless needs GNU less,
+  // which would bring 11 MiB of terminal database: xzmore is like it.
   build: `
     ./configure --prefix=/usr --disable-sandbox --disable-doc
     make -j"$CORES"
     make DESTDIR="$out" install
+    rm "$out"/usr/bin/*less "$out"/usr/share/man/man1/*less.1
     mkdir -p "$dev/usr"
     mv "$out/usr/include" "$out/usr/lib" "$dev/usr/"
   `,
