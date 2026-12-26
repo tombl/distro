@@ -1,0 +1,56 @@
+diff --git a/crates/searcher/Cargo.toml b/crates/searcher/Cargo.toml
+index d37d843..be4d1d5 100644
+--- a/crates/searcher/Cargo.toml
++++ b/crates/searcher/Cargo.toml
+@@ -20,6 +20,8 @@ encoding_rs_io = "0.1.7"
+ grep-matcher = { version = "0.1.10", path = "../matcher" }
+ log = "0.4.20"
+ memchr = "2.6.3"
++
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux")))'.dependencies]
+ memmap = { package = "memmap2", version = "0.9.0" }
+ 
+ [dev-dependencies]
+diff --git a/crates/searcher/src/searcher/mmap.rs b/crates/searcher/src/searcher/mmap.rs
+index cf20533..98366cb 100644
+--- a/crates/searcher/src/searcher/mmap.rs
++++ b/crates/searcher/src/searcher/mmap.rs
+@@ -1,5 +1,6 @@
+ use std::{fs::File, path::Path};
+ 
++#[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
+ use memmap::Mmap;
+ 
+ /// Controls the strategy used for determining when to use memory maps.
+@@ -55,6 +56,12 @@ impl MmapChoice {
+         MmapChoice(MmapChoiceImpl::Never)
+     }
+ 
++    /// The kernel can't map files here, so the searcher reads them.
++    #[cfg(all(target_arch = "wasm32", target_os = "linux"))]
++    pub(crate) fn open(&self, _: &File, _: Option<&Path>) -> Option<Vec<u8>> {
++        None
++    }
++
+     /// Return a memory map if memory maps are enabled and if creating a
+     /// memory from the given file succeeded and if memory maps are believed
+     /// to be advantageous for performance.
+@@ -62,6 +69,7 @@ impl MmapChoice {
+     /// If this does attempt to open a memory map and it fails, then `None`
+     /// is returned and the corresponding error (along with the file path, if
+     /// present) is logged at the debug level.
++    #[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
+     pub(crate) fn open(
+         &self,
+         file: &File,
+@@ -117,7 +125,9 @@ impl MmapChoice {
+     /// Whether this strategy may employ memory maps or not.
+     pub(crate) fn is_enabled(&self) -> bool {
+         match self.0 {
+-            MmapChoiceImpl::Auto => true,
++            MmapChoiceImpl::Auto => {
++                !cfg!(all(target_arch = "wasm32", target_os = "linux"))
++            }
+             MmapChoiceImpl::Never => false,
+         }
+     }
