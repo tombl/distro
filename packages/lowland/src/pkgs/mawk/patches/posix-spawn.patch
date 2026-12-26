@@ -1,0 +1,145 @@
+Start commands with posix_spawn() rather than fork().
+
+configure looked for fork(), and without it built an awk whose pipes and
+system() fail.
+
+diff --git a/configure b/configure
+index 243d764..f6c6720 100755
+--- a/configure
++++ b/configure
+@@ -11166,7 +11166,7 @@ EOF
+ 
+ fi
+ 
+-for ac_func in fork fstat matherr mktime pipe strftime tsearch wait
++for ac_func in fstat matherr mktime pipe posix_spawn strftime tsearch wait
+ do
+ as_ac_var=`echo "ac_cv_func_$ac_func" | $as_tr_sh`
+ echo "$as_me:11172: checking for $ac_func" >&5
+@@ -11565,7 +11565,7 @@ case $cf_cv_system_name in
+ 	;;
+ esac
+ 
+-test "$ac_cv_func_fork" = yes && \
++test "$ac_cv_func_posix_spawn" = yes && \
+ test "$ac_cv_func_pipe" = yes && \
+ test "$ac_cv_func_wait" = yes && \
+ 
+diff --git a/configure.in b/configure.in
+index ed35eb6..831b53a 100644
+--- a/configure.in
++++ b/configure.in
+@@ -132,7 +132,7 @@ CF_MAWK_FIND_SIZE_T
+ CF_LOCALE
+ CF_CHECK_ENVIRON(environ)
+ 
+-AC_CHECK_FUNCS(fork fstat matherr mktime pipe strftime tsearch wait)
++AC_CHECK_FUNCS(fstat matherr mktime pipe posix_spawn strftime tsearch wait)
+ CF_FUNC_GETTIME
+ 
+ ###	Checks for libraries.
+@@ -143,7 +143,7 @@ case $cf_cv_system_name in
+ 	;;
+ esac
+ 
+-test "$ac_cv_func_fork" = yes && \
++test "$ac_cv_func_posix_spawn" = yes && \
+ test "$ac_cv_func_pipe" = yes && \
+ test "$ac_cv_func_wait" = yes && \
+ AC_DEFINE(HAVE_REAL_PIPES,1,[Define to 1 if we have functions needed to setup Unix pipes])
+diff --git a/files.c b/files.c
+index 5d9541b..acdbf30 100644
+--- a/files.c
++++ b/files.c
+@@ -24,6 +24,14 @@ the GNU General Public License, version 2, 1991.
+ 
+ #include <sys/types.h>
+ 
++#ifdef HAVE_REAL_PIPES
++#include <spawn.h>
++
++#ifndef environ
++extern char **environ;
++#endif
++#endif
++
+ #ifdef HAVE_SYS_WAIT_H
+ #include <sys/wait.h>
+ #endif
+@@ -441,6 +449,9 @@ PTR
+ get_pipe(char *name, int type, int *pid_ptr)
+ {
+     int the_pipe[2], local_fd, remote_fd;
++    posix_spawn_file_actions_t actions;
++    pid_t pid;
++    int err;
+ 
+     if (pipe(the_pipe) == -1)
+ 	return (PTR) 0;
+@@ -456,38 +467,36 @@ get_pipe(char *name, int type, int *pid_ptr)
+     fflush(stdout);
+     fflush(stderr);
+ 
+-    switch (*pid_ptr = fork()) {
+-    case -1:
+-	close(local_fd);
+-	close(remote_fd);
+-	return (PTR) 0;
++    /*
++     * The command gets the remote end of the pipe as its standard output or
++     * input, according to the direction we want to read/write.
++     */
++    err = posix_spawn_file_actions_init(&actions);
++    if (err == 0) {
++	int std_fd = (type == PIPE_IN);
++	char *argv[] =
++	{(char *) shell, (char *) "-c", name, NULL};
+ 
+-    case 0:
+-	/*
+-	 * This is the child process.  Close the unused end of the pipe, i.e,
+-	 * (local_fd) and then close the input/output file descriptor that
+-	 * corresponds to the direction we want to read/write.
+-	 *
+-	 * The dup() call uses the first unused file descriptor, which happens
+-	 * to be the one that we just closed, e.g., 0 or 1 for stdin and stdout
+-	 * respectively.
+-	 */
+-	close(local_fd);
+-	close(type == PIPE_IN);
+-	IGNORE_RC(dup(remote_fd));
+-	close(remote_fd);
+-	execl(shell, shell, "-c", name, (char *) 0);
+-	errmsg(errno, "failed to exec %s -c \"%s\"", shell, name);
+-	fflush(stderr);
+-	_exit(128);
+-
+-    default:
+-	close(remote_fd);
+-	/* we could deadlock if future child inherit the local fd ,
+-	   set close on exec flag */
+-	(void) CLOSE_ON_EXEC(local_fd);
+-	break;
++	err = posix_spawn_file_actions_addclose(&actions, local_fd);
++	if (err == 0)
++	    err = posix_spawn_file_actions_adddup2(&actions, remote_fd, std_fd);
++	if (err == 0 && remote_fd != std_fd)
++	    err = posix_spawn_file_actions_addclose(&actions, remote_fd);
++	if (err == 0)
++	    err = posix_spawn(&pid, shell, &actions, NULL, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
+     }
++    close(remote_fd);
++    if (err != 0) {
++	close(local_fd);
++	errno = err;
++	return (PTR) 0;
++    }
++    *pid_ptr = pid;
++
++    /* we could deadlock if future child inherit the local fd ,
++       set close on exec flag */
++    (void) CLOSE_ON_EXEC(local_fd);
+ 
+     return ((type == PIPE_IN)
+ 	    ? (PTR) FINdopen(local_fd, 0)
