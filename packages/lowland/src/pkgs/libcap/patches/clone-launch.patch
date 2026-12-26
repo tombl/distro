@@ -1,0 +1,100 @@
+Starts the child of cap_launch() with clone(), as wasm32 has no fork(). It
+needs a copy of the process: it changes its own user, groups and capabilities,
+and runs the program's callback.
+
+diff --git a/libcap/cap_proc.c b/libcap/cap_proc.c
+index 09b74ca..579d044 100644
+--- a/libcap/cap_proc.c
++++ b/libcap/cap_proc.c
+@@ -17,6 +17,10 @@
+ #include <unistd.h>
+ #include <sys/types.h>
+ #include <sys/wait.h>
++#ifdef __wasm__
++#include <sched.h>
++#include <signal.h>
++#endif
+ 
+ #include "libcap.h"
+ 
+@@ -1029,6 +1033,54 @@ defer:
+     exit(1);
+ }
+ 
++struct launch_s {
++    int *ps;
++    cap_launch_t attr;
++    void *detail;
++};
++
++static int _cap_launcher(void *arg) {
++    struct launch_s *launch = arg;
++
++    close(launch->ps[0]);
++    prctl(PR_SET_NAME, "cap-launcher", 0, 0, 0);
++    _cap_launch(launch->ps[1], launch->attr, launch->detail);
++    /* no return from above function */
++}
++
++#ifdef __wasm__
++/* The callback may need as much stack as any other code. */
++#define LAUNCHER_STACK (8 * 1024 * 1024)
++
++/*
++ * There is no fork(), which returns twice. The child runs on a copy of
++ * a stack that the parent frees.
++ */
++static pid_t _cap_fork(struct launch_s *launch) {
++    char *stack = malloc(LAUNCHER_STACK);
++    pid_t child;
++    int my_errno;
++
++    if (stack == NULL) {
++	return -1;
++    }
++    child = clone(_cap_launcher, stack + LAUNCHER_STACK, SIGCHLD, launch);
++    my_errno = errno;
++    free(stack);
++    errno = my_errno;
++    return child;
++}
++#else
++static pid_t _cap_fork(struct launch_s *launch) {
++    pid_t child = fork();
++
++    if (!child) {
++	_cap_launcher(launch);
++    }
++    return child;
++}
++#endif
++
+ /*
+  * cap_launch performs a wrapped fork+(callback and/or exec) that
+  * works in both an unthreaded environment and also where libcap is
+@@ -1047,6 +1099,7 @@ defer:
+ pid_t cap_launch(cap_launch_t attr, void *detail) {
+     int my_errno;
+     int ps[2];
++    struct launch_s launch = { ps, attr, detail };
+     pid_t child;
+ 
+     if (!good_cap_launch_t(attr)) {
+@@ -1066,16 +1119,9 @@ pid_t cap_launch(cap_launch_t attr, void *detail) {
+ 	_cap_mu_unlock_return(&attr->mutex, -1);
+     }
+ 
+-    child = fork();
++    child = _cap_fork(&launch);
+     my_errno = errno;
+ 
+-    if (!child) {
+-	close(ps[0]);
+-	prctl(PR_SET_NAME, "cap-launcher", 0, 0, 0);
+-	_cap_launch(ps[1], attr, detail);
+-	/* no return from above function */
+-    }
+-
+     /* child has its own copy, and parent no longer needs it locked. */
+     _cap_mu_unlock(&attr->mutex);
+     close(ps[1]);

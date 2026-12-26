@@ -1,0 +1,50 @@
+Starts the sleeping child of capsh --forkfor with clone().
+
+diff --git a/progs/capsh.c b/progs/capsh.c
+index c65f1fa..2be1a12 100644
+--- a/progs/capsh.c
++++ b/progs/capsh.c
+@@ -33,6 +33,10 @@
+ #include <sys/wait.h>
+ #include <unistd.h>
+ 
++#ifdef __wasm__
++#include <sched.h>
++#endif
++
+ #ifndef SHELL
+ #define SHELL "/bin/bash"
+ #endif /* ndef SHELL */
+@@ -506,6 +510,12 @@ static void do_launch(char *args[], char *envp[])
+     exit(1);
+ }
+ 
++static int sleeper(void *arg)
++{
++    sleep(*(unsigned *)arg);
++    return 0;
++}
++
+ int main(int argc, char *argv[], char *envp[])
+ {
+     pid_t child = 0;
+@@ -774,12 +784,17 @@ int main(int argc, char *argv[], char *envp[])
+ 		fprintf(stderr, "require non-zero --forkfor value\n");
+ 		goto usage;
+ 	    }
++#ifdef __wasm__
++	    /* the child has its own copy of the stack */
++	    static char stack[16 * 1024];
++	    child = clone(sleeper, stack + sizeof(stack), SIGCHLD, &value);
++#else
+ 	    child = fork();
++#endif
+ 	    if (child < 0) {
+ 		perror("unable to fork()");
+ 	    } else if (!child) {
+-		sleep(value);
+-		exit(0);
++		exit(sleeper(&value));
+ 	    }
+ 	} else if (!strncmp("--killit=", argv[i], 9)) {
+ 	    int retval, status;
