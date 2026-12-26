@@ -107,8 +107,15 @@ buildDeps: [pkgs.pkgconf(), pkgs.openssl().dev],
 maxMemory: 1024 ** 3,
 ```
 
-Crates that don't work here yet have a patch for exact versions, listed in
-[crates.ts](../packages/lowland/src/pkgs/rust/crates.ts).
+Some crates take any WebAssembly target for a web page, or map files into
+memory. The ones known here change as they are unpacked:
+
+- Those listed as `WEB` in [crates.ts](../packages/lowland/src/pkgs/rust/crates.ts)
+  get their code for Linux, in every version. Add a crate there if its code asks
+  for `target_family = "wasm"` or `target_arch = "wasm32"` and means a page.
+- Others have a patch for exact versions. A crate that `Cargo.lock` has at
+  another version moves to the newest compatible one with a patch, and the build
+  prints what moved. If none is compatible, add a patch.
 
 `lib.rustenv()` is a system with rustc, cargo and Clang. In a machine with
 `pkgs.caCertificates()` and a network, `cargo build` downloads crates, and

@@ -1,0 +1,55 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index c4b1448..5b5f04d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -77,7 +77,7 @@ version = "^0.5.2"
+ [dependencies.gix-hash]
+ version = "^0.28.1"
+ 
+-[dependencies.memmap2]
++[target.'cfg(not(target_os = "linux"))'.dependencies.memmap2]
+ version = "0.9.11"
+ 
+ [dependencies.nonempty]
+diff --git a/src/file/init.rs b/src/file/init.rs
+index dd14b22..04cd60d 100644
+--- a/src/file/init.rs
++++ b/src/file/init.rs
+@@ -27,7 +27,7 @@ impl File {
+     ///
+     /// Note that `path` is only used for verification of the hash its basename contains, but otherwise
+     /// is not of importance.
+-    pub fn new(data: memmap2::Mmap, path: PathBuf) -> Result<File> {
++    pub fn new(data: Vec<u8>, path: PathBuf) -> Result<File> {
+         let data_size = data.len();
+         if data_size < MIN_FILE_SIZE {
+             bail!(corruption("Commit-graph file too small even for an empty graph"));
+@@ -202,14 +202,7 @@ impl TryFrom<&Path> for File {
+     type Error = gix_error::Error;
+ 
+     fn try_from(path: &Path) -> Result<Self> {
+-        let data = std::fs::File::open(path)
+-            .and_then(|file| {
+-                // SAFETY: we have to take the risk of somebody changing the file underneath. Git never writes into the same file.
+-                #[expect(unsafe_code)]
+-                unsafe {
+-                    memmap2::MmapOptions::new().map_copy_read_only(&file)
+-                }
+-            })
++        let data = std::fs::read(path)
+             .or_raise(|| message!("Could not open commit-graph file at \"{path}\"", path = path.display()))?;
+         Self::new(data, path.to_owned())
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index cba6c88..b2a3c63 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -30,7 +30,7 @@ pub struct File {
+     /// Byte offset into `data` of the CDAT chunk containing fixed-size commit records.
+     commit_data_offset: usize,
+     /// Read-only memory mapping of the entire commit-graph file, including its checksum trailer.
+-    data: memmap2::Mmap,
++    data: Vec<u8>,
+     /// Byte range within `data` of the optional EDGE chunk containing additional parent positions.
+     extra_edges_list_range: Option<std::ops::Range<usize>>,
+     /// Decoded OIDF fanout table: entry `i` counts commit IDs whose first byte is at most `i`.

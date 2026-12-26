@@ -1,0 +1,48 @@
+diff --git a/build.rs b/build.rs
+index fd4bf65..8d17c43 100644
+--- a/build.rs
++++ b/build.rs
+@@ -185,6 +185,11 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
+         .define("MAX_NAME_COUNT", Some("10000"));
+     add_pcre2_files(&mut cfg);
+ 
++    if target == "wasm32-unknown-linux-musl" {
++        // libgit2 reads and writes files where it would map them.
++        cfg.define("NO_MMAP", None);
++    }
++
+     cfg.file("libgit2/src/util/allocators/failalloc.c");
+     cfg.file("libgit2/src/util/allocators/stdalloc.c");
+ 
+@@ -359,6 +364,13 @@ fn add_c_files(build: &mut cc::Build, path: impl AsRef<Path>) {
+         if e.file_type().unwrap().is_dir() {
+             // skip dirs for now
+         } else if path.extension().and_then(|s| s.to_str()) == Some("c") {
++            // It starts ssh with fork(), which doesn't exist here. Without the
++            // file, a program that would need it doesn't link.
++            if path.ends_with("unix/process.c")
++                && env::var("TARGET").unwrap() == "wasm32-unknown-linux-musl"
++            {
++                continue;
++            }
+             build.file(&path);
+         }
+     }
+diff --git a/libgit2/src/util/integer.h b/libgit2/src/util/integer.h
+index a9e416c..724911f 100644
+--- a/libgit2/src/util/integer.h
++++ b/libgit2/src/util/integer.h
+@@ -53,7 +53,12 @@ GIT_INLINE(int) git__is_int(int64_t p)
+ #if (__has_builtin(__builtin_add_overflow) || \
+      (defined(__GNUC__) && (__GNUC__ >= 5)))
+ 
+-# if (SIZE_MAX == UINT_MAX)
++# if defined(__wasm__)
++#  define git__add_sizet_overflow(out, one, two) \
++     __builtin_add_overflow(one, two, out)
++#  define git__multiply_sizet_overflow(out, one, two) \
++     __builtin_mul_overflow(one, two, out)
++# elif (SIZE_MAX == UINT_MAX)
+ #  define git__add_sizet_overflow(out, one, two) \
+      __builtin_uadd_overflow(one, two, out)
+ #  define git__multiply_sizet_overflow(out, one, two) \
