@@ -11,7 +11,8 @@ export default /* @__PURE__ */ lib.pkg(
     name: "lua",
     version: pin.version,
     description: "Small scripting language, made to be embedded",
-    license: "MIT",
+    // The second is readline's, which the interpreter contains.
+    license: "MIT AND GPL-3.0-or-later",
     src: lib.source(pin),
     outputs: { dev: true },
     buildDeps: [readline],

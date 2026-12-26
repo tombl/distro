@@ -49,11 +49,12 @@ export default /* @__PURE__ */ lib.pkg(
     name: "util-linux",
     version: pin.version,
     description: "Mount, partition and inspect disks, and other system commands",
-    // README.licensing lists more: ISC and GPL-3.0-or-later are only in rfkill
-    // and hwclock, and EUPL-1.2 only in coresched, which aren't installed.
+    // GPL-3.0-or-later is readline's, which fdisk and sfdisk contain.
+    // README.licensing lists more: ISC is only in rfkill, and EUPL-1.2 only in
+    // coresched, which aren't installed.
     license:
-      "GPL-2.0-or-later AND GPL-2.0-only AND GPL-1.0-or-later AND LGPL-2.1-or-later AND " +
-      "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND MIT",
+      "GPL-2.0-or-later AND GPL-2.0-only AND GPL-1.0-or-later AND GPL-3.0-or-later AND " +
+      "LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND MIT",
     src: lib.source(pin, { patches: PATCHES }),
     buildDeps: [pkgconf, ncurses.dev, readline, sqlite3.dev, file.dev, zlib],
     // more asks libmagic, which reads file's database.
