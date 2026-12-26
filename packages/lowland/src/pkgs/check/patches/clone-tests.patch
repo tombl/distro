@@ -1,0 +1,142 @@
+Runs each test in a child made by clone(), as wasm32 has no fork(). Without
+this, a test that crashes or hangs ends the whole run. check_fork() promises to
+return in the child, so wasm32 doesn't have it: tests that call it don't build.
+
+diff --git a/src/check.h.in b/src/check.h.in
+index 6bee9d3..40235be 100644
+--- a/src/check.h.in
++++ b/src/check.h.in
+@@ -2323,7 +2323,9 @@ CK_DLL_EXP void CK_EXPORT srunner_set_fork_status(SRunner * sr,
+  *
+  * @since 0.9.3
+  */
++#ifndef __wasm__
+ CK_DLL_EXP pid_t CK_EXPORT check_fork(void);
++#endif
+ 
+ /**
+  * Wait for the pid and exit.
+diff --git a/src/check_run.c b/src/check_run.c
+index 5f160e5..ffc3ea6 100644
+--- a/src/check_run.c
++++ b/src/check_run.c
+@@ -32,6 +32,9 @@
+ #if defined(HAVE_FORK) && HAVE_FORK==1
+ # include <sys/wait.h>
+ #endif
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ 
+ #include "check.h"
+ #include "check_error.h"
+@@ -470,40 +473,72 @@ static char *pass_msg(void)
+ }
+ 
+ #if defined(HAVE_FORK) && HAVE_FORK==1
++struct test_run
++{
++    SRunner *sr;
++    TCase *tc;
++    TF *tfun;
++    int i;
++};
++
++static int run_test_child(void *arg)
++{
++    struct test_run *run = (struct test_run *)arg;
++    struct timespec ts_start = { 0, 0 }, ts_end ={ 0, 0 };
++    TestResult *tr;
++
++    setpgid(0, 0);
++    group_pid = getpgrp();
++    tr = tcase_run_checked_setup(run->sr, run->tc);
++    free(tr);
++    clock_gettime(check_get_clockid(), &ts_start);
++    tcase_fn_start(run->tfun->ttest->name, run->tfun->ttest->file,
++                   run->tfun->ttest->line);
++    run->tfun->ttest->fn(run->i);
++    clock_gettime(check_get_clockid(), &ts_end);
++    tcase_run_checked_teardown(run->tc);
++    send_duration_info(DIFF_IN_USEC(ts_start, ts_end));
++    exit(EXIT_SUCCESS);
++}
++
++static pid_t start_test_child(struct test_run *run)
++{
++#ifdef __wasm__
++    /* There is no fork(), which returns twice. The child starts in a function,
++     * on a copy of the stack. */
++    const size_t size = 8 * 1024 * 1024;
++    char *stack = (char *)malloc(size);
++    pid_t pid = -1;
++
++    if(stack != NULL)
++        pid = clone(run_test_child, stack + size, SIGCHLD, run);
++    free(stack);
++    return pid;
++#else
++    pid_t pid = fork();
++
++    if(pid == 0)
++        run_test_child(run);
++    return pid;
++#endif
++}
++
+ static TestResult *tcase_run_tfun_fork(SRunner * sr, TCase * tc, TF * tfun,
+                                        int i)
+ {
++    struct test_run run = { sr, tc, tfun, i };
+     pid_t pid_w;
+     pid_t pid;
+     int status = 0;
+-    struct timespec ts_start = { 0, 0 }, ts_end ={ 0, 0 };
+ 
+     timer_t timerid;
+     struct itimerspec timer_spec;
+ 
+ 
+-    pid = fork();
++    pid = start_test_child(&run);
+     if(pid == -1)
+         eprintf("Error in call to fork:", __FILE__, __LINE__ - 2);
+-    if(pid == 0)
+-    {
+-        TestResult *tr;
+-        setpgid(0, 0);
+-        group_pid = getpgrp();
+-        tr = tcase_run_checked_setup(sr, tc);
+-        free(tr);
+-        clock_gettime(check_get_clockid(), &ts_start);
+-        tcase_fn_start(tfun->ttest->name, tfun->ttest->file, tfun->ttest->line);
+-        tfun->ttest->fn(i);
+-        clock_gettime(check_get_clockid(), &ts_end);
+-        tcase_run_checked_teardown(tc);
+-        send_duration_info(DIFF_IN_USEC(ts_start, ts_end));
+-        exit(EXIT_SUCCESS);
+-    }
+-    else
+-    {
+-        group_pid = pid;
+-    }
++    group_pid = pid;
+ 
+     alarm_received = 0;
+ 
+@@ -827,6 +862,7 @@ void srunner_run(SRunner * sr, const char *sname, const char *tcname,
+     srunner_run_tagged(sr, sname, tcname, NULL, NULL, print_mode);
+ }
+ 
++#ifndef __wasm__
+ pid_t check_fork(void)
+ {
+ #if defined(HAVE_FORK) && HAVE_FORK==1
+@@ -843,6 +879,7 @@ pid_t check_fork(void)
+     return -1;
+ #endif /* HAVE_FORK */
+ }
++#endif /* __wasm__ */
+ 
+ void check_waitpid_and_exit(pid_t pid CK_ATTRIBUTE_UNUSED)
+ {
