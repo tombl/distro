@@ -43,6 +43,7 @@ export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as tar } from "./tar/recipe.ts";
 export { default as utilLinux } from "./util-linux/recipe.ts";
 export { default as vim } from "./vim/recipe.ts";
+export { default as wget } from "./wget/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
 export { default as zstd } from "./zstd/recipe.ts";

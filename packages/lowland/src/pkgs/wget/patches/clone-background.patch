@@ -1,0 +1,238 @@
+Go to the background with clone() on WebAssembly, which has no fork().
+
+fork_to_background() returned in the child, which went on in main(). Now it
+takes a function for the child to run, and what is left of main() after it
+becomes that function.
+
+diff --git a/src/main.c b/src/main.c
+index 6858d2d..bee46d5 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1357,6 +1357,17 @@ const char *program_argstring; /* Needed by wget_warc.c. */
+ struct ptimer *timer;
+ int cleaned_up;
+ 
++/* What run needs from main.  */
++struct run_args
++{
++  char **argv;
++  int nurls;
++  double start_time;
++  bool append_to_log;
++};
++
++static int run (bool, void *);
++
+ int
+ main (int argc, char **argv)
+ {
+@@ -1929,20 +1940,33 @@ for details.\n\n"));
+       }
+   }
+ 
++  struct run_args args = { argv, nurls, start_time, append_to_log };
++
+ #ifdef USE_WATT32
+   if (opt.wdebug)
+      dbug_init();
+   sock_init();
+ #elif ! defined TESTING
+   if (opt.background)
+-    {
+-      bool logfile_changed = fork_to_background ();
+-
+-      if (logfile_changed)
+-        log_init (opt.lfilename, append_to_log);
+-    }
++    fork_to_background (run, &args);
+ #endif
+ 
++  return run (false, &args);
++}
++
++/* Do what the options and arguments ask for, in the background or not.  */
++static int
++run (bool logfile_changed, void *arg)
++{
++  struct run_args *args = arg;
++  char **argv = args->argv;
++  int nurls = args->nurls;
++  double start_time = args->start_time;
++  int i;
++
++  if (logfile_changed)
++    log_init (opt.lfilename, args->append_to_log);
++
+   /* Initialize progress.  Have to do this after the options are
+      processed so we know where the log file is.  */
+   if (opt.show_progress)
+diff --git a/src/mswindows.c b/src/mswindows.c
+index 03feea9..5e3c9f3 100644
+--- a/src/mswindows.c
++++ b/src/mswindows.c
+@@ -323,8 +323,8 @@ set_fd_nonblocking(const int fd)
+ 
+ /* This is the corresponding Windows implementation of the
+    fork_to_background() function in utils.c.  */
+-bool
+-fork_to_background (void)
++void
++fork_to_background (int (*fn) (bool, void *), void *arg)
+ {
+   int rv;
+ 
+@@ -343,7 +343,7 @@ fork_to_background (void)
+       abort ();
+     }
+   /* If we get here, we're the child.  */
+-  return false;
++  exit (fn (false, arg));
+ }
+ 
+ static BOOL WINAPI
+diff --git a/src/utils.c b/src/utils.c
+index 2511a25..5a8268f 100644
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -61,6 +61,10 @@ as that of the covered work.  */
+ #include <signal.h>
+ #include <setjmp.h>
+ 
++#ifdef __wasm__
++# include <sched.h>
++#endif
++
+ #include <regex.h>
+ #ifdef HAVE_LIBPCRE2
+ # define PCRE2_CODE_UNIT_WIDTH 8
+@@ -452,26 +456,57 @@ datetime_str (time_t t)
+   return fmttime(t, "%Y-%m-%d %H:%M:%S");
+ }
+ 
+-/* The Windows versions of the following two functions are defined in
++/* Run FN with ARG in the background, and exit.  FN also gets whether
++   opt.lfilename changed.
++
++   The Windows versions of the following two functions are defined in
+    mswindows.c. On MSDOS this function should never be called. */
+ 
+ #ifdef __VMS
+ 
+-bool
+-fork_to_background (void)
++void
++fork_to_background (int (*fn) (bool, void *), void *arg)
+ {
+-  return false;
++  exit (fn (false, arg));
+ }
+ 
+ #else /* def __VMS */
+ 
+ #if !defined(WINDOWS) && !defined(MSDOS)
+-bool
+-fork_to_background (void)
++struct background
+ {
++  int (*fn) (bool, void *);
++  void *arg;
++  bool logfile_changed;
++};
++
++static int
++background_child (void *arg)
++{
++  struct background *bg = arg;
++
++  /* child: give up the privileges and keep running. */
++  setsid ();
++  if (freopen ("/dev/null", "r", stdin) == NULL)
++    DEBUGP (("Failed to redirect stdin to /dev/null.\n"));
++  if (freopen ("/dev/null", "w", stdout) == NULL)
++    DEBUGP (("Failed to redirect stdout to /dev/null.\n"));
++  if (freopen ("/dev/null", "w", stderr) == NULL)
++    DEBUGP (("Failed to redirect stderr to /dev/null.\n"));
++
++  exit (bg->fn (bg->logfile_changed, bg->arg));
++}
++
++void
++fork_to_background (int (*fn) (bool, void *), void *arg)
++{
++  struct background bg = { fn, arg, false };
++#ifdef __wasm__
++  /* As much as main has, because the child does the whole download.  */
++  const size_t stack_size = 8 * 1024 * 1024;
++  char *stack;
++#endif
+   pid_t pid;
+-  /* Whether we arrange our own version of opt.lfilename here.  */
+-  bool logfile_changed = false;
+ 
+   if (!opt.lfilename && (!opt.quiet || opt.server_response))
+     {
+@@ -483,36 +518,32 @@ fork_to_background (void)
+       FILE *new_log_fp = unique_create (DEFAULT_LOGFILE, false, &opt.lfilename);
+       if (new_log_fp)
+         {
+-          logfile_changed = true;
++          bg.logfile_changed = true;
+           fclose (new_log_fp);
+         }
+     }
++#ifdef __wasm__
++  /* WebAssembly has no fork, because a call can't return twice there.  Its
++     clone copies the process too, but starts the child in a function.  */
++  stack = xmalloc (stack_size);
++  pid = clone (background_child, stack + stack_size, SIGCHLD, &bg);
++#else
+   pid = fork ();
++  if (pid == 0)
++    background_child (&bg);
++#endif
+   if (pid < 0)
+     {
+       /* parent, error */
+       perror ("fork");
+       exit (WGET_EXIT_GENERIC_ERROR);
+     }
+-  else if (pid != 0)
+-    {
+-      /* parent, no error */
+-      printf (_("Continuing in background, pid %d.\n"), (int) pid);
+-      if (logfile_changed)
+-        printf (_("Output will be written to %s.\n"), quote (opt.lfilename));
+-      exit (WGET_EXIT_SUCCESS);                 /* #### should we use _exit()? */
+-    }
+ 
+-  /* child: give up the privileges and keep running. */
+-  setsid ();
+-  if (freopen ("/dev/null", "r", stdin) == NULL)
+-    DEBUGP (("Failed to redirect stdin to /dev/null.\n"));
+-  if (freopen ("/dev/null", "w", stdout) == NULL)
+-    DEBUGP (("Failed to redirect stdout to /dev/null.\n"));
+-  if (freopen ("/dev/null", "w", stderr) == NULL)
+-    DEBUGP (("Failed to redirect stderr to /dev/null.\n"));
+-
+-  return logfile_changed;
++  /* parent, no error */
++  printf (_("Continuing in background, pid %d.\n"), (int) pid);
++  if (bg.logfile_changed)
++    printf (_("Output will be written to %s.\n"), quote (opt.lfilename));
++  exit (WGET_EXIT_SUCCESS);                 /* #### should we use _exit()? */
+ }
+ #endif /* !WINDOWS && !MSDOS */
+ 
+diff --git a/src/utils.h b/src/utils.h
+index eb91ef2..44576db 100644
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -71,7 +71,7 @@ char *xstrdup_lower (const char *);
+ char *strdupdelim (const char *, const char *);
+ char **sepstring (const char *);
+ bool subdir_p (const char *, const char *);
+-bool fork_to_background (void);
++void fork_to_background (int (*) (bool, void *), void *);
+ 
+ char *aprintf (const char *, ...) GCC_FORMAT_ATTR (1, 2);
+ char *concat_strings (const char *, ...);
