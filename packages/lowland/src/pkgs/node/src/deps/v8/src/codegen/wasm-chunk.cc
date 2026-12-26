@@ -21,6 +21,11 @@
 
 #include <sys/tmap.h>
 
+// TODO(lowland): remove this once the build seed has musl's new header.
+#ifndef TMAP_THREAD
+#define TMAP_THREAD 8
+#endif
+
 #include "src/wasm/wasm-limits.h"
 #include "src/wasm/wasm-module-builder.h"
 
@@ -44,9 +49,11 @@ void WriteModule(wasm::WasmModuleBuilder* builder, wasm::ZoneBuffer* module,
   builder->WriteTo(module, code_offsets);
 }
 
-Address Load(base::Vector<const uint8_t> module, size_t count) {
+namespace {
+
+Address Load(base::Vector<const uint8_t> module, size_t count, int flags) {
   tmap_slot slot =
-      tmap(nullptr, count, TMAP_NOWAIT, -1,
+      tmap(nullptr, count, flags, -1,
            static_cast<off_t>(reinterpret_cast<uintptr_t>(module.begin())),
            module.size(), 0);
   if (v8_flags.dump_wasm_chunks) {
@@ -59,7 +66,29 @@ Address Load(base::Vector<const uint8_t> module, size_t count) {
     if (v8_flags.trace_opt) PrintF("[wasm-chunk: tmap: %s]\n", strerror(errno));
     return kNullAddress;
   }
+  // The kernel has more slots than this.
+  CHECK_LT(reinterpret_cast<Address>(slot), kFirstCodeAddress);
   return reinterpret_cast<Address>(slot);
+}
+
+}  // namespace
+
+Address LoadForAllThreads(base::Vector<const uint8_t> module, size_t count) {
+  return Load(module, count, TMAP_NOWAIT);
+}
+
+Address LoadForIsolate(Isolate* isolate, base::Vector<const uint8_t> module,
+                       size_t count) {
+  CheckThread(isolate);
+  isolate->set_wasm_chunk_thread_id(ThreadId::Current());
+  return Load(module, count, TMAP_THREAD);
+}
+
+void CheckThread(Isolate* isolate) {
+  ThreadId thread_id = isolate->wasm_chunk_thread_id();
+  if (thread_id.IsValid() && thread_id != ThreadId::Current()) {
+    FATAL("an isolate can't move to another thread once it has compiled code");
+  }
 }
 
 void UnloadWithCode(Isolate* isolate, IndirectHandle<Code> code, Address slot,
@@ -69,7 +98,7 @@ void UnloadWithCode(Isolate* isolate, IndirectHandle<Code> code, Address slot,
       size, new Slots(reinterpret_cast<tmap_slot>(slot), count),
       [](void* data) {
         std::unique_ptr<Slots> slots(static_cast<Slots*>(data));
-        tunmap(slots->first, slots->second, 0);
+        CHECK_EQ(0, tunmap(slots->first, slots->second, 0));
       });
   destructor->external_memory_accounter_.Increase(
       reinterpret_cast<v8::Isolate*>(isolate), size);

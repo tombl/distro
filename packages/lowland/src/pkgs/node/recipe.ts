@@ -23,8 +23,8 @@ const PATCHES = [
   "12-v8-wasm",
   "13-v8-regexp",
   "14-icu",
-  "15-v8-codegen",
-  "16-v8-tiering",
+  "15-v8-threads",
+  "16-v8-codegen",
 ];
 
 // Files that Node doesn't have, at their path in its tree.

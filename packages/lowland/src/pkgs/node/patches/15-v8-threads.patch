@@ -1,0 +1,99 @@
+v8-threads: map an isolate's functions for its own thread only
+
+What Turbofan writes for JavaScript, the wrappers that call WebAssembly from
+it, and regular expressions belong to one isolate, and refer to the stack of
+the thread that runs it. With TMAP_THREAD only that thread instantiates them,
+instead of every thread of the process. A browser keeps the code of each
+instance, so a Worker no longer pays for what the others compile.
+
+WebAssembly functions stay shared: every isolate that has the module can call
+them, and any thread can compile or free them.
+
+An isolate can't move to another thread anymore once it has compiled code,
+which V8 allows with a Locker. Node doesn't do that. Isolate::Enter() and
+Locker stop the process if it happens, since a call would only trap.
+
+diff --git a/deps/v8/src/execution/isolate.cc b/deps/v8/src/execution/isolate.cc
+index 4194f652a0f0..ec31de56488b 100644
+--- a/deps/v8/src/execution/isolate.cc
++++ b/deps/v8/src/execution/isolate.cc
+@@ -41,6 +41,7 @@
+ #include "src/codegen/assembler-inl.h"
+ #include "src/codegen/compilation-cache.h"
+ #include "src/codegen/flush-instruction-cache.h"
++#include "src/codegen/wasm-chunk.h"
+ #include "src/common/assert-scope.h"
+ #include "src/common/globals.h"
+ #include "src/common/ptr-compr-inl.h"
+@@ -4723,6 +4724,10 @@ void Isolate::UpdateLogObjectRelocation() {
+ void Isolate::Deinit() {
+   TRACE_ISOLATE(deinit);
+ 
++#if V8_HOST_ARCH_WASM32
++  wasm_chunk::CheckThread(this);
++#endif
++
+ #if defined(V8_USE_PERFETTO)
+   PerfettoLogger::UnregisterIsolate(this);
+ #endif  // defined(V8_USE_PERFETTO)
+@@ -6312,6 +6317,10 @@ void Isolate::Enter() {
+   current_thread_counter_++;
+ #endif
+ 
++#if V8_HOST_ARCH_WASM32
++  wasm_chunk::CheckThread(this);
++#endif
++
+   // Set the stack start for the main thread that enters the isolate.
+   heap()->SetStackStart();
+ 
+diff --git a/deps/v8/src/execution/isolate.h b/deps/v8/src/execution/isolate.h
+index 8b1d624bca34..0746bce11fba 100644
+--- a/deps/v8/src/execution/isolate.h
++++ b/deps/v8/src/execution/isolate.h
+@@ -1158,6 +1158,12 @@ class V8_EXPORT_PRIVATE Isolate final : private HiddenFactory {
+   ISOLATE_INIT_ARRAY_LIST(GLOBAL_ARRAY_ACCESSOR)
+ #undef GLOBAL_ARRAY_ACCESSOR
+ 
++#if V8_HOST_ARCH_WASM32
++  // The only thread that can call the isolate's compiled functions, if it has
++  // had any. See src/codegen/wasm-chunk.h.
++  FIELD_ACCESSOR(ThreadId, wasm_chunk_thread_id)
++#endif
++
+ #define NATIVE_CONTEXT_FIELD_ACCESSOR(index, type, name) \
+   inline Handle<UNPAREN(type)> name();                   \
+   inline bool is_##name(Tagged<UNPAREN(type)> value);
+@@ -2958,6 +2964,10 @@ class V8_EXPORT_PRIVATE Isolate final : private HiddenFactory {
+   int current_thread_counter_ = 0;
+ #endif
+ 
++#if V8_HOST_ARCH_WASM32
++  ThreadId wasm_chunk_thread_id_;
++#endif
++
+   bool is_frozen_ = false;
+ 
+   friend class GlobalSafepoint;
+diff --git a/deps/v8/src/execution/v8threads.cc b/deps/v8/src/execution/v8threads.cc
+index 9cce0ec15c5a..f774840ffbd5 100644
+--- a/deps/v8/src/execution/v8threads.cc
++++ b/deps/v8/src/execution/v8threads.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "include/v8-locker.h"
+ #include "src/api/api.h"
++#include "src/codegen/wasm-chunk.h"
+ #include "src/debug/debug.h"
+ #include "src/execution/execution.h"
+ #include "src/execution/isolate-inl.h"
+@@ -40,6 +41,9 @@ void Locker::Initialize(v8::Isolate* isolate) {
+   if (!isolate_->thread_manager()->IsLockedByCurrentThread()) {
+     isolate_->thread_manager()->Lock();
+     has_lock_ = true;
++#if V8_HOST_ARCH_WASM32
++    i::wasm_chunk::CheckThread(isolate_);
++#endif
+ 
+     // This may be a locker within an unlocker in which case we have to
+     // get the saved state for this thread and restore it.

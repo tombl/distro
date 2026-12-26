@@ -31,15 +31,26 @@ namespace wasm_chunk {
 void WriteModule(wasm::WasmModuleBuilder* builder, wasm::ZoneBuffer* module,
                  ZoneVector<size_t>* code_offsets = nullptr);
 
-// Loads a module with {count} functions into consecutive slots and returns the
-// first, or 0. Runs on the isolate's thread.
-Address Load(base::Vector<const uint8_t> module, size_t count);
+// Slots are smaller than this, and addresses of code aren't.
+constexpr Address kFirstCodeAddress = 0x100000;
+
+// These load a module with {count} functions into consecutive slots and return
+// the first, or 0. Each thread that has the module takes engine memory for it.
+Address LoadForAllThreads(base::Vector<const uint8_t> module, size_t count);
+// Only this thread, which is the isolate's, can call the functions. They have to
+// be unloaded with UnloadWithCode().
+Address LoadForIsolate(Isolate* isolate, base::Vector<const uint8_t> module,
+                       size_t count);
 
 // Unloads those slots when the Code object dies or the isolate goes away, as
 // Managed<> does for the C++ objects that heap objects own. {size} is what the
 // garbage collector counts the module as.
 void UnloadWithCode(Isolate* isolate, IndirectHandle<Code> code, Address slot,
                     size_t count, size_t size);
+
+// Fails if the isolate has functions that this thread can't call. So once it has
+// any, an isolate can't move to another thread, as v8::Locker allows elsewhere.
+void CheckThread(Isolate* isolate);
 
 }  // namespace wasm_chunk
 }  // namespace v8::internal

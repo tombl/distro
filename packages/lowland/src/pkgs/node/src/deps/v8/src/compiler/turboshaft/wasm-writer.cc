@@ -2636,7 +2636,7 @@ class WasmWriter {
     out_->EmitTeeLocal(entry);
     Load32(0);
     out_->EmitTeeLocal(slot);
-    out_->EmitI32Const(wasm::kFirstUnloadedCodeAddress);
+    out_->EmitI32Const(wasm_chunk::kFirstCodeAddress);
     out_->Emit(kExprI32GeU);
     Open(kExprIf);
     out_->EmitGetLocal(entry);
@@ -3393,7 +3393,7 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
     wasm::LEBHelper::write_padded_i32v(f->module.begin() + p.position,
                                        static_cast<int32_t>(value));
   }
-  Address slot = wasm_chunk::Load(base::VectorOf(f->module), 1);
+  Address slot = wasm_chunk::LoadForIsolate(isolate, base::VectorOf(f->module), 1);
   if (slot == kNullAddress) return {};
   *reinterpret_cast<uint32_t*>(start) = static_cast<uint32_t>(slot);
   wasm_chunk::UnloadWithCode(isolate, code, slot, 1, f->module.size());

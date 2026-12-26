@@ -68,13 +68,10 @@ void Load(WasmCode* code) {
   static base::LazyMutex mutex = LAZY_MUTEX_INITIALIZER;
   base::MutexGuard guard(mutex.Pointer());
   if (base::AsAtomic32::Acquire_Load(SlotOf(code)) != 0) return;
-  Address slot = wasm_chunk::Load(MakeModule(code).as_vector(), 1);
+  Address slot = wasm_chunk::LoadForAllThreads(MakeModule(code).as_vector(), 1);
   if (slot == kNullAddress) {
     FATAL("can't load WebAssembly function %d", code->index());
   }
-  // The kernel has more slots than this. A larger one would be taken for an
-  // address in LoadWasmCode() and in the code that calls it.
-  CHECK_LT(slot, kFirstUnloadedCodeAddress);
   base::AsAtomic32::Release_Store(SlotOf(code), static_cast<uint32_t>(slot));
 }
 
@@ -82,7 +79,7 @@ void Load(WasmCode* code) {
 
 uint32_t LoadWasmCode(uint32_t* entry) {
   uint32_t address = base::AsAtomic32::Acquire_Load(entry);
-  if (address < kFirstUnloadedCodeAddress) return address;
+  if (address < wasm_chunk::kFirstCodeAddress) return address;
   WasmCodeRefScope code_ref_scope;
   WasmCode* code = GetWasmCodeManager()->LookupCode(nullptr, address);
   CHECK_NOT_NULL(code);

@@ -1181,7 +1181,7 @@ DirectHandle<HeapObject> RegExpMacroAssemblerWasm::GetCode(
   if (out_->GetPosition() > kMaxFunctionSize) return {};
   ZoneBuffer module(zone());
   wasm_chunk::WriteModule(module_, &module);
-  Address slot = wasm_chunk::Load(base::VectorOf(module), 1);
+  Address slot = wasm_chunk::LoadForIsolate(isolate(), base::VectorOf(module), 1);
   if (slot == kNullAddress) return {};
 
   // Callers call a Code's entry as a C function, which is what the slot is.
