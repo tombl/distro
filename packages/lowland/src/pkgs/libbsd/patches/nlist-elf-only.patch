@@ -1,0 +1,50 @@
+Leave out nlist() where programs are not ELF files. It reads the symbol table
+of an ELF program for this machine, and WebAssembly has none.
+
+diff --git a/configure b/configure
+index 7492845..6c929f4 100755
+--- a/configure
++++ b/configure
+@@ -14544,6 +14544,24 @@ case $host_os in #(
+      ;;
+ esac
+ 
++# nlist() only reads ELF objects.
++cat confdefs.h - <<_ACEOF >conftest.$ac_ext
++/* end confdefs.h.  */
++
++#ifndef __ELF__
++#error Not an ELF system
++#endif
++
++_ACEOF
++if ac_fn_c_try_compile "$LINENO"
++then :
++
++else case e in #(
++  e) abi_nlist=no ;;
++esac
++fi
++rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
++
+ # Handle artificial ABI selections that are combinations of others.
+ if test "$abi_name_from_id" = "yes" || test "$abi_id_from_name" = "yes"
+ then :
+diff --git a/configure.ac b/configure.ac
+index 840a4f7..d540900 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -363,6 +363,13 @@ AS_CASE([$host_os],
+   ],
+ )
+ 
++# nlist() only reads ELF objects.
++AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
++#ifndef __ELF__
++#error Not an ELF system
++#endif
++]])], [], [abi_nlist=no])
++
+ # Handle artificial ABI selections that are combinations of others.
+ AS_IF([test "$abi_name_from_id" = "yes" || test "$abi_id_from_name" = "yes"], [
+   abi_pwcache=yes
