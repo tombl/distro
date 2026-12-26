@@ -43,6 +43,15 @@ async function waitForShell(page) {
   return input;
 }
 
+// Runs install-lowland on a live system that trusts the test repository's key.
+async function install(input) {
+  const key = await input.page().request.get("/apk/test.rsa.pub");
+  expect(key.ok()).toBe(true);
+  const text = (await key.body()).toString("base64");
+  await run(input, `echo ${text} | base64 -d > /etc/apk/keys/test.rsa.pub`);
+  await run(input, "install-lowland || printf 'install-%s\\n' failed");
+}
+
 async function waitForGuest(page) {
   const input = await waitForShell(page);
   await run(
@@ -93,13 +102,13 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await expectOutput(page, /^install-disk-blank$/m);
 
   // An installation that failed can be run again, even after a reload.
-  await run(input, "install-lowland || printf 'install-%s\\n' failed");
+  await install(input);
   await expectOutput(page, /^install-failed$/m, { timeout: 120_000 });
   refused = undefined;
   await page.reload();
   const secondInput = await waitForGuest(page);
   await expectOutput(page, /Run install-lowland to install this machine locally\./);
-  await run(secondInput, "install-lowland");
+  await install(secondInput);
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
   const liveRootfsRequests = rootfsRequests.length;
@@ -119,7 +128,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await run(
     installedInput,
-    "printf user-customized > /boot/index.html; apk --allow-untrusted fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
+    "printf user-customized > /boot/index.html; apk fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
 
