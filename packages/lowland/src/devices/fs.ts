@@ -45,7 +45,10 @@ const FuseOpcode = {
   INTERRUPT: 36,
   DESTROY: 38,
   BATCH_FORGET: 42,
+  RENAME2: 45,
 } as const;
+
+const RENAME_NOREPLACE = 1;
 
 const FuseInitFlags = {
   ASYNC_READ: 1 << 0,
@@ -469,6 +472,12 @@ const FuseMkdirIn = Struct({
 
 const FuseRenameIn = Struct({
   newdir: U64LE,
+});
+
+// RENAME2 has these after the same field.
+const FuseRename2Flags = Struct({
+  flags: U32LE,
+  padding: U32LE,
 });
 
 const FuseSetattrIn = Struct({
@@ -1027,12 +1036,19 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         await method.call(filesystem, node!.node, validate_name(body.cstring()));
         break;
       }
-      case FuseOpcode.RENAME: {
+      case FuseOpcode.RENAME:
+      case FuseOpcode.RENAME2: {
         if (!filesystem.rename) throw new FSError("ENOSYS");
         const request = body.struct(FuseRenameIn);
+        const flags =
+          header.opcode === FuseOpcode.RENAME2 ? body.struct(FuseRename2Flags).flags : 0;
+        if (flags & ~RENAME_NOREPLACE) throw new FSError("EINVAL");
         const new_parent = node_record(request.newdir);
         const old_name = validate_name(body.cstring());
         const new_name = validate_name(body.cstring());
+        // Requests run one at a time, so no other one can take the name in between.
+        if (flags & RENAME_NOREPLACE && (await filesystem.lookup(new_parent.node, new_name)))
+          throw new FSError("EEXIST");
         const moved =
           node === new_parent ? undefined : await filesystem.lookup(node!.node, old_name);
         const moved_record = moved && by_node.get(moved);

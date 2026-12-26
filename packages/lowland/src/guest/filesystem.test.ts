@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -169,6 +169,41 @@ guest_test("reports why a write failed, not that closing failed too", async (_t,
     full = false;
     await assert.rejects(write, { code: "EIO" });
   } finally {
+    await rm(shared, { recursive: true });
+  }
+});
+
+test("renames in a shared directory without replacing a file", async (t) => {
+  const shared = await mkdtemp(join(tmpdir(), "lowland-rename-"));
+  const agent = guestAgent();
+  const devices = [agent, fileSystemDevice(new NodeFS(shared), { tag: "shared" })];
+  const machine = await bootMachine({ cpus: 1, devices });
+  try {
+    const session = await connect_session(agent.vsock, t.signal);
+    const { fs, mount } = create_guest_client(session);
+    await fs.mkdir("/shared");
+    await mount("shared", "/shared", { type: "virtiofs" });
+    // From include/uapi/asm-generic/unistd.h, linux/fcntl.h and linux/fs.h.
+    const renameat2 = 276;
+    const AT_FDCWD = -100;
+    const RENAME_NOREPLACE = 1;
+    const RENAME_EXCHANGE = 2;
+    const rename = async (from: string, to: string, flags: number) => {
+      const path = (name: string) => ({ in: new TextEncoder().encode(`/shared/${name}\0`) });
+      await syscall(session, renameat2, AT_FDCWD, path(from), AT_FDCWD, path(to), flags);
+    };
+    await fs.writeTextFile("/shared/draft", "new");
+    await fs.writeTextFile("/shared/taken", "old");
+    await writeFile(join(shared, "unseen"), "from the host");
+    await assert.rejects(rename("draft", "taken", RENAME_NOREPLACE), { code: "EEXIST" });
+    await assert.rejects(rename("draft", "unseen", RENAME_NOREPLACE), { code: "EEXIST" });
+    await assert.rejects(rename("draft", "taken", RENAME_EXCHANGE), { code: "EINVAL" });
+    await rename("draft", "note", RENAME_NOREPLACE);
+    assert.equal(await fs.readTextFile("/shared/note"), "new");
+    assert.equal(await fs.readTextFile("/shared/taken"), "old");
+    assert.deepEqual((await readdir(shared)).sort(), ["note", "taken", "unseen"]);
+  } finally {
+    await machine.close();
     await rm(shared, { recursive: true });
   }
 });
