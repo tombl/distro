@@ -1,0 +1,34 @@
+--- a/src/uu/tac/Cargo.toml
++++ b/src/uu/tac/Cargo.toml
+@@ -29,3 +29,3 @@
+ 
+-[target.'cfg(not(target_os = "wasi"))'.dependencies]
++[target.'cfg(not(target_family = "wasm"))'.dependencies]
+ memmap2 = { workspace = true }
+--- a/src/uu/tac/src/tac.rs
++++ b/src/uu/tac/src/tac.rs
+@@ -11,3 +11,3 @@
+ use memchr::memmem;
+-#[cfg(not(target_os = "wasi"))]
++#[cfg(not(target_family = "wasm"))]
+ use memmap2::Mmap;
+@@ -340,3 +340,3 @@
+     for filename in filenames {
+-        #[cfg(not(target_os = "wasi"))]
++        #[cfg(not(target_family = "wasm"))]
+         let mmap;
+@@ -361,3 +361,3 @@
+             match buffer_stdin() {
+-                #[cfg(not(target_os = "wasi"))]
++                #[cfg(not(target_family = "wasm"))]
+                 Ok(StdinData::Mmap(mmap1)) => {
+@@ -415,3 +415,3 @@
+ enum StdinData {
+-    #[cfg(not(target_os = "wasi"))]
++    #[cfg(not(target_family = "wasm"))]
+     Mmap(Mmap),
+@@ -424,3 +424,3 @@
+     // Try to create a temp file (respects TMPDIR)
+-    #[cfg(not(target_os = "wasi"))]
++    #[cfg(not(target_family = "wasm"))]
+     if let Ok(mut tmp) = tempfile::tempfile() {

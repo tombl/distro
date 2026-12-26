@@ -1,0 +1,12 @@
+--- a/src/uucore/src/lib/features/uptime/unix.rs
++++ b/src/uucore/src/lib/features/uptime/unix.rs
+@@ -222,3 +222,3 @@
+ /// The load average is a tuple of three floating point numbers representing the 1-minute, 5-minute, and 15-minute load averages.
+-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
++#[cfg(not(any(target_os = "emscripten", target_os = "android")))]
+ pub fn get_loadavg() -> UResult<(f64, f64, f64)> {
+@@ -238,3 +238,3 @@
+ 
+-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
++#[cfg(any(target_os = "emscripten", target_os = "android"))]
+ pub fn get_loadavg() -> UResult<(f64, f64, f64)> {
