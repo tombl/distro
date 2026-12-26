@@ -187,6 +187,12 @@ guest_test("processes", async (t, fixture) => {
       await assert.rejects(guest.fs.stat(`${directory}/started`), { code: "ENOENT" });
     });
 
+    await t.test("stops collecting the output of a background process", async () => {
+      const signal = AbortSignal.timeout(500);
+      const run = guest.run(["sh", "-c", "sleep 30 & echo done"], { signal });
+      await assert.rejects(run, { name: "TimeoutError" });
+    });
+
     await t.test("settles buffered stdin before its descriptor is reused", async () => {
       // The short-lived background process keeps the old stdin pipe open
       // after close kills the tracked process, holding one injected write in
