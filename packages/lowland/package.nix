@@ -122,6 +122,7 @@ let
       "network-test"
       "rootfs.erofs"
       "rootfs.ext4"
+      "tmpfs"
       "user-trap"
     ];
     command = ''
