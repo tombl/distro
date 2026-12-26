@@ -722,7 +722,7 @@ async function build_once(
     // a standalone pack before its index can refer to it by hash.
     const built = await file();
     let blob = await store.get(built.hash, signal);
-    if (blob && blob.size !== built.size)
+    if (blob && (await platform.sha256_blob(blob)) !== built.hash)
       throw await damaged(store, [built.hash], `the image ${built.hash} is damaged`);
     if (!blob) {
       blob = await files(store, built.packs, signal)(built.hash, built.size);

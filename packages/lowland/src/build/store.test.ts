@@ -33,7 +33,7 @@ async function temporary(t: TestContext) {
   return dir;
 }
 
-const sha256 = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const data = (text: string) => new TextEncoder().encode(text);
 
 // Exercise the same packed output path as a guest, using only declared inputs.
@@ -343,6 +343,22 @@ test("a file with other bytes of the same length is replaced, not built from", a
   const copy = b.exec({ root: input, argv: ["cp"] });
   assert.equal(await (await (await b.build(copy, { store, executor })).read()).text(), "abc");
   assert.equal(await readFile(join(dir, "objects", sha256("abc")), "utf8"), "abc");
+});
+
+test("an image with other bytes of the same length is replaced, not read", async (t) => {
+  const dir = await temporary(t);
+  const store = diskStore(dir);
+  const a = { type: "file", data: data("right".repeat(2000)) } as const;
+  const image = packTree({ type: "directory", entries: { a } });
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  await b.build(b.file(bytes), { store });
+  const at = Buffer.from(bytes).indexOf("right");
+  assert.ok(at > 0);
+  const other = Uint8Array.from(bytes);
+  other.set(data("wrong"), at);
+  await writeFile(join(dir, "objects", sha256(bytes)), other);
+  const built = await b.build(b.image(b.file(bytes)), { store });
+  assert.equal(await (await built.read("/a")).text(), "right".repeat(2000));
 });
 
 test("a pinned download is never the wrong bytes, even in a store that keeps them", async () => {
