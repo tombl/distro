@@ -35,6 +35,8 @@ export interface UserContext {
    * made here start with a copy.
    */
   modules: Modules;
+  /** Those that only this thread has mapped. Forks made here copy them too, threads do not. */
+  own_modules: Modules;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
   maximum_pages: number;
@@ -195,7 +197,14 @@ export interface Imports {
     /** Drops what an exec that failed made, and ends its successor. */
     space_drop(): void;
     /** Fills the function table, offering the module a list of struct wasm_offer. */
-    instantiate(handle: number, table_size: number, offers: number, count: number): number;
+    instantiate(
+      handle: number,
+      table_size: number,
+      offers: number,
+      count: number,
+      /** Whether only this thread maps the module. */
+      own: number,
+    ): number;
     /** Empties slots of the function table. */
     clear(slot: number, slots: number): void;
     /** Lets go of a module that filled slots. */
@@ -382,7 +391,8 @@ export function kernel_imports({
           const context = get_user_context();
           if (!context) return -22; // invalid argument
           if (user_memory !== UserMemory.Copy) {
-            return spawn_worker(fn, arg, name, user_memory, context, null);
+            const shared = { ...context, own_modules: new Map() };
+            return spawn_worker(fn, arg, name, user_memory, shared, null);
           }
           if (!wait) return -22; // invalid argument
           return spawn_worker(fn, arg, name, user_memory, context, wait >>> 0);

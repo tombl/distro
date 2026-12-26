@@ -15,7 +15,8 @@
 /*
  * tmap() maps code onto slots of the function table, as mmap() maps a file
  * onto memory. A slot is a function pointer, and every thread has the same
- * function there. The code that this maps is tests/tmap-chunk.wat.
+ * function there, or with TMAP_THREAD only one has any. The code that this maps
+ * is tests/tmap-chunk.wat.
  */
 #define CHUNK "/bin/tmap-chunk"
 #define SLOTS 3
@@ -117,6 +118,20 @@ static void test_refuses(void)
 	/* The program's own slots. */
 	CHECK(map(0, (tmap_slot)3, TMAP_FIXED) == TMAP_FAILED &&
 	      errno == EINVAL);
+	CHECK(tmap(0, SLOTS, TMAP_RESERVE | TMAP_THREAD, -1, 0, 0, 0) ==
+		      TMAP_FAILED && errno == EINVAL);
+}
+
+/* What fails to load leaves its slots free, and the process alive. */
+static void test_fails_to_load(int flags, tmap_slot end)
+{
+	static struct chunk_data data = { 9 };
+
+	/* The table has never been this long, and the chunk needs more slots. */
+	CHECK(tmap(end, 1, TMAP_FIXED | flags, -1, (off_t)(uintptr_t)chunk,
+		   chunk_size, &data) == TMAP_FAILED && errno == ENOEXEC);
+	CHECK(map(&data, end, flags) == end && call(end) == 9);
+	CHECK(tunmap(end, SLOTS, 0) == 0);
 }
 
 /* Runs fn in a process with a copy of this one's memory. */
@@ -355,6 +370,221 @@ static void test_handler_after_stop(void)
 	close(wake[1]);
 }
 
+static void *run_thread(void *(*fn)(void *), void *arg)
+{
+	pthread_t thread;
+	void *result;
+
+	CHECK(!pthread_create(&thread, 0, fn, arg));
+	CHECK(!pthread_join(thread, &result));
+	return result;
+}
+
+static void *cannot_take(void *arg)
+{
+	static struct chunk_data ten = { 10 };
+	tmap_slot slot = arg, mine;
+
+	CHECK(tunmap(slot, SLOTS, 0) == -1 && errno == EPERM);
+	CHECK(map(&ten, slot, TMAP_FIXED) == TMAP_FAILED && errno == EPERM);
+	CHECK(map(&ten, slot, TMAP_FIXED | TMAP_THREAD) == TMAP_FAILED &&
+	      errno == EPERM);
+	/* The slots are taken here, too. */
+	mine = map(&ten, slot, TMAP_THREAD);
+	CHECK(mine == next(slot, SLOTS) && call(mine) == 10);
+	/* All of the range stays if any of it has to. */
+	CHECK(tunmap(slot, 2 * SLOTS, 0) == -1 && errno == EPERM);
+	CHECK(call(mine) == 10);
+	/* This one is for all threads, so it stays after this one. */
+	CHECK(map(&ten, 0, 0) == next(mine, SLOTS));
+	return mine;
+}
+
+/* With TMAP_THREAD, a chunk belongs to the thread that maps it. */
+static void test_own_chunks(void)
+{
+	static struct chunk_data one = { 1 }, two = { 2 };
+	tmap_slot slot = map(&one, 0, TMAP_THREAD);
+	tmap_slot other = next(slot, SLOTS), rest = next(slot, 2 * SLOTS);
+
+	CHECK(slot != TMAP_FAILED);
+	CHECK(call(slot) == 1 && call(next(slot, 1)) == 1);
+	CHECK(run_thread(cannot_take, slot) == other);
+	CHECK(call(slot) == 1 && call(rest) == 10);
+	/* What was that thread's is free, now that it is gone. */
+	CHECK(map(&two, 0, 0) == other && call(other) == 2);
+
+	/* Each kind can replace the other, and be unmapped with it. */
+	CHECK(map(&two, slot, TMAP_FIXED) == slot && call(slot) == 2);
+	CHECK(map(&one, slot, TMAP_FIXED | TMAP_THREAD) == slot);
+	CHECK(call(slot) == 1);
+	CHECK(tunmap(slot, 3 * SLOTS, 0) == 0);
+	CHECK(map(&one, 0, TMAP_THREAD) == slot);
+	CHECK(tunmap(slot, SLOTS, 0) == 0);
+}
+
+static void *calls_when_told(void *arg)
+{
+	char byte;
+
+	/* It has had something else there. */
+	if (shared)
+		CHECK(call(shared) == 1);
+	running++;
+	CHECK(read(wake[0], &byte, 1) == 1);
+	call(shared);
+	_exit(0);
+}
+
+static int another_calls_own(void *is_new)
+{
+	static struct chunk_data one = { 1 }, two = { 2 };
+	pthread_t thread;
+
+	CHECK(pipe(wake) == 0);
+	if (!is_new) {
+		shared = map(&one, 0, 0);
+		CHECK(!pthread_create(&thread, 0, calls_when_told, 0));
+		while (!running)
+			usleep(100);
+		CHECK(map(&two, shared, TMAP_FIXED | TMAP_THREAD) == shared);
+	} else {
+		tmap_slot slot = map(&two, 0, TMAP_THREAD);
+
+		CHECK(!pthread_create(&thread, 0, calls_when_told, 0));
+		while (!running)
+			usleep(100);
+		shared = slot;
+	}
+	CHECK(call(shared) == 2);
+	CHECK(write(wake[1], "", 1) == 1);
+	pthread_join(thread, 0);
+	_exit(1);
+}
+
+/* In other threads, also those that the owner makes, the slots are empty. */
+static void test_own_is_empty_elsewhere(void)
+{
+	for (intptr_t is_new = 0; is_new < 2; is_new++) {
+		int status = run_copy(another_calls_own, (void *)is_new);
+
+		CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV);
+	}
+}
+
+static int copy_has_own(void *arg)
+{
+	tmap_slot slot = arg;
+
+	if (call(slot) != 4)
+		_exit(1);
+	/* So does a copy of the copy. It is the owner here. */
+	if (getppid() == test_main_pid && run_copy(copy_has_own, slot) != 0)
+		_exit(2);
+	_exit(tunmap(slot, SLOTS, 0) == 0 && map(0, 0, TMAP_THREAD) == slot ?
+		      0 : 3);
+}
+
+static void test_own_copies(void)
+{
+	static struct chunk_data data = { 4 };
+	tmap_slot slot = map(&data, 0, TMAP_THREAD);
+
+	CHECK(slot != TMAP_FAILED);
+	CHECK(run_copy(copy_has_own, slot) == 0);
+	CHECK(call(slot) == 4);
+	CHECK(tunmap(slot, SLOTS, 0) == 0);
+}
+
+static void *takes_slot(void *arg)
+{
+	static struct chunk_data three = { 3 };
+	tmap_slot slot = arg;
+
+	CHECK(call(slot) == 1);
+	running++;
+	while (!stop)
+		;
+	/* Its table may still have the first chunk. */
+	CHECK(map(&three, 0, TMAP_THREAD) == slot && call(slot) == 3);
+	return 0;
+}
+
+/* A slot is free at once, also if some thread has yet to empty it. */
+static void test_slot_changes_hands(void)
+{
+	static struct chunk_data one = { 1 }, two = { 2 }, five = { 5 };
+	tmap_slot slot = map(&one, 0, 0);
+	pthread_t thread;
+
+	CHECK(slot != TMAP_FAILED);
+	CHECK(!pthread_create(&thread, 0, takes_slot, slot));
+	while (!running)
+		usleep(100);
+	/* Neither of these waits for the thread. */
+	CHECK(map(&two, slot, TMAP_FIXED | TMAP_THREAD) == slot);
+	CHECK(call(slot) == 2);
+	CHECK(tunmap(slot, SLOTS, 0) == 0);
+	stop = 1;
+	pthread_join(thread, 0);
+	running = stop = 0;
+
+	/* From all to one thread to all again, while another sleeps. */
+	CHECK(map(&one, 0, 0) == slot && pipe(wake) == 0);
+	CHECK(!pthread_create(&thread, 0, sleeps_in_read, slot));
+	while (!running)
+		usleep(100);
+	CHECK(map(&five, slot, TMAP_FIXED | TMAP_THREAD) == slot);
+	CHECK(map(&two, slot, TMAP_FIXED) == slot);
+	shared = map(&five, 0, 0);
+	CHECK(write(wake[1], "", 1) == 1);
+	pthread_join(thread, 0);
+	CHECK(tunmap(slot, 2 * SLOTS, 0) == 0);
+	close(wake[0]);
+	close(wake[1]);
+	shared = 0;
+	running = 0;
+}
+
+/* Shares the memory of its parent, but is not the same thread. */
+static int maps_until_killed(void *arg)
+{
+	static struct chunk_data data;
+
+	for (;;) {
+		tmap_slot slot = map(&data, 0, TMAP_THREAD);
+
+		CHECK(slot != TMAP_FAILED);
+		CHECK(map(&data, 0, TMAP_THREAD) != TMAP_FAILED);
+		CHECK(tunmap(slot, 2 * SLOTS, 0) == 0);
+		running = 1;
+	}
+}
+
+/* Wherever a signal ends the owner, its slots are free after. */
+static void test_killed_owner(void)
+{
+	static char stack[65536] __attribute__((aligned(16)));
+	static struct chunk_data data;
+	tmap_slot slot = map(&data, 0, 0);
+
+	CHECK(slot != TMAP_FAILED && tunmap(slot, SLOTS, 0) == 0);
+	for (int i = 0; i < 20; i++) {
+		pid_t pid = clone(maps_until_killed, stack + sizeof(stack),
+				  CLONE_VM | SIGCHLD, 0);
+		int status;
+
+		CHECK(pid > 0);
+		while (!running)
+			usleep(100);
+		usleep(i * 37);
+		kill(pid, SIGKILL);
+		CHECK(waitpid(pid, &status, 0) == pid && WIFSIGNALED(status));
+		running = 0;
+		CHECK(map(&data, 0, 0) == slot && tunmap(slot, SLOTS, 0) == 0);
+	}
+}
+
 static double now(void)
 {
 	struct timespec time;
@@ -393,7 +623,10 @@ static void test_waits(int flags)
 	start = now();
 	slot = map(&data, 0, flags);
 	CHECK(slot != TMAP_FAILED && call(slot) == 6);
-	CHECK(flags & TMAP_NOWAIT ? !stop : stop);
+	if (flags & TMAP_THREAD)
+		CHECK(tunmap(slot, SLOTS, 0) == 0 &&
+		      map(&data, 0, flags) == slot);
+	CHECK(flags & (TMAP_NOWAIT | TMAP_THREAD) ? !stop : stop);
 	printf("tmap() took %.0f ms\n", (now() - start) * 1000);
 	for (int i = 0; i < 2; i++)
 		pthread_join(threads[i], 0);
@@ -436,6 +669,24 @@ static void test_ends_while_waiting(void)
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 3);
 }
 
+static void *execs(void *argv)
+{
+	static struct chunk_data data;
+
+	CHECK(map(&data, 0, TMAP_THREAD) != TMAP_FAILED);
+	execv(((char **)argv)[0], argv);
+	test_perror("exec");
+}
+
+static int execs_from_thread(void *argv)
+{
+	static struct chunk_data data;
+
+	CHECK(map(&data, 0, TMAP_THREAD) != TMAP_FAILED);
+	run_thread(execs, argv);
+	_exit(1);
+}
+
 int main(int argc, char **argv)
 {
 	static struct chunk_data data = { 8 };
@@ -459,6 +710,8 @@ int main(int argc, char **argv)
 
 	test_maps();
 	test_refuses();
+	test_fails_to_load(0, (tmap_slot)50000);
+	test_fails_to_load(TMAP_THREAD, (tmap_slot)60000);
 	test_copies();
 	test_threads();
 	test_sleeping_thread();
@@ -466,11 +719,18 @@ int main(int argc, char **argv)
 	test_handler_after_stop();
 	test_waits(0);
 	test_waits(TMAP_NOWAIT);
+	test_waits(TMAP_THREAD);
 	test_ends_while_waiting();
+	test_own_chunks();
+	test_own_is_empty_elsewhere();
+	test_own_copies();
+	test_slot_changes_hands();
+	test_killed_owner();
 
-	CHECK(map(&data, 0, 0) == slot);
 	snprintf(number, sizeof(number), "%lu", (unsigned long)slot);
 	again[2] = number;
+	CHECK(run_copy(execs_from_thread, again) == 0);
+	CHECK(map(&data, 0, 0) == slot);
 	execv(argv[0], again);
 	test_perror("exec");
 }
