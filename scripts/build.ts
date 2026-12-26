@@ -6,7 +6,8 @@
 //   node scripts/build.ts MODULE PATH
 //
 // writes a module's default export to PATH.
-import { mkdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ci_store, type CiStore, places_from_env } from "../packages/lowland/ci/store.ts";
@@ -38,8 +39,11 @@ export function build(artifact: Artifact): Promise<BuildResult> {
 export async function write(artifact: Artifact, path: string): Promise<void> {
   const result = await build(artifact);
   await mkdir(dirname(path), { recursive: true });
+  // What was there stays until all of the new files are written.
+  const written = `${path}.${randomUUID()}`;
+  await extract(result, written);
   await rm(path, { recursive: true, force: true });
-  await extract(result, path);
+  await rename(written, path);
 }
 
 if (import.meta.main) {
