@@ -1,0 +1,576 @@
+Add MDB_NO_MMAP for systems without mmap(). A transaction reads each page into
+memory of its own and frees them all when it ends, so that what it returned
+stays valid until then, as LMDB promises.
+
+diff --git a/libraries/liblmdb/lmdb.h b/libraries/liblmdb/lmdb.h
+index d5c724d..ec3e42e 100644
+--- a/libraries/liblmdb/lmdb.h
++++ b/libraries/liblmdb/lmdb.h
+@@ -189,7 +189,11 @@ typedef	mode_t	mdb_mode_t;
+ # define MDB_FMT_Z	"z"			/**< printf/scanf format modifier for size_t */
+ #endif
+ 
+-#if !defined(MDB_RPAGE_CACHE) || (defined(MDB_VL32) && !(MDB_RPAGE_CACHE))
++#ifdef MDB_NO_MMAP
++/** Without mmap() there are no chunks to map, see mdb.c. */
++#undef MDB_RPAGE_CACHE
++#define MDB_RPAGE_CACHE	0
++#elif !defined(MDB_RPAGE_CACHE) || (defined(MDB_VL32) && !(MDB_RPAGE_CACHE))
+ /** Support #MDB_REMAP_CHUNKS. Implied by MDB_VL32. Define as 0 to disable. */
+ #define MDB_RPAGE_CACHE	1
+ #endif
+diff --git a/libraries/liblmdb/mdb.c b/libraries/liblmdb/mdb.c
+index ea3b6ce..647a06a 100644
+--- a/libraries/liblmdb/mdb.c
++++ b/libraries/liblmdb/mdb.c
+@@ -104,7 +104,9 @@ static NtCloseFunc *NtClose;
+ #define MDB_THR_T	pthread_t
+ #include <sys/param.h>
+ #include <sys/uio.h>
++#ifndef MDB_NO_MMAP
+ #include <sys/mman.h>
++#endif
+ #ifdef HAVE_SYS_FILE_H
+ #include <sys/file.h>
+ #endif
+@@ -516,8 +518,13 @@ typedef pthread_mutex_t *mdb_mutexref_t;
+ 	 *	This is the basic size that the platform's memory manager uses, and is
+ 	 *	fundamental to the use of memory-mapped files.
+ 	 */
++#ifdef MDB_NO_MMAP
++	/* Nothing is mapped, and larger pages would only take longer to read */
++#define	GET_PAGESIZE(x)	((x) = 4096)
++#else
+ #define	GET_PAGESIZE(x)	((x) = sysconf(_SC_PAGE_SIZE))
+ #endif
++#endif
+ 
+ #define	Z	MDB_FMT_Z	/**< printf/scanf format modifier for size_t */
+ #define	Yu	MDB_PRIy(u)	/**< printf format for #mdb_size_t */
+@@ -578,6 +585,27 @@ static int mdb_mutex_failed(MDB_env *env, mdb_mutexref_t mutex, int rc);
+ # define MDB_FDATASYNC	fdatasync
+ #endif
+ 
++/** @defgroup nommap	Systems without mmap()
++ *
++ *	Define MDB_NO_MMAP to read pages into allocated memory instead of mapping
++ *	the data file. A transaction keeps every page that it has read until it
++ *	ends, because the application may hold pointers into them. So it needs as
++ *	much memory as it reads, and fails with ENOMEM if there isn't enough.
++ *	As with #MDB_REMAP_CHUNKS, #MDB_WRITEMAP is ignored and #MDB_FIXEDMAP refused.
++ *
++ *	The reader table and the mutexes are not shared either, so only one process
++ *	at a time can open an environment. Others get #MDB_ENV_BUSY. With #MDB_NOLOCK
++ *	processes can take turns, as the application then controls access.
++ *	@{
++ */
++#ifdef MDB_NO_MMAP
++# ifdef _WIN32
++#  error "MDB_NO_MMAP needs a POSIX system"
++# endif
++# define munmap(ptr,len)	free(ptr)
++#endif
++/** @} */
++
+ #ifndef MDB_MSYNC
+ # define MDB_MSYNC(addr,len,flags)	msync(addr,len,flags)
+ #endif
+@@ -1411,6 +1439,16 @@ typedef struct MDB_dbx {
+ 	void		*md_relctx;		/**< user-provided context for md_rel */
+ } MDB_dbx;
+ 
++#ifdef MDB_NO_MMAP
++	/** Pages that were read from the data file at once */
++typedef struct MDB_rdpage {
++	struct MDB_rdpage *rd_next;	/**< next in the same bucket */
++	pgno_t		rd_pgno;		/**< number of the first page */
++	int			rd_num;			/**< number of pages, > 1 for overflow pages */
++	MDB_page	*rd_page;		/**< the pages, in the same allocation */
++} MDB_rdpage;
++#endif
++
+ 	/** A database transaction.
+ 	 *	Every operation requires a transaction handle.
+ 	 */
+@@ -1507,6 +1545,14 @@ struct MDB_txn {
+ #define MDB_TRPAGE_SIZE	4096	/**< size of #mt_rpages array of chunks */
+ #define MDB_TRPAGE_MAX	(MDB_TRPAGE_SIZE-1)	/**< maximum chunk index */
+ 	unsigned int mt_rpcheck;	/**< threshold for reclaiming unref'd chunks */
++#endif
++#ifdef MDB_NO_MMAP
++	/** Hash table of the pages that this txn has read. Nested write txns use
++	 *	their parent's, as it gets their cursors when they commit.
++	 */
++	MDB_rdpage	**mt_rdpages;
++	size_t		mt_rdsize;		/**< number of buckets in #mt_rdpages, a power of 2 */
++	size_t		mt_rdcount;		/**< number of entries in #mt_rdpages */
+ #endif
+ 	/**	Number of DB records in use, or 0 when the txn is finished.
+ 	 *	This number only ever increments until the txn finishes; we
+@@ -1791,10 +1837,12 @@ enum {
+ static void mdb_txn_end(MDB_txn *txn, unsigned mode);
+ 
+ #if MDB_RPAGE_CACHE
+-#define MDB_PAGE_GET(mc, pg, numpgs, mp)	mdb_page_get(mc, pg, numpgs, mp)
+ static void mdb_rpage_dispose(MDB_env *env, MDB_ID3 *id3);
++#endif
++#if MDB_RPAGE_CACHE || defined(MDB_NO_MMAP)
++#define MDB_PAGE_GET(mc, pg, numpgs, mp)	mdb_page_get(mc, pg, numpgs, mp)
+ #else
+-/* Drop unused numpgs argument when !MDB_RPAGE_CACHE */
++/* Drop unused numpgs argument when it is all one mapping */
+ #define MDB_PAGE_GET(mc, pg, numpgs, mp)	mdb_page_get(mc, pg, mp)
+ #endif
+ static int  MDB_PAGE_GET(MDB_cursor *mc, pgno_t pgno, int numpgs, MDB_page **mp);
+@@ -1924,7 +1972,7 @@ static char *const mdb_errstr[] = {
+ 	"MDB_CANT_ROLLBACK: Environment can't rollback last transaction",
+ 	"MDB_DBIS_BUSY: Can't drop main DBI while other DBIs are open",
+ 	"MDB_SHORT_WRITE: Fewer bytes were written than requested",
+-	"MDB_ENV_BUSY: Environment is busy, can't use previous snapshot",
++	"MDB_ENV_BUSY: Environment is in use by another process",
+ 	"MDB_IS_READONLY: Can't write in readonly txn or environment",
+ 	"MDB_ADDR_BUSY: Requested map address is unavailable",
+ };
+@@ -2401,6 +2449,142 @@ mdb_ovpage_unref_all(MDB_cursor *mc, MDB_page *omp)
+ #define mdb_ovpage_unref_all(mc, omp) ((void)0)
+ #endif /* MDB_RPAGE_CACHE */
+ 
++#ifdef MDB_NO_MMAP
++/** Read part of the data file.
++ * @return 0 on success, #MDB_CORRUPTED if the file is too short, or the error.
++ */
++static int
++mdb_env_pread(MDB_env *env, void *buf, size_t len, off_t off)
++{
++	char *ptr = buf;
++	ssize_t n;
++
++	while (len > 0) {
++		n = pread(env->me_fd, ptr, len, off);
++		if (n > 0) {
++			ptr += n;
++			off += n;
++			len -= n;
++		} else if (n == 0) {
++			return MDB_CORRUPTED;
++		} else if (ErrCode() != EINTR) {
++			return ErrCode();
++		}
++	}
++	return MDB_SUCCESS;
++}
++
++/** The bucket of a page in #MDB_txn.%mt_rdpages */
++#define RDPAGE_BUCKET(txn, pgno)	(&(txn)->mt_rdpages[(pgno) & ((txn)->mt_rdsize - 1)])
++
++/** Get a page from the data file, or from memory if the txn has read it before.
++ * @param[in] txn the transaction for this access.
++ * @param[in] pgno the page number.
++ * @param[in] num number of pages, > 1 for overflow pages.
++ * @param[out] ret address of a pointer where the page's address will be stored.
++ * @return 0 on success, non-zero on failure.
++ */
++static int
++mdb_page_read(MDB_txn *txn, pgno_t pgno, int num, MDB_page **ret)
++{
++	MDB_env *env = txn->mt_env;
++	MDB_rdpage *rd, *next, **old, **bucket;
++	size_t i, oldsize, len;
++	int rc;
++
++	if (num < 1 || (pgno_t)num > txn->mt_next_pgno - pgno)
++		return MDB_CORRUPTED;
++	while (txn->mt_parent && !F_ISSET(txn->mt_flags, MDB_TXN_RDONLY))
++		txn = txn->mt_parent;
++
++	if (txn->mt_rdcount) {
++		for (rd = *RDPAGE_BUCKET(txn, pgno); rd; rd = rd->rd_next) {
++			if (rd->rd_pgno == pgno && rd->rd_num >= num) {
++				*ret = rd->rd_page;
++				return MDB_SUCCESS;
++			}
++		}
++	}
++
++	if (txn->mt_rdcount == txn->mt_rdsize) {
++		old = txn->mt_rdpages;
++		oldsize = txn->mt_rdsize;
++		bucket = calloc(oldsize ? oldsize * 2 : 16, sizeof(*bucket));
++		if (!bucket)
++			return ENOMEM;
++		txn->mt_rdpages = bucket;
++		txn->mt_rdsize = oldsize ? oldsize * 2 : 16;
++		for (i = 0; i < oldsize; i++) {
++			for (rd = old[i]; rd; rd = next) {
++				next = rd->rd_next;
++				bucket = RDPAGE_BUCKET(txn, rd->rd_pgno);
++				rd->rd_next = *bucket;
++				*bucket = rd;
++			}
++		}
++		free(old);
++	}
++
++	if ((size_t)num > (SIZE_MAX - sizeof(*rd)) / env->me_psize)
++		return ENOMEM;
++	len = (size_t)num * env->me_psize;
++	rd = malloc(sizeof(*rd) + len);
++	if (!rd)
++		return ENOMEM;
++	rd->rd_page = (MDB_page *)(rd + 1);
++	rc = mdb_env_pread(env, rd->rd_page, len, (off_t)pgno * env->me_psize);
++	if (rc) {
++		free(rd);
++		return rc;
++	}
++	rd->rd_pgno = pgno;
++	rd->rd_num = num;
++	bucket = RDPAGE_BUCKET(txn, pgno);
++	rd->rd_next = *bucket;
++	*bucket = rd;
++	txn->mt_rdcount++;
++	*ret = rd->rd_page;
++	return MDB_SUCCESS;
++}
++
++/** Copy pages that are being written to where the txn has read them before.
++ * It may have spilled them, read them back, and then changed them again.
++ */
++static void
++mdb_page_reread(MDB_txn *txn, pgno_t pgno, int num, MDB_page *mp)
++{
++	MDB_rdpage *rd;
++
++	while (txn->mt_parent)
++		txn = txn->mt_parent;
++	if (!txn->mt_rdcount)
++		return;
++	for (rd = *RDPAGE_BUCKET(txn, pgno); rd; rd = rd->rd_next) {
++		if (rd->rd_pgno == pgno)
++			memcpy(rd->rd_page, mp,
++				(size_t)(num < rd->rd_num ? num : rd->rd_num) * txn->mt_env->me_psize);
++	}
++}
++
++/** Free the pages that a txn has read */
++static void
++mdb_rdpages_free(MDB_txn *txn)
++{
++	MDB_rdpage *rd, *next;
++	size_t i;
++
++	for (i = 0; i < txn->mt_rdsize; i++) {
++		for (rd = txn->mt_rdpages[i]; rd; rd = next) {
++			next = rd->rd_next;
++			free(rd);
++		}
++	}
++	free(txn->mt_rdpages);
++	txn->mt_rdpages = NULL;
++	txn->mt_rdsize = txn->mt_rdcount = 0;
++}
++#endif /* MDB_NO_MMAP */
++
+ /** Loosen or free a single page.
+  * Saves single pages to a list for future reuse
+  * in this same txn. It has been pulled from the freeDB
+@@ -3116,6 +3300,7 @@ mdb_env_sync0(MDB_env *env, int force, pgno_t numpgs)
+ 		&& (env->me_flags & MDB_WRITEMAP)
+ #endif
+ 		)) {
++#ifndef MDB_NO_MMAP	/* never has MDB_WRITEMAP */
+ 		if (env->me_flags & MDB_WRITEMAP) {
+ 			int flags = ((env->me_flags & MDB_MAPASYNC) && !force)
+ 				? MS_ASYNC : MS_SYNC;
+@@ -3125,7 +3310,9 @@ mdb_env_sync0(MDB_env *env, int force, pgno_t numpgs)
+ 			else if (flags == MS_SYNC && MDB_FDATASYNC(env->me_fd))
+ 				rc = ErrCode();
+ #endif
+-		} else {
++		} else
++#endif
++		{
+ #ifdef BROKEN_FDATASYNC
+ 			if (env->me_flags & MDB_FSYNCONLY) {
+ 				if (fsync(env->me_fd))
+@@ -3293,6 +3480,11 @@ mdb_txn_renew0(MDB_txn *txn)
+ 	uint16_t x;
+ 	int rc, new_notls = 0;
+ 
++#ifdef MDB_NO_MMAP
++	/* Without locks, another process may have had its turn */
++	if (!ti && (rc = mdb_env_pread(env, env->me_map, NUM_METAS * env->me_psize, 0)))
++		return rc;
++#endif
+ 	if ((flags &= MDB_TXN_RDONLY) != 0) {
+ 		if (!ti) {
+ 			meta = mdb_env_pick_meta(env);
+@@ -3700,6 +3892,10 @@ mdb_txn_end(MDB_txn *txn, unsigned mode)
+ 
+ 	/* Export or close DBI handles opened in this txn */
+ 	mdb_dbis_update(txn, mode & MDB_END_UPDATE);
++#ifdef MDB_NO_MMAP
++	if (!F_ISSET(txn->mt_flags, MDB_TXN_FINISHED))
++		mdb_rdpages_free(txn);
++#endif
+ 
+ 	DPRINTF(("%s txn %"Yu"%c %p on mdbenv %p, root page %"Yu,
+ 		names[mode & MDB_END_OPMASK],
+@@ -4307,6 +4503,9 @@ bad_write:
+ 			dl[i].mptr = dp;
+ 		}
+ #endif
++#ifdef MDB_NO_MMAP
++		mdb_page_reread(txn, pgno, nump, dp);
++#endif
+ #ifdef _WIN32
+ 		wdp = (char *)dp;
+ #else
+@@ -4892,7 +5091,8 @@ mdb_env_write_meta(MDB_txn *txn)
+ 		mapsize = env->me_mapsize;
+ 
+ 	/* If on Windows with MDB_USE_WRITE_THROUGH, don't use MSYNC/FlushViewOfFile */
+-#if !defined(_WIN32) || !MDB_USE_WRITE_THROUGH
++	/* MDB_NO_MMAP never has MDB_WRITEMAP */
++#if (!defined(_WIN32) || !MDB_USE_WRITE_THROUGH) && !defined(MDB_NO_MMAP)
+ 	if (flags & MDB_WRITEMAP) {
+ 		mp->mm_mapsize = mapsize;
+ 		mp->mm_dbs[FREE_DBI] = txn->mt_dbs[FREE_DBI];
+@@ -4977,7 +5177,9 @@ retry_write:
+ 		r2 = pwrite(env->me_fd, ptr, len, off);
+ 		(void)r2;	/* Silence warnings. We don't care about pwrite's return value */
+ #endif
++#ifndef MDB_NO_MMAP
+ fail:
++#endif
+ 		env->me_flags |= MDB_FATAL_ERROR;
+ 		return rc;
+ 	}
+@@ -4986,10 +5188,15 @@ fail:
+ 		rc = ErrCode();
+ 		return rc;
+ 	}
++#endif
++#ifdef MDB_NO_MMAP
++	memcpy(env->me_map + off, ptr, len);
+ #endif
+ 	/* MIPS has cache coherency issues, this is a no-op everywhere else */
+ 	CACHEFLUSH(env->me_map + off, len, DCACHE);
++#ifndef MDB_NO_MMAP
+ done:
++#endif
+ 	/* Memory ordering issues are irrelevant; since the entire writer
+ 	 * is wrapped by wmutex, all of these changes will become visible
+ 	 * after the wmutex is unlocked. Since the DB is multi-version,
+@@ -5060,7 +5267,9 @@ static int ESECT
+ mdb_env_map(MDB_env *env, void *addr)
+ {
+ 	MDB_page *p;
++#ifndef MDB_NO_MMAP
+ 	unsigned int flags = env->me_flags;
++#endif
+ #ifdef _WIN32
+ 	int rc;
+ 	int access = SECTION_MAP_READ;
+@@ -5111,6 +5320,15 @@ mdb_env_map(MDB_env *env, void *addr)
+ 	if (rc)
+ 		return mdb_nt2win32(rc);
+ 	env->me_map = map;
++#elif defined(MDB_NO_MMAP)
++	/* Only the meta pages, #mdb_page_read() gets the others */
++	int rc;
++	env->me_map = malloc(NUM_METAS * env->me_psize);
++	if (!env->me_map)
++		return ENOMEM;
++	rc = mdb_env_pread(env, env->me_map, NUM_METAS * env->me_psize, 0);
++	if (rc)
++		return rc;
+ #else	/* !_WIN32 */
+ 	int mmap_flags = MAP_SHARED;
+ 	int prot = PROT_READ;
+@@ -5429,7 +5647,7 @@ mdb_fopen(const MDB_env *env, MDB_name *fname,
+ 			 */
+ # ifdef F_NOCACHE	/* __APPLE__ */
+ 			(void) fcntl(fd, F_NOCACHE, 1);
+-# elif defined O_DIRECT
++# elif defined O_DIRECT && !defined(MDB_NO_MMAP)	/* those buffers are not aligned */
+ 			/* open(...O_DIRECT...) would break on filesystems without
+ 			 * O_DIRECT support (ITS#7682). Try to set it here instead.
+ 			 */
+@@ -5764,7 +5982,10 @@ mdb_env_share_locks(MDB_env *env, int *excl)
+ 
+ 	env->me_txns->mti_txnid = meta->mm_txnid;
+ 
+-#ifdef _WIN32
++#ifdef MDB_NO_MMAP
++	/* Others can't see our lock region, so keep the exclusive lock */
++	(void)excl;
++#elif defined(_WIN32)
+ 	{
+ 		OVERLAPPED ov;
+ 		/* First acquire a shared lock. The Unlock will
+@@ -5827,6 +6048,10 @@ mdb_env_excl_lock(MDB_env *env, int *excl)
+ 	if (!rc) {
+ 		*excl = 1;
+ 	} else
++# ifdef MDB_NO_MMAP
++	if (rc == EACCES || rc == EAGAIN)
++		rc = MDB_ENV_BUSY;
++# else
+ # ifndef MDB_USE_POSIX_MUTEX
+ 	if (*excl < 0) /* always true when MDB_USE_POSIX_MUTEX */
+ # endif
+@@ -5837,6 +6062,7 @@ mdb_env_excl_lock(MDB_env *env, int *excl)
+ 		if (rc == 0)
+ 			*excl = 0;
+ 	}
++# endif
+ #endif
+ 	return rc;
+ }
+@@ -6010,6 +6236,9 @@ mdb_env_setup_locks(MDB_env *env, MDB_name *fname, int mode, int *excl)
+ 		env->me_txns = MapViewOfFileEx(mh, FILE_MAP_WRITE, 0, 0, rsize, NULL);
+ 		CloseHandle(mh);
+ 		if (!env->me_txns) goto fail_errno;
++#elif defined(MDB_NO_MMAP)
++		env->me_txns = calloc(1, rsize);
++		if (!env->me_txns) goto fail_errno;
+ #else
+ 		void *m = mmap(NULL, rsize, PROT_READ|PROT_WRITE, MAP_SHARED,
+ 			env->me_lfd, 0);
+@@ -6260,6 +6489,12 @@ mdb_env_open(MDB_env *env, const char *path, unsigned int flags, mdb_mode_t mode
+ 		return rc;
+ 	flags |= env->me_flags;
+ 
++#ifdef MDB_NO_MMAP
++	/* silently ignore WRITEMAP, cannot support FIXEDMAP */
++	flags &= ~MDB_WRITEMAP;
++	if (flags & MDB_FIXEDMAP)
++		return EINVAL;
++#endif
+ 	if (MDB_REMAPPING(0))			/* if we always remap chunks */
+ 		flags |= MDB_REMAP_CHUNKS;
+ 	if (MDB_REMAPPING(flags)) {
+@@ -7381,7 +7616,7 @@ static int mdb_page_chk_checksum(MDB_env *env, MDB_page *mp, size_t size)
+  */
+ static int
+ mdb_page_get(MDB_cursor *mc, pgno_t pgno,
+-#if MDB_RPAGE_CACHE
++#if MDB_RPAGE_CACHE || defined(MDB_NO_MMAP)
+ 	int numpgs,
+ #endif
+ 	MDB_page **ret)
+@@ -7439,10 +7674,20 @@ mapped:
+ 		}
+ 	} else
+ #endif
++#ifdef MDB_NO_MMAP
++	{
++		int rc = mdb_page_read(txn, pgno, numpgs, &p);
++		if (rc) {
++			txn->mt_flags |= MDB_TXN_ERROR;
++			return rc;
++		}
++	}
++#else
+ 	{
+ 		MDB_env *env = txn->mt_env;
+ 		p = (MDB_page *)(env->me_map + env->me_psize * pgno);
+ 	}
++#endif
+ 
+ done:
+ 	*ret = p;
+@@ -11654,6 +11899,10 @@ mdb_env_copyfd0(MDB_env *env, HANDLE fd)
+ #else
+ 	off_t	off = 0;
+ #endif
++#endif
++#ifdef MDB_NO_MMAP
++	char *buf = NULL;
++	off_t off;
+ #endif
+ 
+ 	/* Do the lock/unlock of the reader mutex before starting the
+@@ -11716,10 +11965,26 @@ mdb_env_copyfd0(MDB_env *env, HANDLE fd)
+ 	if (MDB_REMAPPING(env->me_flags)) {
+ 		SET_OFF(off, wsize);
+ 	}
++#endif
++#ifdef MDB_NO_MMAP
++	off = wsize;
++	buf = malloc(MDB_WBUF);
++	if (!buf) {
++		rc = ENOMEM;
++		goto leave;
++	}
+ #endif
+ 	wsize = w3 - wsize;
+ 	while (wsize > 0) {
++#ifdef MDB_NO_MMAP
++		w2 = (wsize > MDB_WBUF) ? MDB_WBUF : wsize;
++		rc = mdb_env_pread(env, buf, w2, off);
++		if (rc)
++			break;
++		ptr = buf;
++#else
+ 		w2 = (wsize > MAX_WRITE) ? MAX_WRITE : wsize;
++#endif
+ #if MDB_RPAGE_CACHE
+ 		if (MDB_REMAPPING(env->me_flags)) {
+ 			MAP(rc, env, ptr, w2, off);
+@@ -11738,6 +12003,9 @@ mdb_env_copyfd0(MDB_env *env, HANDLE fd)
+ 			rc = MDB_SUCCESS;
+ 			ptr += len;
+ 			wsize -= len;
++#ifdef MDB_NO_MMAP
++			off += len;
++#endif
+ #if MDB_RPAGE_CACHE
+ 			if (MDB_REMAPPING(env->me_flags)) {
+ 				ADD_OFF(off,len);
+@@ -11751,6 +12019,9 @@ mdb_env_copyfd0(MDB_env *env, HANDLE fd)
+ 	}
+ 
+ leave:
++#ifdef MDB_NO_MMAP
++	free(buf);
++#endif
+ 	_mdb_txn_abort(txn);
+ 	return rc;
+ }
+@@ -11904,6 +12175,10 @@ mdb_env_incr_dumpfd(MDB_env *env, HANDLE fd, size_t txnid)
+ 			npgs = mp->mp_pages;
+ 			wsize *= mp->mp_pages;
+ 		}
++#ifdef MDB_NO_MMAP
++		if ((rc = MDB_PAGE_GET(&mc, pg, npgs, &mp)) != 0)
++			goto leave;
++#endif
+ #if MDB_RPAGE_CACHE
+ 		if (MDB_REMAPPING(env->me_flags)) {
+ 			mdb_page_unref(txn, mp);
+@@ -12086,6 +12361,10 @@ mdb_env_incr_loadfd(MDB_env *env, HANDLE fd)
+ 		prevpg = pg;
+ 	}
+ 	free(pbuf);
++#ifdef MDB_NO_MMAP
++	if (!rc)
++		rc = mdb_env_pread(env, env->me_map, NUM_METAS * env->me_psize, 0);
++#endif
+ 	return rc;
+ }
+ 
+diff --git a/libraries/liblmdb/mdb_load.c b/libraries/liblmdb/mdb_load.c
+index 19d763e..7a49048 100644
+--- a/libraries/liblmdb/mdb_load.c
++++ b/libraries/liblmdb/mdb_load.c
+@@ -450,7 +450,7 @@ int main(int argc, char *argv[])
+ 	if (pagesize)
+ 		mdb_env_set_pagesize(env, pagesize);
+ 
+-#ifndef MDB_VL32	/* it can't have a fixed address */
++#if !defined(MDB_VL32) && !defined(MDB_NO_MMAP)	/* no fixed addresses */
+ 	if (info.me_mapaddr)
+ 		envflags |= MDB_FIXEDMAP;
+ #endif

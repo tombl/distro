@@ -1,0 +1,585 @@
+Fix the build with MDB_RPAGE_CACHE=0, which lmdb.h offers. Encryption and
+checksums need that cache, so mdb_env_set_encrypt() isn't there without it.
+Leave out what uses it: the module functions and the options of the tools.
+
+diff --git a/libraries/liblmdb/lmdb.h b/libraries/liblmdb/lmdb.h
+index 164caa9..d5c724d 100644
+--- a/libraries/liblmdb/lmdb.h
++++ b/libraries/liblmdb/lmdb.h
+@@ -1851,6 +1851,7 @@ int	mdb_reader_list(MDB_env *env, MDB_msg_func *func, void *ctx);
+ int	mdb_reader_check(MDB_env *env, int *dead);
+ /**	@} */
+ 
++#if MDB_RPAGE_CACHE
+ /** @defgroup crypto LMDB Encryption Helper API
+  *	@{
+  *	@brief Helpers for setting up encryption
+@@ -1918,6 +1919,7 @@ void mdb_modunload(void *handle);
+ void mdb_modsetup(MDB_env *env, MDB_crypto_funcs *mcf_ptr, const char *passphrase);
+ 
+ /**	@} */
++#endif
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/libraries/liblmdb/mdb.c b/libraries/liblmdb/mdb.c
+index c20786d..7efcb9a 100644
+--- a/libraries/liblmdb/mdb.c
++++ b/libraries/liblmdb/mdb.c
+@@ -2290,8 +2290,7 @@ mdb_dpage_free(MDB_env *env, MDB_page *dp)
+ 	}
+ }
+ 
+-#if MDB_RPAGE_CACHE
+-/** Free an encrypted dirty page
++/** Free a dirty page that may be encrypted
+  * We can't check if it's an overflow page,
+  * caller must tell us how many are being freed.
+  */
+@@ -2306,7 +2305,6 @@ mdb_dpage_free_n(MDB_env *env, MDB_page *dp, int num)
+ 		free(dp);
+ 	}
+ }
+-#endif
+ 
+ /**	Return all dirty pages to dpage list */
+ static void
+@@ -2400,7 +2398,7 @@ mdb_ovpage_unref_all(MDB_cursor *mc, MDB_page *omp)
+ #define MDB_REMAPPING(flags)	0
+ #define MDB_PAGE_UNREF(txn, mp)
+ #define MDB_CURSOR_UNREF(mc, force) ((void)0)
+-#define mdb_ovpage_unref_all(mc, omp, pgno) ((void)0)
++#define mdb_ovpage_unref_all(mc, omp) ((void)0)
+ #endif /* MDB_RPAGE_CACHE */
+ 
+ /** Loosen or free a single page.
+@@ -6855,6 +6853,17 @@ mdb_cursor_push(MDB_cursor *mc, MDB_page *mp)
+ 	return MDB_SUCCESS;
+ }
+ 
++/* Set, add to or read a file offset */
++#ifdef _WIN32
++#define SET_OFF(off,val)	off.QuadPart = val
++#define ADD_OFF(off,val)	off.QuadPart += val
++#define CHK_OFF(off)		off.QuadPart
++#else
++#define SET_OFF(off,val)	off = val
++#define ADD_OFF(off,val)	off += val
++#define CHK_OFF(off)		off
++#endif
++
+ #if MDB_RPAGE_CACHE
+ 
+ static int
+@@ -6952,9 +6961,6 @@ mdb_rpage_get(MDB_txn *txn, pgno_t pg0, int numpgs, MDB_page **ret, MDB_page **e
+ #ifdef _WIN32
+ 	LARGE_INTEGER off;
+ 	SIZE_T len;
+-#define SET_OFF(off,val)	off.QuadPart = val
+-#define ADD_OFF(off,val)	off.QuadPart += val
+-#define CHK_OFF(off)		off.QuadPart
+ #define MAP(rc,env,addr,len,off)	\
+ 	addr = NULL; \
+ 	rc = NtMapViewOfSection(env->me_fmh, GetCurrentProcess(), (void **)&addr, 0, \
+@@ -6963,9 +6969,6 @@ mdb_rpage_get(MDB_txn *txn, pgno_t pg0, int numpgs, MDB_page **ret, MDB_page **e
+ #else
+ 	off_t off;
+ 	size_t len;
+-#define SET_OFF(off,val)	off = val
+-#define ADD_OFF(off,val)	off += val
+-#define CHK_OFF(off)		off
+ #define MAP(rc,env,addr,len,off)	\
+ 	addr = mmap(NULL, len, PROT_READ, MAP_SHARED, env->me_fd, off); \
+ 	rc = (addr == MAP_FAILED) ? errno : 0
+@@ -11404,6 +11407,7 @@ mdb_env_cwalk(mdb_copy *my, pgno_t *pg, int flags)
+ 						 * if we need to do checksum or encryption on it. Otherwise we
+ 						 * can just modify the leading page and copy the tail separately.
+ 						 */
++#if MDB_RPAGE_CACHE
+ 						if ((MDB_REMAPPING(my->mc_env->me_flags) || my->mc_env->me_sumfunc) && ovp.op_pages > 1) {
+ 							size_t ovlen = ovp.op_pages * my->mc_env->me_psize;
+ 							mo = malloc(ovlen);
+@@ -11421,7 +11425,9 @@ mdb_env_cwalk(mdb_copy *my, pgno_t *pg, int flags)
+ 							if (rc)
+ 								goto done;
+ 							toggle = my->mc_toggle;
+-						} else {
++						} else
++#endif
++						{
+ 							mo = (MDB_page *)(my->mc_wbuf[toggle] + my->mc_wlen[toggle]);
+ 							memcpy(mo, omp, my->mc_env->me_psize);
+ 							mo->mp_pgno = ovp.op_pgno;
+diff --git a/libraries/liblmdb/mdb_copy.1 b/libraries/liblmdb/mdb_copy.1
+index b79483c..affd093 100644
+--- a/libraries/liblmdb/mdb_copy.1
++++ b/libraries/liblmdb/mdb_copy.1
+@@ -61,6 +61,7 @@ This may be useful if the latest state has been corrupted.
+ Load the specified dynamic module to utilize cryptographic functions.
+ This is required to operate on environments that have been configured
+ with page-level checksums or encryption.
++Builds with MDB_RPAGE_CACHE=0 do not have this option.
+ .TP
+ .BI \-w \ password
+ Specify the password for an encrypted environment. This is only
+diff --git a/libraries/liblmdb/mdb_copy.c b/libraries/liblmdb/mdb_copy.c
+index 3431427..3ec16ad 100644
+--- a/libraries/liblmdb/mdb_copy.c
++++ b/libraries/liblmdb/mdb_copy.c
+@@ -22,6 +22,12 @@
+ #include <signal.h>
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
++#define USAGE_MODULE	" [-m module [-w password]]"
++#else
++#define USAGE_MODULE	""
++#endif
++
+ static void
+ sighandle(int sig)
+ {
+@@ -34,9 +40,11 @@ int main(int argc,char * argv[])
+ 	const char *progname = argv[0], *act;
+ 	unsigned flags = MDB_RDONLY;
+ 	unsigned cpflags = 0;
++#if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL;
+ 	void *mlm = NULL;
+ 	char *errmsg;
++#endif
+ 
+ 	for (; argc > 1 && argv[1][0] == '-'; argc--, argv++) {
+ 		if (argv[1][1] == 'n' && argv[1][2] == '\0')
+@@ -50,6 +58,7 @@ int main(int argc,char * argv[])
+ 		else if (argv[1][1] == 'V' && argv[1][2] == '\0') {
+ 			printf("%s\n", MDB_VERSION_STRING);
+ 			exit(0);
++#if MDB_RPAGE_CACHE
+ 		} else if (argv[1][1] == 'm' && argv[1][2] == '\0') {
+ 			module = argv[2];
+ 			argc--;
+@@ -58,12 +67,13 @@ int main(int argc,char * argv[])
+ 			password = argv[2];
+ 			argc--;
+ 			argv++;
++#endif
+ 		} else
+ 			argc = 0;
+ 	}
+ 
+ 	if (argc<2 || argc>3) {
+-		fprintf(stderr, "usage: %s [-V] [-c] [-n] [-L] [-v] [-m module [-w password]] srcpath [dstpath]\n", progname);
++		fprintf(stderr, "usage: %s [-V] [-c] [-n] [-L] [-v]" USAGE_MODULE " srcpath [dstpath]\n", progname);
+ 		exit(EXIT_FAILURE);
+ 	}
+ 
+@@ -80,6 +90,7 @@ int main(int argc,char * argv[])
+ 	act = "opening environment";
+ 	rc = mdb_env_create(&env);
+ 	if (rc == MDB_SUCCESS) {
++#if MDB_RPAGE_CACHE
+ 		if (module) {
+ 			MDB_crypto_funcs *mcf;
+ 			mlm = mdb_modload(module, NULL, &mcf, &errmsg);
+@@ -89,6 +100,7 @@ int main(int argc,char * argv[])
+ 			}
+ 			mdb_modsetup(env, mcf, password);
+ 		}
++#endif
+ 		rc = mdb_env_open(env, argv[1], flags, 0600);
+ 	}
+ 	if (rc == MDB_SUCCESS) {
+@@ -102,8 +114,10 @@ int main(int argc,char * argv[])
+ 		fprintf(stderr, "%s: %s failed, error %d (%s)\n",
+ 			progname, act, rc, mdb_strerror(rc));
+ 	mdb_env_close(env);
++#if MDB_RPAGE_CACHE
+ 	if (mlm)
+ 		mdb_modunload(mlm);
++#endif
+ 
+ 	return rc ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/libraries/liblmdb/mdb_drop.1 b/libraries/liblmdb/mdb_drop.1
+index ae6248a..7c54280 100644
+--- a/libraries/liblmdb/mdb_drop.1
++++ b/libraries/liblmdb/mdb_drop.1
+@@ -44,6 +44,7 @@ Delete the specified database, don't just empty it.
+ Load the specified dynamic module to utilize cryptographic functions.
+ This is required to operate on environments that have been configured
+ with page-level checksums or encryption.
++Builds with MDB_RPAGE_CACHE=0 do not have this option.
+ .TP
+ .BI \-w \ password
+ Specify the password for an encrypted environment. This is only
+diff --git a/libraries/liblmdb/mdb_drop.c b/libraries/liblmdb/mdb_drop.c
+index 93f3d35..0442d41 100644
+--- a/libraries/liblmdb/mdb_drop.c
++++ b/libraries/liblmdb/mdb_drop.c
+@@ -20,6 +20,12 @@
+ #include <signal.h>
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
++#define USAGE_MODULE	" [-m module [-w password]]"
++#else
++#define USAGE_MODULE	""
++#endif
++
+ static volatile sig_atomic_t gotsig;
+ 
+ static void dumpsig( int sig )
+@@ -29,7 +35,7 @@ static void dumpsig( int sig )
+ 
+ static void usage(char *prog)
+ {
+-	fprintf(stderr, "usage: %s [-V] [-n] [-L] [-d] [-m module [-w password]] [-s subdb] dbpath\n", prog);
++	fprintf(stderr, "usage: %s [-V] [-n] [-L] [-d]" USAGE_MODULE " [-s subdb] dbpath\n", prog);
+ 	exit(EXIT_FAILURE);
+ }
+ 
+@@ -43,9 +49,11 @@ int main(int argc, char *argv[])
+ 	char *envname;
+ 	char *subname = NULL;
+ 	int envflags = 0, delete = 0;
++#if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL;
+ 	void *mlm = NULL;
+ 	char *errmsg;
++#endif
+ 
+ 	if (argc < 2) {
+ 		usage(prog);
+@@ -76,12 +84,14 @@ int main(int argc, char *argv[])
+ 		case 's':
+ 			subname = optarg;
+ 			break;
++#if MDB_RPAGE_CACHE
+ 		case 'm':
+ 			module = optarg;
+ 			break;
+ 		case 'w':
+ 			password = optarg;
+ 			break;
++#endif
+ 		default:
+ 			usage(prog);
+ 		}
+@@ -105,6 +115,7 @@ int main(int argc, char *argv[])
+ 		fprintf(stderr, "mdb_env_create failed, error %d %s\n", rc, mdb_strerror(rc));
+ 		return EXIT_FAILURE;
+ 	}
++#if MDB_RPAGE_CACHE
+ 	if (module) {
+ 		MDB_crypto_funcs *mcf;
+ 		mlm = mdb_modload(module, NULL, &mcf, &errmsg);
+@@ -114,6 +125,7 @@ int main(int argc, char *argv[])
+ 		}
+ 		mdb_modsetup(env, mcf, password);
+ 	}
++#endif
+ 
+ 	mdb_env_set_maxdbs(env, 2);
+ 
+@@ -152,8 +164,10 @@ txn_abort:
+ 		mdb_txn_abort(txn);
+ env_close:
+ 	mdb_env_close(env);
++#if MDB_RPAGE_CACHE
+ 	if (mlm)
+ 		mdb_modunload(mlm);
++#endif
+ 
+ 	return rc ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/libraries/liblmdb/mdb_dump.1 b/libraries/liblmdb/mdb_dump.1
+index 63d2602..aa15c90 100644
+--- a/libraries/liblmdb/mdb_dump.1
++++ b/libraries/liblmdb/mdb_dump.1
+@@ -79,6 +79,7 @@ be less portable to external systems.
+ Load the specified dynamic module to utilize cryptographic functions.
+ This is required to operate on environments that have been configured
+ with page-level checksums or encryption.
++Builds with MDB_RPAGE_CACHE=0 do not have this option.
+ .TP
+ .BI \-w \ password
+ Specify the password for an encrypted environment. This is only
+diff --git a/libraries/liblmdb/mdb_dump.c b/libraries/liblmdb/mdb_dump.c
+index 5a6734b..6555fd0 100644
+--- a/libraries/liblmdb/mdb_dump.c
++++ b/libraries/liblmdb/mdb_dump.c
+@@ -20,6 +20,12 @@
+ #include <signal.h>
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
++#define USAGE_MODULE	" [-m module [-w password]]"
++#else
++#define USAGE_MODULE	""
++#endif
++
+ #ifdef _WIN32
+ #include <windows.h>
+ #define	MDB_STDOUT	GetStdHandle(STD_OUTPUT_HANDLE)
+@@ -161,7 +167,7 @@ static int dumpit(MDB_txn *txn, MDB_dbi dbi, char *name)
+ 
+ static void usage(char *prog)
+ {
+-	fprintf(stderr, "usage: %s [-V] [-f output] [-i txnid] [-l] [-n] [-L] [-p] [-v] [-m module [-w password]] [-a|-s subdb] dbpath\n", prog);
++	fprintf(stderr, "usage: %s [-V] [-f output] [-i txnid] [-l] [-n] [-L] [-p] [-v]" USAGE_MODULE " [-a|-s subdb] dbpath\n", prog);
+ 	exit(EXIT_FAILURE);
+ }
+ 
+@@ -176,8 +182,10 @@ int main(int argc, char *argv[])
+ 	char *subname = NULL;
+ 	size_t txnid = 0;
+ 	int alldbs = 0, envflags = 0, list = 0;
++#if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL, *errmsg;
+ 	void *mlm = NULL;
++#endif
+ 
+ 	if (argc < 2) {
+ 		usage(prog);
+@@ -235,12 +243,14 @@ int main(int argc, char *argv[])
+ 				usage(prog);
+ 			subname = optarg;
+ 			break;
++#if MDB_RPAGE_CACHE
+ 		case 'm':
+ 			module = optarg;
+ 			break;
+ 		case 'w':
+ 			password = optarg;
+ 			break;
++#endif
+ 		default:
+ 			usage(prog);
+ 		}
+@@ -265,6 +275,7 @@ int main(int argc, char *argv[])
+ 		return EXIT_FAILURE;
+ 	}
+ 
++#if MDB_RPAGE_CACHE
+ 	if (module) {
+ 		MDB_crypto_funcs *mcf;
+ 		mlm = mdb_modload(module, NULL, &mcf, &errmsg);
+@@ -274,6 +285,7 @@ int main(int argc, char *argv[])
+ 		}
+ 		mdb_modsetup(env, mcf, password);
+ 	}
++#endif
+ 
+ 	if (alldbs || subname) {
+ 		mdb_env_set_maxdbs(env, 2);
+@@ -360,8 +372,10 @@ txn_abort:
+ 	mdb_txn_abort(txn);
+ env_close:
+ 	mdb_env_close(env);
++#if MDB_RPAGE_CACHE
+ 	if (mlm)
+ 		mdb_modunload(mlm);
++#endif
+ 
+ 	return rc ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/libraries/liblmdb/mdb_load.1 b/libraries/liblmdb/mdb_load.1
+index 557199a..0ef349c 100644
+--- a/libraries/liblmdb/mdb_load.1
++++ b/libraries/liblmdb/mdb_load.1
+@@ -70,6 +70,7 @@ Load an LMDB environment which does not use subdirectories.
+ Load the specified dynamic module to utilize cryptographic functions.
+ This is required to operate on environments that have been configured
+ with page-level checksums or encryption.
++Builds with MDB_RPAGE_CACHE=0 do not have this option.
+ .TP
+ .BI \-w \ password
+ Specify the password for an encrypted environment. This is only
+diff --git a/libraries/liblmdb/mdb_load.c b/libraries/liblmdb/mdb_load.c
+index c58f8e4..dc196e1 100644
+--- a/libraries/liblmdb/mdb_load.c
++++ b/libraries/liblmdb/mdb_load.c
+@@ -19,6 +19,12 @@
+ #include <unistd.h>
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
++#define USAGE_MODULE	" [-m module [-w password]]"
++#else
++#define USAGE_MODULE	""
++#endif
++
+ #ifdef _WIN32
+ #include <windows.h>
+ #define	MDB_STDIN	GetStdHandle(STD_INPUT_HANDLE)
+@@ -302,7 +308,7 @@ badend:
+ 
+ static void usage(void)
+ {
+-	fprintf(stderr, "usage: %s [-V] [-a] [-f input] [-i] [-n] [-L] [-m module [-w password]] [-s name] [-N] [-Q] [-T] dbpath\n", prog);
++	fprintf(stderr, "usage: %s [-V] [-a] [-f input] [-i] [-n] [-L]" USAGE_MODULE " [-s name] [-N] [-Q] [-T] dbpath\n", prog);
+ 	exit(EXIT_FAILURE);
+ }
+ 
+@@ -322,8 +328,10 @@ int main(int argc, char *argv[])
+ 	int envflags = MDB_NOSYNC, putflags = 0;
+ 	int dohdr = 0, append = 0, incr = 0;
+ 	MDB_val prevk;
++#if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL, *errmsg;
+ 	void *mlm = NULL;
++#endif
+ 
+ 	prog = argv[0];
+ 
+@@ -381,12 +389,14 @@ int main(int argc, char *argv[])
+ 		case 'T':
+ 			mode |= NOHDR | PRINT;
+ 			break;
++#if MDB_RPAGE_CACHE
+ 		case 'm':
+ 			module = optarg;
+ 			break;
+ 		case 'w':
+ 			password = optarg;
+ 			break;
++#endif
+ 		default:
+ 			usage();
+ 		}
+@@ -407,6 +417,7 @@ int main(int argc, char *argv[])
+ 		fprintf(stderr, "mdb_env_create failed, error %d %s\n", rc, mdb_strerror(rc));
+ 		return EXIT_FAILURE;
+ 	}
++#if MDB_RPAGE_CACHE
+ 	if (module) {
+ 		MDB_crypto_funcs *mcf;
+ 		mlm = mdb_modload(module, NULL, &mcf, &errmsg);
+@@ -416,6 +427,7 @@ int main(int argc, char *argv[])
+ 		}
+ 		mdb_modsetup(env, mcf, password);
+ 	}
++#endif
+ 
+ 	if (incr) {
+ 		rc = mdb_env_open(env, envname, envflags, 0664);
+@@ -571,8 +583,10 @@ txn_abort:
+ 	mdb_txn_abort(txn);
+ env_close:
+ 	mdb_env_close(env);
++#if MDB_RPAGE_CACHE
+ 	if (mlm)
+ 		mdb_modunload(mlm);
++#endif
+ 
+ 	return rc ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/libraries/liblmdb/mdb_stat.1 b/libraries/liblmdb/mdb_stat.1
+index b5a7efb..3ef165b 100644
+--- a/libraries/liblmdb/mdb_stat.1
++++ b/libraries/liblmdb/mdb_stat.1
+@@ -55,6 +55,7 @@ This may be useful if the latest state has been corrupted.
+ Load the specified dynamic module to utilize cryptographic functions.
+ This is required to operate on environments that have been configured
+ with page-level checksums or encryption.
++Builds with MDB_RPAGE_CACHE=0 do not have this option.
+ .TP
+ .BI \-w \ password
+ Specify the password for an encrypted environment. This is only
+diff --git a/libraries/liblmdb/mdb_stat.c b/libraries/liblmdb/mdb_stat.c
+index 97f786f..3718e37 100644
+--- a/libraries/liblmdb/mdb_stat.c
++++ b/libraries/liblmdb/mdb_stat.c
+@@ -17,6 +17,12 @@
+ #include <unistd.h>
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
++#define USAGE_MODULE	" [-m module [-w password]]"
++#else
++#define USAGE_MODULE	""
++#endif
++
+ #define Z	MDB_FMT_Z
+ #define Yu	MDB_PRIy(u)
+ 
+@@ -32,7 +38,7 @@ static void prstat(MDB_stat *ms)
+ 
+ static void usage(char *prog)
+ {
+-	fprintf(stderr, "usage: %s [-V] [-n] [-L] [-e] [-r[r]] [-f[f[f]]] [-v] [-m module [-w password]] [-a|-s subdb] dbpath\n", prog);
++	fprintf(stderr, "usage: %s [-V] [-n] [-L] [-e] [-r[r]] [-f[f[f]]] [-v]" USAGE_MODULE " [-a|-s subdb] dbpath\n", prog);
+ 	exit(EXIT_FAILURE);
+ }
+ 
+@@ -48,8 +54,10 @@ int main(int argc, char *argv[])
+ 	char *envname;
+ 	char *subname = NULL;
+ 	int alldbs = 0, envinfo = 0, envflags = 0, freinfo = 0, rdrinfo = 0;
++#if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL, *errmsg;
+ 	void *mlm = NULL;
++#endif
+ 
+ 	if (argc < 2) {
+ 		usage(prog);
+@@ -100,12 +108,14 @@ int main(int argc, char *argv[])
+ 				usage(prog);
+ 			subname = optarg;
+ 			break;
++#if MDB_RPAGE_CACHE
+ 		case 'm':
+ 			module = optarg;
+ 			break;
+ 		case 'w':
+ 			password = optarg;
+ 			break;
++#endif
+ 		default:
+ 			usage(prog);
+ 		}
+@@ -121,6 +131,7 @@ int main(int argc, char *argv[])
+ 		return EXIT_FAILURE;
+ 	}
+ 
++#if MDB_RPAGE_CACHE
+ 	if (module) {
+ 		MDB_crypto_funcs *mcf;
+ 		mlm = mdb_modload(module, NULL, &mcf, &errmsg);
+@@ -130,6 +141,7 @@ int main(int argc, char *argv[])
+ 		}
+ 		mdb_modsetup(env, mcf, password);
+ 	}
++#endif
+ 
+ 	if (alldbs || subname) {
+ 		mdb_env_set_maxdbs(env, 4);
+@@ -274,8 +286,10 @@ txn_abort:
+ 	mdb_txn_abort(txn);
+ env_close:
+ 	mdb_env_close(env);
++#if MDB_RPAGE_CACHE
+ 	if (mlm)
+ 		mdb_modunload(mlm);
++#endif
+ 
+ 	return rc ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/libraries/liblmdb/module.c b/libraries/liblmdb/module.c
+index 7f1e1cd..b85f71f 100644
+--- a/libraries/liblmdb/module.c
++++ b/libraries/liblmdb/module.c
+@@ -22,6 +22,7 @@
+ 
+ #include "lmdb.h"
+ 
++#if MDB_RPAGE_CACHE
+ void *
+ mdb_modload(const char *file, const char *name, MDB_crypto_funcs **mcf_ptr, char **errmsg)
+ {
+@@ -97,3 +98,4 @@ mdb_modsetup(MDB_env *env, MDB_crypto_funcs *cf, const char *password)
+ 		memset(enckey.mv_data, 0, enckey.mv_size);
+ 	}
+ }
++#endif /* MDB_RPAGE_CACHE */
