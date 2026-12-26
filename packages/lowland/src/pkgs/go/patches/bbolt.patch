@@ -1,0 +1,289 @@
+Read the database into memory, as there is no mmap().
+
+Writes already go through one function, which updates the copy too. The sizes
+are those of another 32-bit processor.
+
+The Mlock option is left out, as there is no mlock() either: a program that sets
+it doesn't compile. InitialMmapSize and MmapFlags are ignored.
+
+diff --git a/bolt_unix.go b/bolt_unix.go
+--- a/bolt_unix.go
++++ b/bolt_unix.go
+@@ -1,4 +1,4 @@
+-//go:build !windows && !plan9 && !solaris && !aix && !android
++//go:build !windows && !plan9 && !solaris && !aix && !android && !wasm32
+ 
+ package bbolt
+ 
+diff --git a/bolt_unix.go b/bolt_wasm32.go
+similarity index 62%
+copy from bolt_unix.go
+copy to bolt_wasm32.go
+--- a/bolt_unix.go
++++ b/bolt_wasm32.go
+@@ -1,15 +1,11 @@
+-//go:build !windows && !plan9 && !solaris && !aix && !android
+-
+ package bbolt
+ 
+ import (
+-	"fmt"
++	"io"
+ 	"syscall"
+ 	"time"
+ 	"unsafe"
+ 
+-	"golang.org/x/sys/unix"
+-
+ 	"go.etcd.io/bbolt/errors"
+ 	"go.etcd.io/bbolt/internal/common"
+ )
+@@ -51,19 +47,20 @@ func funlock(db *DB) error {
+ 	return syscall.Flock(int(db.file.Fd()), syscall.LOCK_UN)
+ }
+ 
+-// mmap memory maps a DB's data file.
++// mmap reads a DB's data file into memory, because WebAssembly can't map files.
+ func mmap(db *DB, sz int) error {
+-	// Map the data file to memory.
+-	b, err := unix.Mmap(int(db.file.Fd()), 0, sz, syscall.PROT_READ, syscall.MAP_SHARED|db.MmapFlags)
+-	if err != nil {
++	b := make([]byte, sz)
++	// As in a mapping, what is past the end of the file is zero.
++	if _, err := db.file.ReadAt(b, 0); err != nil && err != io.EOF {
+ 		return err
+ 	}
+ 
+-	// Advise the kernel that the mmap is accessed randomly.
+-	err = unix.Madvise(b, syscall.MADV_RANDOM)
+-	if err != nil && err != syscall.ENOSYS {
+-		// Ignore not implemented error in kernel because it still works.
+-		return fmt.Errorf("madvise: %s", err)
++	// A mapping shows what is written to the file, so writes go to both. Nobody
++	// else can write to it: a DB that isn't read-only has an exclusive lock.
++	db.ops.writeAt = func(p []byte, off int64) (int, error) {
++		n, err := db.file.WriteAt(p, off)
++		copy(b[off:], p[:n])
++		return n, err
+ 	}
+ 
+ 	// Save the original byte slice and convert to a byte array pointer.
+@@ -73,17 +70,10 @@ func mmap(db *DB, sz int) error {
+ 	return nil
+ }
+ 
+-// munmap unmaps a DB's data file from memory.
++// munmap releases the copy of a DB's data file.
+ func munmap(db *DB) error {
+-	// Ignore the unmap if we have no mapped data.
+-	if db.dataref == nil {
+-		return nil
+-	}
+-
+-	// Unmap using the original byte slice.
+-	err := unix.Munmap(db.dataref)
+ 	db.dataref = nil
+ 	db.data = nil
+ 	db.datasz = 0
+-	return err
++	return nil
+ }
+diff --git a/db.go b/db.go
+--- a/db.go
++++ b/db.go
+@@ -79,8 +79,8 @@ type DB struct {
+ 	// set to `true`.
+ 	PreLoadFreelist bool
+ 
+-	// If you want to read the entire database fast, you can set MmapFlag to
+-	// syscall.MAP_POPULATE on Linux 2.6.23+ for sequential read-ahead.
++	// MmapFlags is ignored: WebAssembly can't map files, so the database is read
++	// into memory.
+ 	MmapFlags int
+ 
+ 	// MaxBatchSize is the maximum size of a batch. Default value is
+@@ -110,12 +110,6 @@ type DB struct {
+ 	// <=0 means no limit.
+ 	MaxSize int
+ 
+-	// Mlock locks database file in memory when set to true.
+-	// It prevents major page faults, however used memory can't be reclaimed.
+-	//
+-	// Supported only on Unix via mlock/munlock syscalls.
+-	Mlock bool
+-
+ 	logger Logger
+ 
+ 	path     string
+@@ -190,7 +184,6 @@ func Open(path string, mode os.FileMode, options *Options) (db *DB, err error) {
+ 	db.NoFreelistSync = options.NoFreelistSync
+ 	db.PreLoadFreelist = options.PreLoadFreelist
+ 	db.FreelistType = options.FreelistType
+-	db.Mlock = options.Mlock
+ 	db.MaxSize = options.MaxSize
+ 
+ 	// Set default values for later DB operations.
+@@ -294,7 +287,8 @@ func Open(path string, mode os.FileMode, options *Options) (db *DB, err error) {
+ 	}
+ 
+ 	// Memory map the data file.
+-	if err = db.mmap(options.InitialMmapSize); err != nil {
++	// InitialMmapSize would be memory here, not only addresses.
++	if err = db.mmap(0); err != nil {
+ 		_ = db.close()
+ 		lg.Errorf("failed to map db file (%s): %v", path, err)
+ 		return nil, err
+@@ -493,13 +487,6 @@ func (db *DB) mmap(minsz int) (err error) {
+ 		}
+ 	}
+ 
+-	if db.Mlock {
+-		// Unlock db memory
+-		if err := db.munlock(fileSize); err != nil {
+-			return err
+-		}
+-	}
+-
+ 	// Dereference all mmap references before unmapping.
+ 	if db.rwtx != nil {
+ 		db.rwtx.root.dereference()
+@@ -528,13 +515,6 @@ func (db *DB) mmap(minsz int) (err error) {
+ 		}
+ 	}()
+ 
+-	if db.Mlock {
+-		// Don't allow swapping of data file
+-		if err := db.mlock(fileSize); err != nil {
+-			return err
+-		}
+-	}
+-
+ 	// Save references to the meta pages.
+ 	db.meta0 = db.page(0).Meta()
+ 	db.meta1 = db.page(1).Meta()
+@@ -612,36 +592,6 @@ func (db *DB) mmapSize(size int) (int, error) {
+ 	return int(sz), nil
+ }
+ 
+-func (db *DB) munlock(fileSize int) error {
+-	// gofail: var munlockError string
+-	// return errors.New(munlockError)
+-	if err := munlock(db, fileSize); err != nil {
+-		db.Logger().Errorf("[GOOS: %s, GOARCH: %s] munlock failed, fileSize: %d, db.datasz: %d, error: %v", runtime.GOOS, runtime.GOARCH, fileSize, db.datasz, err)
+-		return fmt.Errorf("munlock error: %w", err)
+-	}
+-	return nil
+-}
+-
+-func (db *DB) mlock(fileSize int) error {
+-	// gofail: var mlockError string
+-	// return errors.New(mlockError)
+-	if err := mlock(db, fileSize); err != nil {
+-		db.Logger().Errorf("[GOOS: %s, GOARCH: %s] mlock failed, fileSize: %d, db.datasz: %d, error: %v", runtime.GOOS, runtime.GOARCH, fileSize, db.datasz, err)
+-		return fmt.Errorf("mlock error: %w", err)
+-	}
+-	return nil
+-}
+-
+-func (db *DB) mrelock(fileSizeFrom, fileSizeTo int) error {
+-	if err := db.munlock(fileSizeFrom); err != nil {
+-		return err
+-	}
+-	if err := db.mlock(fileSizeTo); err != nil {
+-		return err
+-	}
+-	return nil
+-}
+-
+ // init creates a new database file and initializes its meta pages.
+ func (db *DB) init() error {
+ 	// Create two meta pages on a buffer.
+@@ -759,8 +709,8 @@ func (db *DB) close() error {
+ // as it grows and it cannot do that while a read transaction is open.
+ //
+ // If a long running read transaction (for example, a snapshot transaction) is
+-// needed, you might want to set DB.InitialMmapSize to a large enough value
+-// to avoid potential blocking of write transaction.
++// needed, it can block a write transaction until it ends. InitialMmapSize, which
++// avoids that elsewhere, is ignored on WebAssembly.
+ //
+ // IMPORTANT: You must close read-only transactions after you are finished or
+ // else the database will not reclaim old pages.
+@@ -1249,12 +1199,6 @@ func (db *DB) grow(sz int) error {
+ 			lg.Errorf("[GOOS: %s, GOARCH: %s] syncing file failed, db.datasz: %d, error: %v", runtime.GOOS, runtime.GOARCH, db.datasz, err)
+ 			return fmt.Errorf("file sync error: %s", err)
+ 		}
+-		if db.Mlock {
+-			// unlock old file and lock new one
+-			if err := db.mrelock(fileSize, sz); err != nil {
+-				return fmt.Errorf("mlock/munlock error: %s", err)
+-			}
+-		}
+ 	}
+ 
+ 	return nil
+@@ -1347,23 +1291,13 @@ type Options struct {
+ 	// grab a shared lock (UNIX).
+ 	ReadOnly bool
+ 
+-	// Sets the DB.MmapFlags flag before memory mapping the file.
++	// MmapFlags is ignored. See DB.MmapFlags.
+ 	MmapFlags int
+ 
+-	// InitialMmapSize is the initial mmap size of the database
+-	// in bytes. Read transactions won't block write transaction
+-	// if the InitialMmapSize is large enough to hold database mmap
+-	// size. (See DB.Begin for more information)
+-	//
+-	// If <=0, the initial map size is 0.
+-	// If initialMmapSize is smaller than the previous database size,
+-	// it takes no effect.
+-	//
+-	// Note: On Windows, due to platform limitations, the database file size
+-	// will be immediately resized to match `InitialMmapSize` (aligned to page size)
+-	// when the DB is opened. On non-Windows platforms, the file size will grow
+-	// dynamically based on the actual amount of written data, regardless of `InitialMmapSize`.
+-	// Refer to https://github.com/etcd-io/bbolt/issues/378#issuecomment-1378121966.
++	// InitialMmapSize is ignored. Elsewhere it reserves addresses for the database
++	// to grow into. WebAssembly can't map files, so here it would allocate that
++	// much memory. A write transaction that makes the database outgrow its memory
++	// always waits for open read transactions. (See DB.Begin for more information)
+ 	InitialMmapSize int
+ 
+ 	// PageSize overrides the default OS page size.
+@@ -1381,11 +1315,6 @@ type Options struct {
+ 	// is useful for writing hermetic tests.
+ 	OpenFile func(string, int, os.FileMode) (*os.File, error)
+ 
+-	// Mlock locks database file in memory when set to true.
+-	// It prevents potential page faults, however
+-	// used memory can't be reclaimed. (UNIX only)
+-	Mlock bool
+-
+ 	// Logger is the logger used for bbolt.
+ 	Logger Logger
+ 
+@@ -1400,8 +1329,8 @@ func (o *Options) String() string {
+ 		return "{}"
+ 	}
+ 
+-	return fmt.Sprintf("{Timeout: %s, NoGrowSync: %t, NoFreelistSync: %t, PreLoadFreelist: %t, FreelistType: %s, ReadOnly: %t, MmapFlags: %x, InitialMmapSize: %d, PageSize: %d, MaxSize: %d, NoSync: %t, OpenFile: %p, Mlock: %t, Logger: %p, NoStatistics: %t}",
+-		o.Timeout, o.NoGrowSync, o.NoFreelistSync, o.PreLoadFreelist, o.FreelistType, o.ReadOnly, o.MmapFlags, o.InitialMmapSize, o.PageSize, o.MaxSize, o.NoSync, o.OpenFile, o.Mlock, o.Logger, o.NoStatistics)
++	return fmt.Sprintf("{Timeout: %s, NoGrowSync: %t, NoFreelistSync: %t, PreLoadFreelist: %t, FreelistType: %s, ReadOnly: %t, MmapFlags: %x, InitialMmapSize: %d, PageSize: %d, MaxSize: %d, NoSync: %t, OpenFile: %p, Logger: %p, NoStatistics: %t}",
++		o.Timeout, o.NoGrowSync, o.NoFreelistSync, o.PreLoadFreelist, o.FreelistType, o.ReadOnly, o.MmapFlags, o.InitialMmapSize, o.PageSize, o.MaxSize, o.NoSync, o.OpenFile, o.Logger, o.NoStatistics)
+ 
+ }
+ 
+diff --git a/internal/common/bolt_386.go b/internal/common/bolt_wasm32.go
+similarity index 100%
+copy from internal/common/bolt_386.go
+copy to internal/common/bolt_wasm32.go
+diff --git a/mlock_unix.go b/mlock_unix.go
+--- a/mlock_unix.go
++++ b/mlock_unix.go
+@@ -1,4 +1,4 @@
+-//go:build !windows
++//go:build !windows && !wasm32
+ 
+ package bbolt
+ 

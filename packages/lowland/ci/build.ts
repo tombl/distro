@@ -75,7 +75,7 @@ export async function downloads(targets: readonly Target[], store: Store): Promi
 }
 
 /** The images every package builds on, which Nix makes. */
-export const SEEDS = ["busybox", "clang"] as const;
+export const SEEDS = ["busybox", "clang", "go"] as const;
 export type SeedName = (typeof SEEDS)[number];
 
 /** Where a seed comes from, and its hash. */

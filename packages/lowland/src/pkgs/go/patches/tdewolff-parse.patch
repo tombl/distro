@@ -1,0 +1,13 @@
+Leave out the binary readers that map a file, as there is no mmap().
+
+A program that calls one doesn't compile, as on Windows.
+
+diff --git a/binary_unix.go b/binary_unix.go
+--- a/binary_unix.go
++++ b/binary_unix.go
+@@ -1,4 +1,4 @@
+-//go:build unix
++//go:build unix && !wasm32
+ 
+ package parse
+ 

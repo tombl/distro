@@ -1,0 +1,33 @@
+It maps memory only for its compiler, which has no wasm32. Its interpreter
+doesn't need any, so build the files for systems without mmap().
+
+diff --git a/internal/platform/mmap_linux.go b/internal/platform/mmap_linux.go
+index f3eabde..5729bda 100644
+--- a/internal/platform/mmap_linux.go
++++ b/internal/platform/mmap_linux.go
+@@ -1,3 +1,5 @@
++//go:build !wasm32
++
+ package platform
+ 
+ import (
+diff --git a/internal/platform/mmap_unix.go b/internal/platform/mmap_unix.go
+index c4be92c..34a8f6c 100644
+--- a/internal/platform/mmap_unix.go
++++ b/internal/platform/mmap_unix.go
+@@ -1,4 +1,4 @@
+-//go:build unix
++//go:build unix && !wasm32
+ 
+ package platform
+ 
+diff --git a/internal/platform/mmap_unsupported.go b/internal/platform/mmap_unsupported.go
+index 6223053..c055b21 100644
+--- a/internal/platform/mmap_unsupported.go
++++ b/internal/platform/mmap_unsupported.go
+@@ -1,4 +1,4 @@
+-//go:build !(unix || windows)
++//go:build !(unix || windows) || wasm32
+ 
+ package platform
+ 

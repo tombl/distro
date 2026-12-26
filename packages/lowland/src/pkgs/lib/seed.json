@@ -1,4 +1,5 @@
 {
   "busybox": "sha256-l5uPRiSTa8siq52D7mqPKSOxpSi646w688fe41P8EjY=",
-  "clang": "sha256-8NrrCEl2h2Y4FEGQOHh8POsJfy/To/hTyKoKl3TJcmE="
+  "clang": "sha256-8NrrCEl2h2Y4FEGQOHh8POsJfy/To/hTyKoKl3TJcmE=",
+  "go": "sha256-QiBiwGVhWZ1vDFghtvaBDy+cvgTqA0yPOUz1MaMaEYM="
 }

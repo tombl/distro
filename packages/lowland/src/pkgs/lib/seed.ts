@@ -29,12 +29,15 @@ function release_seed(name: string, integrity: string): Artifact {
 }
 
 /**
- * The two images of the {@link seed}, so that a change to one leaves what only
- * needs the other cached: BusyBox, and Clang with a musl and libc++ sysroot.
+ * An image for each part, so that a change to one leaves what only needs the
+ * others cached. The {@link seed} is BusyBox, and Clang with a musl and libc++
+ * sysroot.
  */
 export const seeds = {
   busybox: /* @__PURE__ */ release_seed("busybox-seed", pins.busybox),
   clang: /* @__PURE__ */ release_seed("clang-seed", pins.clang),
+  /** Go's compiler, tools and the sources of its standard library: see {@link go}. */
+  go: /* @__PURE__ */ release_seed("go-seed", pins.go),
 };
 
 /**

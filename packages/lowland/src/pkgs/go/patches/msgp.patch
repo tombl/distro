@@ -1,0 +1,20 @@
+Leave out ReadFile and WriteFile, which map a file, as there is no mmap().
+
+A program that calls one doesn't compile. The versions for Windows aren't
+equivalent: they start at the file's offset, and WriteFile leaves the rest of a
+longer file.
+
+diff --git a/msgp/advise_linux.go b/msgp/advise_linux.go
+--- a/msgp/advise_linux.go
++++ b/msgp/advise_linux.go
+@@ -1,2 +1,2 @@
+-//go:build linux && !appengine && !tinygo
++//go:build linux && !appengine && !tinygo && !wasm32
+ 
+diff --git a/msgp/file.go b/msgp/file.go
+--- a/msgp/file.go
++++ b/msgp/file.go
+@@ -1,2 +1,2 @@
+-//go:build (linux || darwin || dragonfly || freebsd || illumos || netbsd || openbsd) && !appengine && !tinygo
++//go:build (linux || darwin || dragonfly || freebsd || illumos || netbsd || openbsd) && !appengine && !tinygo && !wasm32
+ 

@@ -1,0 +1,14 @@
+{
+  "github.com/Azure/azure-sdk-for-go/sdk/azcore@v1.23.1": "sha256-C5JHyBEBz21RuZMkypKPkF65swEqR9rhlBqeFqXKQrE=",
+  "github.com/Azure/azure-sdk-for-go/sdk/internal@v1.12.0": "sha256-J4AN44OFANTzoKqs6hR/tJ4No6emB5pZXD6dQt8Rbs8=",
+  "github.com/Azure/azure-sdk-for-go/sdk/storage/azblob@v1.8.1": "sha256-0OWH6qe+VZ7xX2rHdO61YdMw2zt9sDJkDvgPivaJTEA=",
+  "github.com/creack/pty@v1.1.24": "sha256-dU4lJT52pVg7gNV9Ot06/mj8TZ8qSQloqdHtqMj9iBU=",
+  "github.com/shirou/gopsutil/v4@v4.26.11": "sha256-2lPOXOMLAY6JN/bwVL4N6FkBg+AbV/4aRJtf99G7aU8=",
+  "github.com/tetratelabs/wazero@v1.12.0": "sha256-3O42AWLoCdEnPGhdIPb69t964Nklpzv48a8aR1a/5Yc=",
+  "github.com/tklauser/go-sysconf@v0.4.0": "sha256-YeiSU7xNcJEXBgG+EmM9wC6Uo7wwRwsIGiRJlE+hh4Q=",
+  "github.com/tklauser/numcpus@v0.12.0": "sha256-VsIqESl23zpNjbd2tBKIZYBwZQrmOC7IbQoy/AevAnY=",
+  "go.etcd.io/bbolt@v1.5.0": "sha256-LDUMo2r7pwe5F1KagEmwAccZFcmcFS1eJgDtS6xvvDc=",
+  "golang.org/x/net@v0.58.0": "sha256-qni7+NVds+aZVjAWXivNfc5tC4gxwWb6A7gKyU+2UOc=",
+  "golang.org/x/sys@v0.50.0": "sha256-sRXooUSnydHfP/uK8gsoPhYoRLW2JKl+40KVXMppueY=",
+  "golang.org/x/text@v0.41.0": "sha256-5j812qrnSdD//5eila2PSDemYpOKRreofxiojoWly/k="
+}
