@@ -52,22 +52,24 @@ async function bootFile(pathname) {
 }
 
 // Every program that a guest starts loads the library's modules again, but an upgrade in the guest
-// deletes the build that is running. So keep a copy of each build's modules, in a cache of its own.
-// `kept` only saves work while a module stays the same on the disk: the browser may stop this worker
+// deletes the build that is running. If the user edited index.html, the next boot needs that build
+// too, as apk leaves the page alone. So keep a copy of each build's files, in a cache of its own.
+// `kept` only saves work while a file stays the same on the disk: the browser may stop this worker
 // at any time.
 const kept = new Map();
 
-async function readModule(event, build, url, file) {
+async function readAsset(event, build, url, file) {
   const { lastModified, size } = file;
   const known = kept.get(url);
-  if (known?.lastModified === lastModified && known.size === size) return known.body;
+  if (known?.lastModified === lastModified && known.size === size) return known.body ?? file;
   const body = await file.arrayBuffer();
-  kept.set(url, { lastModified, size, body });
-  event.waitUntil(keepModule(build, url, new Response(body, { headers: headers(url) })));
+  // The kernel is 6 MB and loads once a boot, so only modules stay in memory.
+  kept.set(url, { lastModified, size, body: url.endsWith(".js") ? body : undefined });
+  event.waitUntil(keepAsset(build, url, new Response(body, { headers: headers(url) })));
   return body;
 }
 
-async function keepModule(build, url, response) {
+async function keepAsset(build, url, response) {
   try {
     await (await caches.open(build)).put(url, response);
     // A page opens the disk before it starts a machine, and only one page can have it open. So
@@ -102,11 +104,11 @@ async function serve(event) {
     return fetch(request);
   }
 
-  const [build] = url.pathname.match(/^\/static\/[^/]+(?=\/.*\.js$)/) ?? [];
+  const [build] = url.pathname.match(/^\/static\/[^/]+(?=\/)/) ?? [];
   try {
     const file = await bootFile(url.pathname);
     if (!file) return fetch(request);
-    let body = build ? await readModule(event, build, url.href, file) : file;
+    let body = build ? await readAsset(event, build, url.href, file) : file;
     if (request.destination === "document") {
       await new Promise((resolve) => setTimeout(resolve, pageDelay));
       // WebKit can also lose a file on its way to the new process, so send its contents.

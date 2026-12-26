@@ -51,3 +51,43 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
     "guestAgent",
   );
 });
+
+test("boots an edited page after an upgrade replaced its assets", async ({ page }) => {
+  await page.goto("/");
+  // Replaces the installed files, as an upgrade does.
+  const install = (files) =>
+    page.evaluate(async (files) => {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry("boot", { recursive: true }).catch(() => {});
+      for (const [path, text] of Object.entries(files)) {
+        let directory = await root.getDirectoryHandle("boot", { create: true });
+        const names = path.split("/");
+        const name = names.pop();
+        for (const part of names)
+          directory = await directory.getDirectoryHandle(part, { create: true });
+        const file = await directory.getFileHandle(name, { create: true });
+        const writer = await file.createWritable();
+        await writer.write(text);
+        await writer.close();
+      }
+    }, files);
+  const assets = (version) => ({
+    [`static/${version}/dist/boot.js`]: `
+      const kernel = await fetch(new URL("../vmlinux.wasm", import.meta.url));
+      document.body.dataset.booted = await kernel.text();`,
+    [`static/${version}/vmlinux.wasm`]: version,
+  });
+  const index =
+    '<!doctype html><body>edited<script type="module" src="./static/v1/dist/boot.js"></script>';
+
+  await install({ "index.html": index, ...assets("v1") });
+  await page.evaluate(() => navigator.serviceWorker.register("/service-worker.js", { scope: "/" }));
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-booted", "v1");
+
+  await install({ "index.html": index, ...assets("v2") });
+  await page.reload();
+  await expect(page.locator("body")).toHaveText("edited");
+  await expect(page.locator("body")).toHaveAttribute("data-booted", "v1");
+});
