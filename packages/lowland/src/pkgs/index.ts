@@ -25,6 +25,7 @@ export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
 export { default as imagemagick } from "./imagemagick/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
+export { default as lame } from "./lame/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as libjpegTurbo } from "./libjpeg-turbo/recipe.ts";
 export { default as libpng } from "./libpng/recipe.ts";
