@@ -1,6 +1,7 @@
 # What packages/lowland/src/pkgs builds everything else with, as one EROFS image
-# each: Clang with musl and libc++, and BusyBox. `node scripts/seed.ts` builds
-# them and checks them against the ones the recipes ask for.
+# each: Clang with musl and libc++, and BusyBox. `node
+# packages/lowland/ci/packages.ts seed` checks them against the ones the recipes
+# ask for.
 {
   busybox,
   clang,

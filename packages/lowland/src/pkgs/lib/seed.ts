@@ -41,7 +41,9 @@ export const seeds = {
  * The bootstrap seed: Clang with a musl and libc++ sysroot, and BusyBox, built
  * once with Nix. Every other tool is a recipe. To supply the seed locally, run
  * `nix build .#build-seed` and `node packages/lowland/ci/packages.ts seed result`
- * in the repo. The images must match the pinned digests.
+ * in the repo. The images must match the pinned digests. They go in
+ * diskStore()'s default directory, which `lowland build` only uses if given
+ * `--store ~/.cache/lowland/build`.
  */
 export const seed: Artifact = /* @__PURE__ */ union(seeds.clang, seeds.busybox, links);
 
