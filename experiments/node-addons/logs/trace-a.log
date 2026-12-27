@@ -1,0 +1,72 @@
+### @swc/core  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./swc.wasi.cjs
+  MISS @swc/core-wasm32-wasi
+        throw new Error("Failed to load native binding", { cause: loadErrors });
+Error: Failed to load native binding
+    Error: Unsupported architecture on Linux: wasm32
+Node.js v26.15.1
+  14 s
+### esbuild  install exit 1
+npm error /tmp/102/node_modules/esbuild/install.js:79
+npm error     throw new Error(`Unsupported platform: ${platformKey}`);
+npm error           ^
+  platform packages: 
+  load exit 1
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module 'esbuild'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  7 s
+### sharp  install exit 0
+  platform packages: @img/sharp-webcontainers-wasm32 
+  load exit 1
+  MISS ../src/build/Release/sharp-linuxmusl-wasm32-0.35.6.node
+  MISS ../src/build/Release/sharp-wasm32-0.35.6.node
+  throw new Error(help.join("\n"));
+Error: Could not load the "sharp" module using the linuxmusl-wasm32 runtime
+WebAssembly is not defined
+- Manually install libvips >= 8.18.8
+  9 s
+### @parcel/watcher  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./build/Debug/watcher.node
+  MISS ./build/Release/watcher.node
+  MISS @parcel/watcher-linux-wasm32-musl
+      throw new Error(
+Error: No prebuild or local build of @parcel/watcher found. Tried @parcel/watcher-linux-wasm32-musl. Please ensure it is installed (don't use --no-optional when installing with npm). Otherwi
+Node.js v26.15.1
+  5 s
+### better-sqlite3  install exit 0
+  platform packages: 
+  load exit 1
+  MISS /tmp/238/node_modules/better-sqlite3/build/Release/better_sqlite3.node
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module '/tmp/238/node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  6 s
+### bcrypt  install exit 1
+npm error gyp ERR! find Python 
+npm error gyp ERR! find Python --python was not set on the command line
+npm error gyp ERR! find Python Python is not set from environment variable PYTHON
+  platform packages: 
+  load exit 1
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module 'bcrypt'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  4 s
+### bufferutil  install exit 1
+npm error gyp ERR! find Python 
+npm error gyp ERR! find Python --python was not set on the command line
+npm error gyp ERR! find Python Python is not set from environment variable PYTHON
+  platform packages: 
+  load exit 1
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module 'bufferutil'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  3 s

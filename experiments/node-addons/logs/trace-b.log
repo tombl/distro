@@ -1,0 +1,57 @@
+### @tailwindcss/oxide  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./tailwindcss-oxide.wasi.cjs
+    throw error
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  cause: Error: Unsupported architecture on Linux: wasm32
+Node.js v26.15.1
+  11 s
+### @biomejs/biome  install exit 0
+  platform packages: 
+  load exit 1
+  10 s
+### oxlint  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./oxlint.wasi.cjs
+  MISS @oxlint/binding-wasm32-wasi
+  MISS @oxlint/binding-wasm32-wasi/package.json
+		let error = /* @__PURE__ */ Error("Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after remov
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  cause: Error: Cannot find module '@oxlint/binding-wasm32-wasi'
+    cause: Error: Cannot find module './oxlint.wasi.cjs'
+  7 s
+### turbo  install exit 0
+  platform packages: 
+  load exit 1
+Turborepo supports your platform, but does not support your processor architecture.
+  6 s
+### typescript  install exit 0
+  platform packages: 
+  load exit 1
+            throw new Error("Unable to resolve " + platformPackageName + ". Either your platform is unsupported, or you are missing the package on disk.");
+Error: Unable to resolve @typescript/typescript-linux-wasm32. Either your platform is unsupported, or you are missing the package on disk.
+Node.js v26.15.1
+  12 s
+### @napi-rs/canvas  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./skia.wasi.cjs
+  MISS @napi-rs/canvas-wasm32-wasi
+    throw new Error(
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  [cause]: Error: Unsupported architecture on Linux: wasm32
+Node.js v26.15.1
+  11 s
+### node-pty  install exit 1
+npm error [32m> Checking prebuilds...[0m
+npm error [33m> Rebuilding because directory /tmp/267/node_modules/node-pty/prebuilds/linux-wasm32 does not exist[0m
+npm error gyp ERR! find Python 
+  platform packages: 
+  load exit 1
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module 'node-pty'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  7 s

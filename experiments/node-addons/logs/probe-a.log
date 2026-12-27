@@ -1,0 +1,22 @@
+### @swc/core  install exit 0
+  platform packages: 
+  load exit 1
+    Error: @swc/core-linux-wasm32-musl has no build for @swc/core 1.16.32 on linux/wasm32. There are builds for 0.0.0.
+@swc/core-linux-wasm32-musl has no build for @swc/core 1.16.32 on linux/wasm32. There are builds for 0.0.0.
+Error: Failed to load native binding
+  19 s
+### esbuild  install exit 1
+npm error @esbuild/linux-wasm32 has no build for esbuild 0.28.2 on linux/wasm32. There are builds for 0.0.0.
+npm error [esbuild] Failed to find package "@esbuild/linux-wasm32" on the file system
+npm error
+  platform packages: 
+  load exit 1
+/hook/ports.cjs:54
+Error: Cannot find module 'esbuild'
+  12 s
+### @parcel/watcher  install exit 0
+  platform packages: 
+  load exit 1
+@parcel/watcher-linux-wasm32-musl has no build for @parcel/watcher 2.6.0 on linux/wasm32. There are builds for 0.0.0.
+Error: No prebuild or local build of @parcel/watcher found. Tried @parcel/watcher-linux-wasm32-musl. Please ensure it is installed (don't use --no-optional when installing with npm). Otherwi
+  9 s

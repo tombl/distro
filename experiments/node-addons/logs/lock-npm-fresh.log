@@ -1,0 +1,12 @@
+== npm-fresh exit 0 in 36 s
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+before: 
+after:  3c44ef56bb192cf7ed861a0fbc82012d56ae3a7681ee56b8382f31518a86c8b9  package-lock.json
+installed for platforms: @rolldown/binding-wasm32-wasi 
+Error: Cannot find module '../lightningcss.linux-wasm32-musl.node'
+- /root/npm-fresh/node_modules/lightningcss/node/index.js
+    at Object.<anonymous> (/root/npm-fresh/node_modules/lightningcss/node/index.js:20:12)
+    '/root/npm-fresh/node_modules/lightningcss/node/index.js',

@@ -1,0 +1,21 @@
+### @node-rs/argon2  install exit 0
+  platform packages: 
+  load exit 1
+      cause: Error: @node-rs/argon2-linux-wasm32-musl has no build for @node-rs/argon2 2.2.2 on linux/wasm32. There are builds for 0.0.0.
+@node-rs/argon2-linux-wasm32-musl has no build for @node-rs/argon2 2.2.2 on linux/wasm32. There are builds for 0.0.0.
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  11 s
+### @resvg/resvg-js  install exit 0
+  platform packages: 
+  load exit 1
+/hook/ports.cjs:68
+@resvg/resvg-js-linux-wasm32-musl has no build for @resvg/resvg-js 2.6.2 on linux/wasm32. There are builds for 0.0.0.
+Error: @resvg/resvg-js-linux-wasm32-musl has no build for @resvg/resvg-js 2.6.2 on linux/wasm32. There are builds for 0.0.0.
+  9 s
+### @rspack/core  install exit 0
+  platform packages: @rspack/binding-wasm32-wasi 
+  load exit 1
+    Error: @rspack/binding-linux-wasm32-musl has no build for @rspack/binding 2.3.7 on linux/wasm32. There are builds for 0.0.0.
+@rspack/binding-linux-wasm32-musl has no build for @rspack/binding 2.3.7 on linux/wasm32. There are builds for 0.0.0.
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  26 s

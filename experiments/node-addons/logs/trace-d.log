@@ -1,0 +1,46 @@
+### @rspack/core  install exit 0
+  platform packages: @rspack/binding-wasm32-wasi 
+  load exit 1
+  MISS ./rspack.wasi.cjs
+    throw new Error(
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+Unsupported architecture on Linux: wasm32
+    Error: Unsupported architecture on Linux: wasm32
+  12 s
+### sass-embedded  install exit 0
+  platform packages: sass-embedded-all-unknown 
+  load exit 0
+  MISS sass-embedded-linux-wasm32/dart-sass/sass
+  MISS sass-embedded-linux-wasm32/dart-sass/src/dart
+Warning: Failed to detect linux-musl, fallback to linux-gnu: /usr/bin/node is not an ELF file.
+2.3.0 compiled with dart2js 3.14.4
+  28 s
+### workerd  install exit 1
+npm error /tmp/133/node_modules/workerd/install.js:44
+npm error     throw new Error(`Unsupported platform: ${platformKey}`);
+npm error           ^
+  platform packages: 
+  4 s
+### sqlite3  install exit 1
+npm error gyp ERR! find Python 
+npm error gyp ERR! find Python --python was not set on the command line
+npm error gyp ERR! find Python Python is not set from environment variable PYTHON
+  platform packages: 
+  19 s
+### keytar  install exit 1
+npm error > keytar@7.9.0 build
+npm error > node-gyp rebuild
+npm error gyp ERR! find Python 
+  platform packages: 
+  5 s
+### canvas  install exit 1
+npm error gyp ERR! find Python 
+npm error gyp ERR! find Python --python was not set on the command line
+npm error gyp ERR! find Python Python is not set from environment variable PYTHON
+  platform packages: 
+  3 s
+### @prisma/engines  install exit 0
+  platform packages: 
+  load exit 0
+  15 s
+TIMEOUT

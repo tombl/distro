@@ -1,0 +1,1 @@
+cd /root; mkdir app; cd app; tar xzf /t/copied.tgz; ls node_modules/.pnpm | grep -E "lightningcss|binding"; node_modules/.bin/vite build 2>&1 | grep -E "assets/index|built|rror" | head -5; echo "exit"; sha256sum pnpm-lock.yaml | cut -c1-12

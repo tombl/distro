@@ -1,0 +1,61 @@
+### rolldown  install exit 0
+  platform packages: @rolldown/binding-wasm32-wasi 
+  load exit 0
+rolldown v1.6.0
+  17 s
+### rollup  install exit 0
+  platform packages: 
+  load exit 1
+	throw new Error(
+Error: Your current platform "linux" and architecture "wasm32" combination is not yet supported by the native Rollup build. Please use the WASM build "@rollup/wasm-node" instead.
+Node.js v26.15.1
+  23 s
+### @node-rs/argon2  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./argon2.wasi.cjs
+  MISS @node-rs/argon2-wasm32-wasi
+  MISS @node-rs/argon2-wasm32-wasi/package.json
+    throw error
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  cause: Error: Cannot find module '@node-rs/argon2-wasm32-wasi'
+    cause: Error: Cannot find module './argon2.wasi.cjs'
+  14 s
+### oxc-parser  install exit 0
+  platform packages: 
+  load exit 1
+  MISS ./parser.wasi.cjs
+  MISS ./parser.wasip1.cjs
+  MISS @oxc-parser/binding-wasm32-wasi
+  MISS @oxc-parser/binding-wasm32-wasi/package.json
+  MISS @oxc-parser/binding-wasm32-wasip1
+  MISS @oxc-parser/binding-wasm32-wasip1/package.json
+    const error = new Error(
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  cause: Error: Cannot find module '@oxc-parser/binding-wasm32-wasip1'
+    cause: Error: Cannot find module '@oxc-parser/binding-wasm32-wasi'
+  12 s
+### @resvg/resvg-js  install exit 0
+  platform packages: 
+  load exit 1
+"use strict";const{existsSync,readFileSync}=require("fs"),{join}=require("path"),{platform,arch}=process;let nativeBinding=null,localFileExisted=!1,loadError=null;function isMusl(){if(!proce
+Error: Unsupported architecture on Linux: wasm32
+Node.js v26.15.1
+  9 s
+### lmdb  install exit 1
+npm error /tmp/231/node_modules/node-gyp-build-optional-packages/node-gyp-build.js:85
+npm error   throw new Error(errMessage)
+npm error   ^
+  platform packages: 
+  load exit 1
+M._resolveFilename = function (id, parent, ...a) { try { return r.call(this, id, parent, ...a); } catch (e) { if (e.code === "MODULE_NOT_FOUND" && /node_modules/.test(parent?.filename ?? "")) console.log("  MISS " + id); throw e; } };
+Error: Cannot find module 'lmdb'
+  code: 'MODULE_NOT_FOUND',
+Node.js v26.15.1
+  18 s
+### fsevents  install exit 1
+npm error notsup Unsupported platform for fsevents@2.3.3: wanted {"os":"darwin"} (current: {"os":"linux"})
+npm error notsup Valid os:  darwin
+npm error notsup Actual os: linux
+  platform packages: 
+  2 s

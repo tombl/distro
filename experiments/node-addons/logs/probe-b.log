@@ -1,0 +1,26 @@
+### @tailwindcss/oxide  install exit 0
+  platform packages: 
+  load exit 1
+  cause: Error: @tailwindcss/oxide-linux-wasm32-musl has no build for @tailwindcss/oxide 4.3.5 on linux/wasm32. There are builds for 0.0.0.
+@tailwindcss/oxide-linux-wasm32-musl has no build for @tailwindcss/oxide 4.3.5 on linux/wasm32. There are builds for 0.0.0.
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  16 s
+### @biomejs/biome  install exit 0
+  platform packages: 
+  load exit 1
+/hook/ports.cjs:68
+@biomejs/cli-linux-wasm32 has no build for @biomejs/biome 2.6.12 on linux/wasm32. There are builds for 0.0.0.
+Error: @biomejs/cli-linux-wasm32 has no build for @biomejs/biome 2.6.12 on linux/wasm32. There are builds for 0.0.0.
+  7 s
+### @napi-rs/canvas  install exit 0
+  platform packages: 
+  load exit 1
+  [cause]: Error: @napi-rs/canvas-linux-wasm32-musl has no build for @napi-rs/canvas 1.2.1 on linux/wasm32. There are builds for 0.0.0.
+@napi-rs/canvas-linux-wasm32-musl has no build for @napi-rs/canvas 1.2.1 on linux/wasm32. There are builds for 0.0.0.
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and
+  10 s
+### @vscode/ripgrep  install exit 0
+  platform packages: 
+  load exit 0
+ok /usr/lib/node/@vscode/ripgrep-linux-wasm32/1.18.0/bin/rg ripgrep 15.2.0
+  6 s

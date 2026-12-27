@@ -1,0 +1,12 @@
+added 25 packages in 5s
+@@ npm ci exit=0 6.0 s
+(node:69) ExperimentalWarning: WASI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+file:///root/app/node_modules/rolldown/dist/shared/binding-C8KwUxBc.mjs:691
+			const error = /* @__PURE__ */ new Error("Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.");
+			                              ^
+
+Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+    at file:///root/app/node_modules/rolldown/dist/shared/binding-C8KwUxBc.mjs:691:34
+cut: standard output: Broken pipe
+3c44ef56bb19

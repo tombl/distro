@@ -1,0 +1,7 @@
+{
+  "name": "lightningcss-linux-wasm32-musl",
+  "version": "0.0.0",
+  "description": "Lightning CSS for Lowland, one folder for each version",
+  "license": "MPL-2.0",
+  "main": "index.js"
+}
