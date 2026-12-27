@@ -36,6 +36,47 @@ assert.throws(() => sum(0, 65540), WebAssembly.RuntimeError);
 memory.grow(1);
 assert.equal(sum(65536, 65540), 0);
 
+// Many values, of which few are live at once. A hundred times, this function
+// loads 600 words and may then leave for a block after all of the loads, which
+// adds these up. A local for each word would be more than hosts accept.
+{
+  const sections = [];
+  const leb = (n) => (n < 128 ? [n] : [(n & 127) | 128, ...leb(n >>> 7)]);
+  const section = (id, bytes) => sections.push([id, ...leb(bytes.length), ...bytes]);
+  const times = 100;
+  const count = 600;
+  const body = [1, ...leb(count), 0x7f]; // (local i32 ...)
+  for (let i = 0; i < times; i++) body.push(0x02, 0x40); // block
+  for (let i = 0; i < times; i++) {
+    for (let j = 0; j < count; j++) {
+      // (local.set (1 + j) (i32.load offset=... (i32.const 0)))
+      body.push(0x41, 0, 0x28, 2, ...leb(4 * (i * count + j)), 0x21, ...leb(1 + j));
+    }
+    body.push(0x20, 0, 0x41, ...leb(i), 0x46, 0x0d, ...leb(i)); // (br_if $i (i32.eq ...))
+  }
+  body.push(0x41, 0, 0x0f); // (return (i32.const 0))
+  for (let i = 0; i < times; i++) {
+    body.push(0x0b, 0x41, 0); // end, (i32.const 0)
+    for (let j = 0; j < count; j++) body.push(0x20, ...leb(1 + j), 0x6a); // i32.add
+    body.push(0x0f); // return
+  }
+  body.push(0x00, 0x0b);
+  section(1, [1, 0x60, 1, 0x7f, 1, 0x7f]);
+  section(3, [1, 0]);
+  section(5, [1, 0, 4]);
+  section(7, [2, 1, 0x66, 0, 0, 1, 0x6d, 2, 0]);
+  section(10, [1, ...leb(body.length), ...body]);
+  const bytes = Uint8Array.from([[0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], ...sections].flat());
+  const { f, m } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+  const words = new Int32Array(m.buffer).map((_, i) => i * i);
+  new Int32Array(m.buffer).set(words);
+  for (const i of [0, 40, 63]) {
+    const wanted = words.slice(i * count, (i + 1) * count).reduce((a, b) => (a + b) | 0, 0);
+    assert.equal(f(i), wanted);
+  }
+  assert.equal(f(63 + times), 0);
+}
+
 // (module
 //   (func (export "i32_f32_s") (param f32) (result i32) (i32.trunc_f32_s (local.get 0)))
 //   (func (export "i32_f32_u") (param f32) (result i32) (i32.trunc_f32_u (local.get 0)))

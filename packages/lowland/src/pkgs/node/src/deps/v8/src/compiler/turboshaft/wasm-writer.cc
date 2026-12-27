@@ -13,7 +13,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <queue>
 #include <set>
 #include <string>
 #include <vector>
@@ -228,6 +227,7 @@ class WasmWriter {
     if (!failed_) FindFolds();
     if (!failed_) ComputeLiveness();
     if (!failed_) AssignLocals();
+    if (!failed_ && v8_flags.turbo_verify_allocation) VerifyLocals();
     if (!failed_) LayOutFrame();
     if (!failed_) {
       EmitPrologue();
@@ -254,10 +254,8 @@ class WasmWriter {
   struct Variable {
     RegisterRepresentation rep;
     uint32_t local;  // Several variables can have the same one.
-    int tagged;      // The index among the tagged ones, or -1.
   };
   static constexpr uint32_t kNoLocal = ~0u;
-  using Set = std::vector<uint64_t>;
 
   void Fail(const std::string& why) {
     if (!failed_) why_ = why;
@@ -359,9 +357,6 @@ class WasmWriter {
       for (const Operation& op : graph_.operations(block)) {
         auto reps = Outputs(op);
         for (size_t i = 0; i < reps.size(); ++i) {
-          int tagged = reps[i] == RegisterRepresentation::Tagged()
-                           ? tagged_count_++
-                           : -1;
           if (i == 0) {
             first_variable_[graph_.Index(op).id()] =
                 static_cast<int>(variables_.size());
@@ -374,7 +369,7 @@ class WasmWriter {
               reps[i] != RegisterRepresentation::Simd128()) {
             return Fail(std::string("representation of ") + op.ToString());
           }
-          variables_.push_back({reps[i], kNoLocal, tagged});
+          variables_.push_back({reps[i], kNoLocal});
         }
       }
     }
@@ -513,214 +508,259 @@ class WasmWriter {
       f(v);
     }
   }
-  // Only of tagged variables, which have to be in the frame during calls.
-  void Use(OpIndex input, Set* live) const {
-    ForEachVariable(input, [&](int v) {
-      if (variables_[v].tagged >= 0) Add(live, variables_[v].tagged);
-    });
+  // Whether an operation is written where it is, and so reads its inputs there.
+  bool IsWritten(const Operation& op) const {
+    return !folded_[graph_.Index(op).id()] && !op.Is<FrameStateOp>() &&
+           !op.Is<CheckExceptionOp>() && !IsAlias(op) && !IsUnused(op);
   }
-  static void Add(Set* set, int i) {
-    (*set)[i / 64] |= uint64_t{1} << (i % 64);
+  template <typename F>
+  void ForEachInputVariable(const Operation& op, const F& f) const {
+    for (OpIndex input : op.inputs()) ForEachVariable(input, f);
   }
-  static bool Has(const Set& set, int i) { return set[i / 64] >> (i % 64) & 1; }
-
-  void Transfer(const Operation& op, Set* live) const {
-    uint32_t id = graph_.Index(op).id();
-    if (folded_[id] || op.Is<PhiOp>() || op.Is<FrameStateOp>() || IsAlias(op) ||
-        op.Is<CheckExceptionOp>() || IsUnused(op)) {
-      if (op.Is<PhiOp>()) Kill(op, live);
-      return;
-    }
-    Kill(op, live);
-    for (OpIndex i : op.inputs()) Use(i, live);
-  }
-  void Kill(const Operation& op, Set* live) const {
+  template <typename F>
+  void ForEachOutputVariable(const Operation& op, const F& f) {
     int first = first_variable_[graph_.Index(op).id()];
     if (first < 0) return;
-    int count = op.Is<CallOp>()
-                    ? static_cast<int>(op.Cast<CallOp>().results_rep().size())
-                    : static_cast<int>(op.outputs_rep().size());
-    for (int i = first; i < first + count; ++i) {
-      int t = variables_[i].tagged;
-      if (t >= 0) (*live)[t / 64] &= ~(uint64_t{1} << (t % 64));
+    for (size_t i = 0; i < Outputs(op).size(); ++i) {
+      f(first + static_cast<int>(i));
     }
   }
-
-  void LiveOut(const Block& block, const Set& live_in, Set* live) const {
-    std::fill(live->begin(), live->end(), 0);
-    for (const Block* s : SuccessorBlocks(block, graph_)) {
-      const uint64_t* in = &live_in[s->index().id() * live->size()];
-      for (uint64_t& word : *live) word |= *in++;
-      int predecessor = s->GetPredecessorIndex(&block);
-      for (const Operation& op : graph_.operations(*s)) {
-        if (const PhiOp* phi = op.TryCast<PhiOp>()) {
-          if (!IsUnused(op)) Use(phi->input(predecessor), live);
-        }
-      }
+  // Phis are set together at the end of each predecessor, after reading all
+  // their inputs.
+  template <typename F>
+  void ForEachPhi(const Block& block, const F& f) const {
+    for (const Operation& op : graph_.operations(block)) {
+      const PhiOp* phi = op.TryCast<PhiOp>();
+      if (phi && !IsUnused(op)) f(*phi, first_variable_[graph_.Index(op).id()]);
     }
   }
+  bool IsTagged(int v) const {
+    return variables_[v].rep == RegisterRepresentation::Tagged();
+  }
 
+  // Finds the variables that are live at the start of each block. One is live
+  // from each of its uses back to its definition, which dominates them.
   void ComputeLiveness() {
-    Set live(tagged_count_ / 64 + 1), after, state;
-    Set live_in(graph_.block_count() * live.size());  // Of all blocks.
-    std::vector<int> tagged_variable;
-    for (size_t i = 0; i < variables_.size(); ++i) {
-      if (variables_[i].tagged >= 0) {
-        tagged_variable.push_back(static_cast<int>(i));
+    std::vector<int> definition(variables_.size(), -1);
+    std::vector<std::vector<int>> used_in(variables_.size());
+    auto use = [&](OpIndex input, int block) {
+      ForEachVariable(input, [&](int v) {
+        std::vector<int>& blocks = used_in[v];
+        if (blocks.empty() || blocks.back() != block) blocks.push_back(block);
+      });
+    };
+    for (const Block& block : graph_.blocks()) {
+      const int id = block.index().id();
+      for (const Operation& op : graph_.operations(block)) {
+        // The prologue sets those of on-stack replacement.
+        if (!IsWritten(op) || op.Is<OsrValueOp>()) continue;
+        ForEachOutputVariable(op, [&](int v) { definition[v] = id; });
+        if (const PhiOp* phi = op.TryCast<PhiOp>()) {
+          int i = 0;
+          for (const Block* p : block.Predecessors()) {
+            use(phi->input(i++), p->index().id());
+          }
+        } else {
+          for (OpIndex input : op.inputs()) use(input, id);
+        }
       }
     }
-    for (bool changed = true, last = false; changed || !last;) {
-      last = !changed;
-      changed = false;
-      for (int b = static_cast<int>(graph_.block_count()) - 1; b >= 0; --b) {
-        const Block& block = graph_.Get(BlockIndex(b));
-        LiveOut(block, live_in, &live);
-        for (const Operation& op : base::Reversed(graph_.operations(block))) {
-          // Once nothing changes any more, note what each call has to spill.
-          if (last && op.Is<CallOp>()) {
-            const CallOp& call = op.Cast<CallOp>();
-            after = live;
-            Kill(call, &after);
-            std::vector<int>& reload = reloads_[&op];
-            for (int t = 0; t < tagged_count_; ++t) {
-              if (Has(after, t)) reload.push_back(tagged_variable[t]);
-            }
-            state.assign(live.size(), 0);
-            if (call.HasFrameState()) {
-              Use(call.frame_state().value(), &state);
-            }
-            std::vector<int>& extra = spill_only_[&op];
-            for (int t = 0; t < tagged_count_; ++t) {
-              if (Has(state, t) && !Has(after, t)) {
-                extra.push_back(tagged_variable[t]);
-              }
-            }
-          }
-          Transfer(op, &live);
-        }
-        auto in = live_in.begin() + b * live.size();
-        if (!std::equal(live.begin(), live.end(), in)) {
-          std::copy(live.begin(), live.end(), in);
-          changed = true;
+    live_in_.resize(graph_.block_count());
+    std::vector<int> reached(graph_.block_count(), -1), work;
+    for (int v = 0; v < static_cast<int>(variables_.size()); ++v) {
+      auto visit = [&](int block) {
+        if (block == definition[v] || reached[block] == v) return;
+        reached[block] = v;
+        live_in_[block].push_back(v);
+        work.push_back(block);
+      };
+      for (int block : used_in[v]) visit(block);
+      while (!work.empty()) {
+        const Block& block = graph_.Get(BlockIndex(work.back()));
+        work.pop_back();
+        for (const Block* p : block.PredecessorsIterable()) {
+          visit(p->index().id());
         }
       }
+    }
+  }
+  template <typename F>
+  void ForEachLiveOut(const Block& block, const F& f) const {
+    for (const Block* s : SuccessorBlocks(block, graph_)) {
+      for (int v : live_in_[s->index().id()]) f(v);
+      int predecessor = s->GetPredecessorIndex(&block);
+      ForEachPhi(*s, [&](const PhiOp& phi, int) {
+        ForEachVariable(phi.input(predecessor), f);
+      });
     }
   }
 
   // --- Locals ----------------------------------------------------------------
 
   // Engines take time and memory for every local at every merge, so variables
-  // that aren't live at the same time share them, as in a linear scan register
-  // allocator. A range goes from the definition to the last use in the order of
-  // the blocks, or to the end of the last loop around that use that doesn't
-  // contain the definition: every block of a loop is between its header and its
-  // back edge.
+  // share them unless one is live where the other is defined. Definitions
+  // dominate uses, and dominators come first. So all that is live when a
+  // variable gets its local has one already, and there are no more locals of a
+  // type than variables of it that are live at once.
   void AssignLocals() {
-    struct Range {
-      int start, end = -1;
-      int hint = -1;  // A variable whose local would save a copy.
+    std::map<ValueTypeCode, std::vector<uint32_t>> locals;
+    std::vector<int> holder;  // The variable in each local, or -1.
+    std::vector<int> hints(variables_.size(), -1);  // Would save a copy.
+    auto define = [&](int v) {
+      ValueType type = TypeOf(variables_[v].rep);
+      uint32_t local = hints[v] < 0 ? kNoLocal : variables_[hints[v]].local;
+      if (local == kNoLocal || holder[local] >= 0) {
+        std::vector<uint32_t>& all = locals[type.value_type_code()];
+        auto free = std::find_if(all.begin(), all.end(),
+                                 [&](uint32_t l) { return holder[l] < 0; });
+        if (free == all.end()) free = all.insert(free, out_->AddLocal(type));
+        local = *free;
+        if (local >= holder.size()) holder.resize(local + 1, -1);
+      }
+      variables_[v].local = local;
+      holder[local] = v;
     };
-    std::vector<Range> ranges(variables_.size());
-    std::vector<int> block_end(graph_.block_count());
-    std::vector<std::pair<int, int>> loops;
+
+    for (const Block& block : graph_.blocks()) {
+      for (const Operation& op : graph_.operations(block)) {
+        if (op.Is<OsrValueOp>()) ForEachOutputVariable(op, define);
+      }
+    }
+    // The position of the last use of each variable in the current block.
+    std::vector<int> last_use(variables_.size(), -1);
     int position = 0;
     for (const Block& block : graph_.blocks()) {
-      position += 2 * block.OpCountUpperBound() + 2;
-      block_end[block.index().id()] = position;
-    }
-    auto use = [&](OpIndex input, int at) {
-      ForEachVariable(
-          input, [&](int v) { ranges[v].end = std::max(ranges[v].end, at); });
-    };
-    position = 0;
-    for (const Block& block : graph_.blocks()) {
-      const int start = position;
-      const int end = block_end[block.index().id()];
-      if (block.IsLoop()) {
-        int back = block_end[block.LastPredecessor()->index().id()];
-        if (back >= end) loops.push_back({start, back});
-      }
+      int end = position;
       for (const Operation& op : graph_.operations(block)) {
-        position += 2;
-        uint32_t id = graph_.Index(op).id();
-        if (folded_[id] || op.Is<FrameStateOp>() || IsAlias(op) ||
-            op.Is<CheckExceptionOp>() || IsUnused(op)) {
-          continue;
-        }
-        int defined = position;
-        if (const PhiOp* phi = op.TryCast<PhiOp>()) {
-          // Phis are set together at the end of each predecessor, after reading
-          // all their inputs.
-          defined = start;
-          int v = first_variable_[id];
-          int i = 0;
-          for (const Block* predecessor : block.Predecessors()) {
-            OpIndex input = phi->input(i++);
-            use(input, block_end[predecessor->index().id()] - 1);
-            int from = VariableOf(input);
-            if (from < 0) continue;
-            if (IsBackedge(*predecessor, block)) {
-              ranges[from].hint = v;
-            } else {
-              ranges[v].hint = from;
-            }
+        ++end;
+        if (!IsWritten(op) || op.Is<PhiOp>()) continue;
+        ForEachInputVariable(op, [&](int v) { last_use[v] = end; });
+      }
+      ++end;
+      ForEachLiveOut(block, [&](int v) { last_use[v] = end; });
+
+      std::fill(holder.begin(), holder.end(), -1);
+      for (int v : live_in_[block.index().id()]) {
+        holder[variables_[v].local] = v;
+      }
+      ForEachPhi(block, [&](const PhiOp& phi, int v) {
+        int i = 0;
+        for (const Block* predecessor : block.Predecessors()) {
+          int from = VariableOf(phi.input(i++));
+          if (from < 0) continue;
+          if (IsBackedge(*predecessor, block)) {
+            hints[from] = v;
+          } else {
+            hints[v] = from;
           }
-        } else {
-          // Only these read all their inputs before they set their output.
-          if (IsPure(op)) ++defined;
-          if (op.Is<OsrValueOp>()) defined = 0;
-          for (OpIndex input : op.inputs()) use(input, position);
         }
-        if (first_variable_[id] < 0) continue;
-        size_t outputs = Outputs(op).size();
-        for (size_t i = 0; i < outputs; ++i) {
-          Range& range = ranges[first_variable_[id] + i];
-          range.start = defined;
-          range.end = std::max(range.end, defined);
+        define(v);
+      });
+      for (const Operation& op : graph_.operations(block)) {
+        ++position;
+        if (!IsWritten(op) || op.Is<PhiOp>() || op.Is<OsrValueOp>()) continue;
+        auto release = [&](int v) {
+          if (last_use[v] <= position) holder[variables_[v].local] = -1;
+        };
+        // Only these read all their inputs before they set their output.
+        if (IsPure(op)) ForEachInputVariable(op, release);
+        ForEachOutputVariable(op, define);
+        if (!IsPure(op)) ForEachInputVariable(op, release);
+        ForEachOutputVariable(op, release);
+        if (const CallOp* call = op.TryCast<CallOp>()) {
+          FindSpills(*call, holder);
         }
       }
       position = end;
     }
+  }
 
-    std::vector<int> order;
-    for (size_t v = 0; v < ranges.size(); ++v) {
-      Range& range = ranges[v];
-      if (range.end < 0) continue;  // Folded or unused.
-      order.push_back(static_cast<int>(v));
-      auto loop = std::upper_bound(loops.begin(), loops.end(),
-                                   std::pair<int, int>{range.start, kMaxInt});
-      for (; loop != loops.end() && loop->first <= range.end; ++loop) {
-        range.end = std::max(range.end, loop->second);
+  // Tagged variables have to be in the frame during calls: those that are live
+  // afterwards, and those that only the deoptimizer reads.
+  void FindSpills(const CallOp& call, const std::vector<int>& holder) {
+    int first = first_variable_[graph_.Index(call).id()];
+    int end = first + static_cast<int>(call.results_rep().size());
+    std::vector<int>& reload = reloads_[&call];
+    for (int v : holder) {
+      if (v >= 0 && IsTagged(v) && (v < first || v >= end)) reload.push_back(v);
+    }
+    if (!call.HasFrameState()) return;
+    std::set<int> extra;
+    ForEachVariable(call.frame_state().value(), [&](int v) {
+      if (IsTagged(v) && holder[variables_[v].local] != v) extra.insert(v);
+    });
+    spill_only_[&call].assign(extra.begin(), extra.end());
+  }
+
+  // Follows which variable each local holds, without looking at what is live,
+  // and checks that this is the one that every use wants.
+  void VerifyLocals() {
+    using State = std::vector<int>;
+    std::vector<State> states(graph_.block_count());
+    auto local = [&](int v) { return variables_[v].local; };
+    size_t locals = 0;
+    for (const Variable& v : variables_) {
+      if (v.local != kNoLocal) locals = std::max<size_t>(locals, v.local + 1);
+    }
+    states[0].resize(locals, -1);
+    for (const Block& block : graph_.blocks()) {
+      for (const Operation& op : graph_.operations(block)) {
+        if (!op.Is<OsrValueOp>()) continue;
+        ForEachOutputVariable(op, [&](int v) { states[0][local(v)] = v; });
       }
     }
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
-      return ranges[a].start < ranges[b].start;
-    });
-    using Active = std::pair<int, int>;  // The end and the variable.
-    std::priority_queue<Active, std::vector<Active>, std::greater<Active>>
-        active;
-    std::map<ValueTypeCode, std::vector<uint32_t>> free;
-    for (int v : order) {
-      while (!active.empty() && active.top().first < ranges[v].start) {
-        const Variable& done = variables_[active.top().second];
-        free[TypeOf(done.rep).value_type_code()].push_back(done.local);
-        active.pop();
-      }
-      ValueType type = TypeOf(variables_[v].rep);
-      std::vector<uint32_t>& locals = free[type.value_type_code()];
-      if (locals.empty()) {
-        variables_[v].local = out_->AddLocal(type);
-      } else {
-        auto local = locals.end() - 1;
-        if (ranges[v].hint >= 0) {
-          auto hinted = std::find(locals.begin(), locals.end(),
-                                  variables_[ranges[v].hint].local);
-          if (hinted != locals.end()) local = hinted;
+    for (bool changed = true, last = false; !last;) {
+      last = !changed;
+      changed = false;
+      for (const Block& block : graph_.blocks()) {
+        State state = states[block.index().id()];
+        if (state.empty()) continue;  // Not reached yet.
+        auto read = [&](int v) { CHECK(!last || state[local(v)] == v); };
+        for (const Operation& op : graph_.operations(block)) {
+          if (!IsWritten(op) || op.Is<PhiOp>() || op.Is<OsrValueOp>()) continue;
+          ForEachInputVariable(op, read);
+          const CallOp* call = op.TryCast<CallOp>();
+          if (call && !IsPlainC(call->descriptor->descriptor)) {
+            // The garbage collector may move what isn't reloaded.
+            const std::vector<int>& reload = reloads_[call];
+            for (int& v : state) {
+              if (v >= 0 && IsTagged(v) &&
+                  std::find(reload.begin(), reload.end(), v) == reload.end()) {
+                v = -1;
+              }
+            }
+          }
+          ForEachOutputVariable(op, [&](int v) {
+            if (!IsPure(op)) {
+              ForEachInputVariable(
+                  op, [&](int i) { CHECK_NE(local(i), local(v)); });
+            }
+            state[local(v)] = v;
+          });
+          ForEachOutputVariable(op, read);
         }
-        variables_[v].local = *local;
-        locals.erase(local);
+        for (const Block* s : SuccessorBlocks(block, graph_)) {
+          State after = state;
+          int predecessor = s->GetPredecessorIndex(&block);
+          ForEachPhi(*s, [&](const PhiOp& phi, int v) {
+            ForEachVariable(phi.input(predecessor), read);
+            after[local(v)] = v;
+          });
+          ForEachPhi(
+              *s, [&](const PhiOp&, int v) { CHECK_EQ(after[local(v)], v); });
+          State& known = states[s->index().id()];
+          if (known.empty()) {
+            known = after;
+            changed = true;
+          }
+          for (size_t i = 0; i < locals; ++i) {
+            if (known[i] != after[i] && known[i] >= 0) {
+              known[i] = -1;
+              changed = true;
+            }
+          }
+        }
       }
-      active.push({ranges[v].end, v});
     }
   }
 
@@ -756,7 +796,7 @@ class WasmWriter {
   std::vector<int> RawValues(OpIndex state, bool eager) const {
     std::vector<int> result;
     ForEachStateValue(state, [&](int v) {
-      if (!eager && variables_[v].tagged >= 0) return;
+      if (!eager && IsTagged(v)) return;
       if (std::find(result.begin(), result.end(), v) == result.end()) {
         result.push_back(v);
       }
@@ -2510,7 +2550,7 @@ class WasmWriter {
       function_->lazy.push_back(
           {Translate(state, FeedbackSource(), static_cast<int>(results), false,
                      [&](int v) {
-                       if (variables_[v].tagged < 0) {
+                       if (!IsTagged(v)) {
                          return RawSlot(static_cast<int>(
                              std::find(raw.begin(), raw.end(), v) -
                              raw.begin()));
@@ -3195,7 +3235,7 @@ class WasmWriter {
   std::vector<int> first_variable_;
   std::vector<int> uses_;
   std::vector<bool> folded_;
-  int tagged_count_ = 0;
+  std::vector<std::vector<int>> live_in_;  // Of each block.
   // What each call has to reload, and what it only stores for the deoptimizer.
   std::map<const Operation*, std::vector<int>> reloads_, spill_only_;
 
@@ -3393,7 +3433,8 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
     wasm::LEBHelper::write_padded_i32v(f->module.begin() + p.position,
                                        static_cast<int32_t>(value));
   }
-  Address slot = wasm_chunk::LoadForIsolate(isolate, base::VectorOf(f->module), 1);
+  Address slot =
+      wasm_chunk::LoadForIsolate(isolate, base::VectorOf(f->module), 1);
   if (slot == kNullAddress) return {};
   *reinterpret_cast<uint32_t*>(start) = static_cast<uint32_t>(slot);
   wasm_chunk::UnloadWithCode(isolate, code, slot, 1, f->module.size());

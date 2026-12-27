@@ -47,7 +47,9 @@ test("optimized functions compute what the interpreter does", async (t) => {
   const guest = await start(t);
   const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
   assert.match(interpreted, /^[0-9a-f]{8}\n$/);
-  assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+  // V8 checks that no value shares a local with another that is still needed.
+  const verify = "--turbo-verify-allocation";
+  assert.equal(await guest.text(["node", verify, "/hot.mjs"]), interpreted);
 });
 
 test("functions that V8 has dropped the bytecode of can be called", async (t) => {
