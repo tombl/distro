@@ -1,0 +1,23 @@
+added 25 packages in 4s
+@@ npm ci exit=0 5.6 s
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 20 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.29 kB
+dist/assets/react-CHdo91hT.svg    4.12 kB │ gzip:  2.06 kB
+dist/assets/vite-BF8QNONU.svg     8.70 kB │ gzip:  1.60 kB
+dist/assets/hero-CLDdwZDr.png    13.05 kB
+dist/assets/index-D64VDMd1.css    4.10 kB │ gzip:  1.47 kB
+dist/assets/index-BJp7vQGc.js   221.01 kB │ gzip: 69.02 kB
+
+✓ built in 905ms
+@@ vite build exit=0 2.2 s
+total 512
+-rw-r--r--    1 0        0            13057 Dec 27 03:26 hero-CLDdwZDr.png
+-rw-r--r--    1 0        0           221015 Dec 27 03:26 index-BJp7vQGc.js
+-rw-r--r--    1 0        0             4105 Dec 27 03:26 index-D64VDMd1.css
+-rw-r--r--    1 0        0             4126 Dec 27 03:26 react-CHdo91hT.svg
+-rw-r--r--    1 0        0             8709 Dec 27 03:26 vite-BF8QNONU.svg
+3c44ef56bb19

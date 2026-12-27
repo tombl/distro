@@ -1,0 +1,10 @@
+parseSync VariableDeclaration
+watch START 
+watch ERROR Error: [UNHANDLEABLE_ERROR] Something went wrong inside rolldown, please report this problem at https://github.com/rolldown/rolldown/issues.
+Function not implemented (os error 38)
+
+    at createWatcher (file:///root/app/node_modules/.pnpm/rolldown@1.6.0/node_modules/rolldown/dist/shared/watch-BcqjF1_i.mjs:190:34)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+watch END 
+watch: no second build in 20 s
+exit 1

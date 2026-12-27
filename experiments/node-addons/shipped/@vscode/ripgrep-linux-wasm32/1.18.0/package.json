@@ -1,0 +1,7 @@
+{
+  "name": "@vscode/ripgrep-linux-wasm32",
+  "version": "1.18.0",
+  "peerDependencies": {
+    "@vscode/ripgrep": "1.18.0"
+  }
+}

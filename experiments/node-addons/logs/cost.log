@@ -1,0 +1,4 @@
+node -e 0 hook median 199 min 190 max 328
+node -e 0 none median 197 min 181 max 252
+npm --version hook median 423 min 384 max 874
+npm --version none median 383 min 360 max 444

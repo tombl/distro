@@ -24,7 +24,7 @@ const EDITS = {
   "@node-rs/argon2": { "index.js": napi_rs },
   "@napi-rs/canvas": { "js-binding.js": napi_rs },
   "@resvg/resvg-js": { "js-binding.js": napi_rs },
-  "@rspack/binding": { "napi-binding.js": napi_rs, "binding.js": napi_rs },
+  "@rspack/binding": { "binding.js": napi_rs },
   "@swc/core": { "binding.js": napi_rs },
   "@tailwindcss/oxide": { "index.js": napi_rs },
   "oxc-parser": { "src-js/bindings.js": napi_rs },

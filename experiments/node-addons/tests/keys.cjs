@@ -1,0 +1,1 @@
+const m = require(process.argv[2]); const o = []; for (const k of Object.keys(m).sort()) { o.push(k + ":" + typeof m[k]); if (typeof m[k] === "function" && m[k].prototype) for (const p of Object.getOwnPropertyNames(m[k].prototype).sort()) o.push(k + "." + p); } console.log(o.join("\n"));

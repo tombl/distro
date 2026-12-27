@@ -1,0 +1,9 @@
+{
+  "name": "@rolldown/binding-linux-wasm32-musl",
+  "version": "1.6.0",
+  "license": "MIT",
+  "main": "rolldown-binding.node",
+  "peerDependencies": {
+    "rolldown": "1.6.0"
+  }
+}

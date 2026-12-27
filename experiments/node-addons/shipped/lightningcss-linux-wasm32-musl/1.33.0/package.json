@@ -1,0 +1,9 @@
+{
+  "name": "lightningcss-linux-wasm32-musl",
+  "version": "1.33.0",
+  "license": "MPL-2.0",
+  "main": "lightningcss.node",
+  "peerDependencies": {
+    "lightningcss": "1.33.0"
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds lightningcss's node/ crate as a shared library for our target. usage: rust-build.sh SRC OUT
+# Builds a napi-rs crate as a shared library for our target. usage: rust-build.sh SRC OUT
 set -euo pipefail
 B=/work; R=$B/roots; src=$1; out=$2
 if [ ! -e $B/rust/std ]; then
@@ -15,4 +15,4 @@ export CARGO_HOME=$B/rust/cargo-home __CARGO_TESTS_ONLY_SRC_ROOT=$B/rust/std/lib
 export CARGO_TARGET_WASM32_UNKNOWN_LINUX_MUSL_LINKER=$R/sdk/bin/wasm32-unknown-linux-musl-clang
 export CARGO_TARGET_WASM32_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-L $B/rust/lib ${EXTRA_RUSTFLAGS-}"
 cd $src
-$R/cargo/bin/cargo build --release -p ${PKG:-lightningcss_node} --target $B/rust/wasm32-unknown-linux-musl.json -Zjson-target-spec -Zbuild-std=std,panic_abort -Zbuild-std-features= --config 'profile.release.panic="abort"' --config 'profile.release.lto=false' ${CARGO_ARGS-} --target-dir $out
+$R/cargo/bin/cargo rustc --crate-type cdylib --release -p ${PKG:-lightningcss_node} --target $B/rust/wasm32-unknown-linux-musl.json -Zjson-target-spec -Zbuild-std=std,panic_abort -Zbuild-std-features= --config 'profile.release.panic="abort"' --config "profile.release.lto=\"${LTO:-off}\"" ${CARGO_ARGS-} --target-dir $out

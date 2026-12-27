@@ -1,0 +1,43 @@
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+audit without: 0
+audit with: 0
+same
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {},
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 4,
+      "dev": 90,
+      "optional": 69,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 93
+    }
+  }
+}
+
+15 packages have verified attestations
+(use --json --include-attestations to view attestation details)
+
+
+added 25 packages in 1s
+offline ci: 0
+
+added 25 packages in 1s
+dist/assets/hero-CLDdwZDr.png    13.05 kB
+dist/assets/index-D64VDMd1.css    4.10 kB │ gzip:  1.47 kB
+dist/assets/index-BJp7vQGc.js   221.01 kB │ gzip: 69.02 kB
+
+✓ built in 627ms
+3c44ef56bb19

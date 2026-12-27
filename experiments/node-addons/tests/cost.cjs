@@ -1,0 +1,3 @@
+const { spawnSync } = require("child_process"); const H = "--require=/hook/ports.cjs"; const v = {};
+for (let i = 0; i < 14; i++) for (const [n, a] of [["node -e 0", ["-e", "0"]], ["npm --version", ["/usr/lib/node_modules/npm/bin/npm-cli.js", "--version"]]]) for (const k of i % 2 ? ["", H] : [H, ""]) { const t = performance.now(); spawnSync(process.execPath, a, { env: { ...process.env, NODE_OPTIONS: k } }); (v[n + (k ? " hook" : " none")] ??= []).push(Math.round(performance.now() - t)); }
+for (const [k, a] of Object.entries(v)) { a.sort((x, y) => x - y); console.log(k, "median", a[a.length >> 1], "min", a[0], "max", a.at(-1)); }

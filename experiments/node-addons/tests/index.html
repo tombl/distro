@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>vite build</title>
+<script type="module">
+import { bootMachine, blockDevice, bootConsole, entropyDevice } from "/lowland/dist/machine/index.js"; import { guestAgent } from "/lowland/dist/guest/index.js";
+globalThis.boot = async (cpus) => {
+  const disk = new Uint8Array(await (await fetch("/image")).arrayBuffer()), agent = guestAgent(), text = new TextDecoder(); globalThis.log = "";
+  globalThis.machine = await bootMachine({ cpus, plugins: [blockDevice({ capacity: disk.length, read(o, t) { const s = disk.subarray(o, o + t.byteLength); t.set(s); return s.length; } }), agent, entropyDevice(), bootConsole(new WritableStream({ write(c) { log += typeof c === "string" ? c : text.decode(c); } }))] });
+  globalThis.run = async (argv, env) => {
+    const t = performance.now(), p = await agent.exec(argv, { cwd: "/root", env: { PATH: "/usr/bin:/bin", HOME: "/root", ...env } });
+    const all = async (s) => { let r = ""; const d = new TextDecoder(); for await (const c of s) r += d.decode(c, { stream: true }); return r; };
+    const [out, err, status] = await Promise.all([all(p.stdout), all(p.stderr), p.status, p.stdin.close()]); return { ms: Math.round(performance.now() - t), out, err, status };
+  };
+};
+globalThis.ready = true;
+</script>
