@@ -1,0 +1,23 @@
+1.6.0
+WebAssembly: undefined
+with the hook: exit 1
+@rolldown/binding-linux-wasm32-musl has no build for rolldown 1.5.0 on linux/wasm32. There are builds for 1.6.0.
+
+ ERROR  Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+
+    at file:///root/w/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638:34
+    at file:///root/w/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49
+    at file:///root/w/node_modules/rolldown/dist/shared/normalize-string-or-regex-Dw8uQoqK.mjs:4:46
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)
+    at node:internal/modules/esm/loader:704:42
+
+  [cause]: WebAssembly is not supported in this environment
+
+      at file:///root/w/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:526:18
+without: exit 1
+
+ ERROR  Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_mod
+
+    at file:///root/w/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:638:34
+    at file:///root/w/node_modules/rolldown/dist/shared/binding-BP1G1rxd.mjs:9:49

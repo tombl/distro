@@ -1,0 +1,15 @@
+Firefox 159.0
+round 1: DEV {"ready":1286,"says":"1112","page":126,"main":42,"app":1155,"dep":130,"hot":[{"update":59,"served":73,"kind":"js-update"},{"update":83,"served":98,"kind":"js-update"},{"update":86,"served":97,"kind":"js-update"}],"css":{"update":87,"served":117,"kind":"js-update"},"ok":true,"end":"vite exited 143 null","addons":["rolldown-binding.node","lightningcss.node"]
+  5137 ms from boot to end, code 1021 MiB, process 3113 MiB, load 2.99
+Firefox 159.0
+round 2: DEV {"ready":1320,"says":"1148","page":94,"main":29,"app":1141,"dep":178,"hot":[{"update":86,"served":102,"kind":"js-update"},{"update":84,"served":106,"kind":"js-update"},{"update":78,"served":90,"kind":"js-update"}],"css":{"update":84,"served":122,"kind":"js-update"},"ok":true,"end":"vite exited 143 null","addons":["rolldown-binding.node","lightningcss.node"]
+  5142 ms from boot to end, code 1029 MiB, process 3116 MiB, load 3.00
+Firefox 159.0
+round 3: DEV {"ready":1337,"says":"1153","page":95,"main":61,"app":1171,"dep":137,"hot":[{"update":67,"served":85,"kind":"js-update"},{"update":74,"served":100,"kind":"js-update"},{"update":74,"served":84,"kind":"js-update"}],"css":{"update":91,"served":127,"kind":"js-update"},"ok":true,"end":"vite exited 143 null","addons":["rolldown-binding.node","lightningcss.node"]
+  5163 ms from boot to end, code 1014 MiB, process 3121 MiB, load 3.00
+Firefox 159.0
+round 4: DEV {"ready":1276,"says":"1104","page":123,"main":46,"app":1139,"dep":125,"hot":[{"update":53,"served":76,"kind":"js-update"},{"update":76,"served":91,"kind":"js-update"},{"update":83,"served":109,"kind":"js-update"}],"css":{"update":74,"served":100,"kind":"js-update"},"ok":true,"end":"vite exited 143 null","addons":["rolldown-binding.node","lightningcss.node"]
+  5094 ms from boot to end, code 1032 MiB, process 3122 MiB, load 3.15
+Firefox 159.0
+round 5: DEV {"ready":1314,"says":"1137","page":103,"main":27,"app":1207,"dep":147,"hot":[{"update":52,"served":71,"kind":"js-update"},{"update":80,"served":98,"kind":"js-update"},{"update":78,"served":104,"kind":"js-update"}],"css":{"update":75,"served":109,"kind":"js-update"},"ok":true,"end":"vite exited 143 null","addons":["rolldown-binding.node","lightningcss.node"]
+  5212 ms from boot to end, code 1023 MiB, process 3127 MiB, load 3.14

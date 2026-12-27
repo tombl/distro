@@ -12,6 +12,8 @@ No package on npm ships a build for `linux/wasm32`. This experiment lets an unch
 
 - The Vite 8 `react-ts` template: `npm ci` and `vite build` work in Node and in Firefox, with the same output names as on x86-64 Linux. `tsc` and `oxlint` have no build here.
 - A version without a build stops with a message that names the versions there are.
+- `vite dev` works in Firefox 159: 10 of 10 runs, each with four hot updates (`tests/dev-ff.mjs`). It is ready in 1.3 s. Firefox holds 0.54 GiB of compiled code at most with Rolldown, and 1.0 GiB with Lightning CSS too, which the template only loads with `css.transformer`. The guest's kernel has no inotify, so Vite looked for changes by polling.
+- For Rolldown 1.5.0, which has no build here, the hook says so on stderr. Rolldown then uses the WASI build that npm installed, if Node has `WebAssembly`. Otherwise it stops.
 - `rolldown.watch()` fails on the kernel that was used, which has no inotify.
 - Bundled code that asks for a native package is refused, as its version can't be known.
 
