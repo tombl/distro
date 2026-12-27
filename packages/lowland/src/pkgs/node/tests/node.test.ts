@@ -15,9 +15,11 @@ async function start(t: TestContext) {
     tree({
       "/batteries.mjs": file("batteries.mjs"),
       "/contexts.mjs": file("contexts.mjs"),
+      "/flush.cjs": file("flush.cjs"),
       "/hot.mjs": file("hot.mjs"),
       "/regexps.mjs": file("regexps.mjs"),
       "/snapshot.cjs": file("snapshot.cjs"),
+      "/spawn.mjs": file("spawn.mjs"),
       "/too-large.cjs": file("too-large.cjs"),
       "/webassembly.mjs": file("webassembly.mjs"),
       "/workers.mjs": file("workers.mjs"),
@@ -34,11 +36,25 @@ test("Node's libraries work: files, compression, crypto, HTTP, workers and child
   assert.equal(status.code, 0);
 });
 
+test("starting a program leaves the environment of the process alone", async (t) => {
+  const guest = await start(t);
+  const { status, stderr } = await guest.run(["node", "/spawn.mjs"]);
+  assert.equal(new TextDecoder().decode(stderr), "");
+  assert.equal(status.code, 0);
+});
+
 test("optimized functions compute what the interpreter does", async (t) => {
   const guest = await start(t);
   const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
   assert.match(interpreted, /^[0-9a-f]{8}\n$/);
   assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+});
+
+test("functions that V8 has dropped the bytecode of can be called", async (t) => {
+  const guest = await start(t);
+  const flags = ["--stress-flush-code", "--no-incremental-marking"];
+  const heap = ["--max-old-space-size=12", "--max-semi-space-size=1"];
+  assert.equal(await guest.text(["node", ...flags, ...heap, "/flush.cjs"]), "done\n");
 });
 
 test("V8 tries only once to compile a function that is too large", async (t) => {

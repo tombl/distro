@@ -107,8 +107,9 @@ CALLS(Any)
     function = ConvertReceiver<mode>(function, self);                        \
     context = Field(function, JSFunction::kContextOffset);                   \
     u32 new_target = LoadUndefined();                                        \
-    JSCode code = PrepareInvoke(function, &new_target, FormalCount(function), \
-                                argc, context, self);                        \
+    u32 expected = FormalCount(function);                                    \
+    JSCode code = PrepareInvoke(&function, &new_target, expected, argc,      \
+                                &context, self);                             \
     MUSTTAIL return code(function, new_target, argc, context);               \
   }                                                                          \
   return CallOther<mode>(function, argc, context, self);
@@ -285,6 +286,7 @@ u32 Builtins_JSConstructStubGeneric(JS_PARAMS) {
     receiver = Builtins_FastNewObject(target, new_target, context);
     v8_sp = fp + ConstructFrameConstants::kNewTargetOrImplicitReceiverOffset;
     v8_fp = fp;
+    context = M(u32, fp + ConstructFrameConstants::kContextOffset);
   }
   new_target = Pop();
   Push(receiver);
@@ -432,7 +434,7 @@ V8_INLINE_FN u32 InterpreterEntry(JS_PARAMS, const void* self) {
                ->bytecode_array()
                .ptr();
   } else if (type != BYTECODE_ARRAY_TYPE) {
-    return CompileLazy(target, new_target, argc, context, self);
+    return Builtins_CompileLazy(target, new_target, argc, context);
   }
   EnterInterpreter(target, new_target, argc, context, data, self);
   return Interpret(LoadUndefined(), kStart);
@@ -472,6 +474,7 @@ u32 Builtins_ResumeGeneratorTrampoline(u32 value, u32 generator, u32 context) {
     generator = Pop();
     Leave(fp);
     function = Field(generator, JSGeneratorObject::kFunctionOffset);
+    context = Field(function, JSFunction::kContextOffset);
   }
   u32 argc = FormalCount(function);
   CheckStack(argc, context, self);

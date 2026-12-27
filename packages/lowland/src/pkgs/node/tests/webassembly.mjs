@@ -119,6 +119,29 @@ const threaded = await WebAssembly.compile(
   ),
 );
 
+// V8 compiles calls of Math.sin() specially, until an instance imports something
+// else. What a Worker imports doesn't tell V8 what this thread did.
+// (module
+//   (import "env" "f" (func $f (param f64) (result f64)))
+//   (func (export "call") (param f64) (result f64) (call $f (local.get 0))))
+const importing = await WebAssembly.compile(
+  Buffer.from("AGFzbQEAAAABBgFgAXwBfAIJAQNlbnYBZgAAAwIBAAcIAQRjYWxsAAEKCAEGACAAEAAL", "base64"),
+);
+const callWith = (f) => new WebAssembly.Instance(importing, { env: { f } }).exports.call(1);
+assert.equal(callWith(Math.sin), Math.sin(1));
+const other = new Worker(
+  `const { parentPort, workerData } = require("node:worker_threads");
+  const env = { f: (x) => x + 1 };
+  parentPort.postMessage(new WebAssembly.Instance(workerData, { env }).exports.call(1));`,
+  { eval: true, workerData: importing },
+);
+assert.deepEqual(await once(other, "message"), [2]);
+assert.equal(
+  callWith((x) => 42 * x),
+  42,
+);
+assert.equal(callWith(Math.sin), Math.sin(1));
+
 // Two threads that run at the same time and don't enter the kernel call the same
 // functions for the first time, one after the other.
 const turns = new WebAssembly.Memory({ initial: 1, maximum: 16, shared: true });

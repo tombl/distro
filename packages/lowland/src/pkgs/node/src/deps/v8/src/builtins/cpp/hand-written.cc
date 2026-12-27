@@ -232,21 +232,23 @@ V8_INLINE_FN JSCode CodeOf(u32 function) {
 // Leaves the stack as the function's code expects it, and returns that code.
 // What a call needs besides JavaScript frames is native stack, and there may
 // not be much of that. So calls end in tail calls wherever they can.
-V8_INLINE_FN JSCode PrepareInvoke(u32 function, u32* new_target, u32 expected,
-                                  u32 argc, u32 context, const void* self) {
+V8_INLINE_FN JSCode PrepareInvoke(u32* function, u32* new_target, u32 expected,
+                                  u32 argc, u32* context, const void* self) {
   if (UNLIKELY(DebugHook(iso()))) {
     u32 receiver = M(u32, v8_sp);
     u32 fp = Enter(StackFrame::INTERNAL, self);
-    Push(function);
+    Push(*context);
+    Push(*function);
     Push(*new_target);
-    CallRuntime(Runtime::kDebugOnFunctionCall, context, {function, receiver});
+    CallRuntime(Runtime::kDebugOnFunctionCall, *context, {*function, receiver});
     *new_target = Pop();
-    function = Pop();
+    *function = Pop();
+    *context = Pop();
     Leave(fp);
   }
   if (expected > argc) {
     u32 missing = expected - argc;
-    CheckStack(missing, context, self);
+    CheckStack(missing, *context, self);
     u32 from = v8_sp;
     v8_sp -= 4 * missing;
     for (u32 i = 0; i < argc; ++i) {
@@ -255,13 +257,13 @@ V8_INLINE_FN JSCode PrepareInvoke(u32 function, u32* new_target, u32 expected,
     u32 undefined = LoadUndefined();
     for (u32 i = argc; i < expected; ++i) M(u32, v8_sp + 4 * i) = undefined;
   }
-  return CodeOf(function);
+  return CodeOf(*function);
 }
 
 V8_INLINE_FN u32 InvokeFunctionCode(u32 function, u32 new_target, u32 expected,
                                     u32 argc, u32 context, const void* self) {
   JSCode code =
-      PrepareInvoke(function, &new_target, expected, argc, context, self);
+      PrepareInvoke(&function, &new_target, expected, argc, &context, self);
   return code(function, new_target, argc, context);
 }
 
@@ -606,19 +608,6 @@ V8_INLINE_FN u32 Interpret(u32 accumulator, u32 offset) {
   return accumulator;
 }
 
-u32 CompileLazy(u32 closure, u32 new_target, u32 argc, u32 context,
-                const void* self) {
-  u32 fp = Enter(StackFrame::INTERNAL, self);
-  Push(closure);
-  Push(new_target);
-  u32 code = CallRuntime(Runtime::kCompileLazy, context, {closure});
-  new_target = Pop();
-  closure = Pop();
-  Leave(fp);
-  (void)code;
-  return CodeOf(closure)(closure, new_target, argc, context);
-}
-
 // --- Deoptimization ----------------------------------------------------------
 
 // A frame that the deoptimizer has built in place of an optimized one.
@@ -717,8 +706,7 @@ u32 Resume(const OutputFrame& f, bool first, bool lazy, bool caught,
 
 // Runs `call` in the exit frame with a HandleScope around it.
 template <typename F>
-u32 CallApi(ExitFrame& frame, u32 context, u32 return_value_slot,
-            bool intercepts, F call) {
+u32 CallApi(ExitFrame& frame, u32 return_value_slot, bool intercepts, F call) {
   Isolate* isolate = iso();
   HandleScopeData* data = isolate->handle_scope_data();
   Address* next = data->next;
@@ -736,7 +724,9 @@ u32 CallApi(ExitFrame& frame, u32 context, u32 return_value_slot,
   frame.Exit();
   if (UNLIKELY(isolate->thread_local_top()->exception_.ptr() !=
                LoadRoot(RootIndex::kTheHoleValue))) {
-    return CallRuntime(Runtime::kPropagateException, context, {});
+    // A collection may have moved the context that the caller had.
+    return CallRuntime(Runtime::kPropagateException,
+                       (u32)top()->context_.ptr(), {});
   }
   return result;
 }
@@ -753,7 +743,7 @@ u32 CallApiCallback(u32 callback, u32 argc, u32 info, u32 context,
   M(u32, frame.fp + FC::kFCIArgcOffset) = argc;
   u32 fci = frame.fp + FC::kFunctionCallbackInfoOffset;
   u32 result = CallApi(
-      frame, context, frame.fp + FC::kReturnValueOffset, false,
+      frame, frame.fp + FC::kReturnValueOffset, false,
       [&](bool checked) {
         using F = void (*)(u32);
         if (checked && mode != CallApiCallbackMode::kOptimizedNoProfiling) {
@@ -785,7 +775,7 @@ u32 CallApiAccessor(u32 name, u32 callback, u32 context, const void* self) {
                                     : AccessorInfo::kGetterOffset);
   static_assert(PCA::kPropertyKeyIndex == 0);
   return CallApi(
-      frame, context, frame.fp + FC::kReturnValueOffset, interceptor,
+      frame, frame.fp + FC::kReturnValueOffset, interceptor,
       [&](bool checked) -> u32 {
         if constexpr (setter) {
           u32 value = info + PCA::kValueIndex * 4;

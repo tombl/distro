@@ -115,8 +115,9 @@ void UnloadWasmCode(WasmCode* code) {
     case WasmCode::kWasmFunction:
     case WasmCode::kWasmToJsWrapper:
       if (uint32_t slot = *SlotOf(code)) {
-        // When a debugger has replaced a function, another isolate's thread may
-        // get to free it, and can't. The kernel does once the owner exits.
+        // V8 replaces functions that rely on an import once another instance
+        // imports something else. Another isolate's thread may get to free the
+        // old ones, and can't. The kernel does once the owner exits.
         CHECK(tunmap(reinterpret_cast<tmap_slot>(slot), 1, 0) == 0 ||
               errno == EPERM);
         *SlotOf(code) = 0;

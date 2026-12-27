@@ -71,7 +71,7 @@ index ec5300112e20..5dc348529f1d 100644
  DEFINE_UINT(wasm_max_mem_pages, kMaxUInt32,
              "maximum number of 64KiB memory pages per wasm memory")
 diff --git a/deps/v8/src/wasm/wasm-engine.cc b/deps/v8/src/wasm/wasm-engine.cc
-index 5e3b75b78ee0..6c71b6721578 100644
+index 5e3b75b78ee0..5902fbe03137 100644
 --- a/deps/v8/src/wasm/wasm-engine.cc
 +++ b/deps/v8/src/wasm/wasm-engine.cc
 @@ -4,6 +4,7 @@
@@ -82,21 +82,38 @@ index 5e3b75b78ee0..6c71b6721578 100644
  #include <optional>
  
  #include "src/base/hashing.h"
-@@ -1056,9 +1057,34 @@ DirectHandle<Script> CreateWasmScript(
+@@ -1056,9 +1057,51 @@ DirectHandle<Script> CreateWasmScript(
  }
  }  // namespace
  
 +#if V8_HOST_ARCH_WASM32
 +std::shared_ptr<NativeModule> WasmEngine::CopyWithoutCode(
 +    const NativeModule* native_module) {
-+  std::shared_ptr<const WasmModule> module = native_module->shared_module();
++  // The copy has its own WasmModule too, as that says which imports the
++  // compiler can rely on.
++  WasmDetectedFeatures detected_features =
++      native_module->compilation_state()->detected_features();
++  const WasmModule* original = native_module->module();
++  ModuleResult result = DecodeWasmModule(
++      native_module->enabled_features(), native_module->wire_bytes(), false,
++      original->origin, &detected_features);
++  CHECK(!result.failed());
++  std::shared_ptr<WasmModule> module = std::move(result).value();
++  CHECK(!ValidateAndSetBuiltinImports(
++             module.get(), native_module->wire_bytes(),
++             native_module->compile_imports(), &detected_features)
++             .has_error());
++  for (const WasmFunction& function : original->declared_functions()) {
++    if (original->function_was_validated(function.func_index)) {
++      module->set_function_validated(function.func_index);
++    }
++  }
 +  size_t code_size_estimate =
 +      WasmCodeManager::EstimateNativeModuleCodeSize(module.get());
 +  std::vector<int> functions(module->num_declared_functions);
 +  std::iota(functions.begin(), functions.end(), module->num_imported_functions);
 +  std::shared_ptr<NativeModule> copy = NewUnownedNativeModule(
-+      native_module->enabled_features(),
-+      native_module->compilation_state()->detected_features(),
++      native_module->enabled_features(), detected_features,
 +      native_module->compile_imports(), std::move(module), code_size_estimate);
 +  copy->SetWireBytes(base::OwnedCopyOf(native_module->wire_bytes()));
 +  // As DeserializeNativeModule() does, with all functions left to compile.
