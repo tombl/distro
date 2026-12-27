@@ -108,7 +108,16 @@ struct Exit {
 struct Patch {
   // The last two are only in WebAssembly functions: the entry of a function in
   // the code pointer table, and its index there.
-  enum Kind { kCall, kEager, kLazy, kConstant, kEntry, kPointer } kind;
+  enum Kind {
+    kCall,
+    kEager,
+    kLazy,
+    kConstant,
+    kEntry,
+    kPointer,
+    kType,
+    kFunction
+  } kind;
   size_t position;  // In the function, and in the module once that is written.
   int index;
   uint32_t function = 0;  // Of the module.
@@ -275,6 +284,15 @@ class WasmWriter {
     out_->Emit(kExprI32Const);
     out_->EmitCode(kPlaceholder, wasm::kPaddedVarInt32Size);
   }
+  // An index that changes when functions are put together in one module.
+  void PatchedIndex(WasmOpcode opcode, Patch::Kind kind, uint32_t index) {
+    if (!shared_) return out_->EmitWithU32V(opcode, index);
+    function_->patches.push_back({kind, out_->GetPosition() + 1,
+                                  static_cast<int>(index), out_->func_index()});
+    static constexpr uint8_t kPlaceholder[wasm::kPaddedVarInt32Size] = {};
+    out_->Emit(opcode);
+    out_->EmitCode(kPlaceholder, wasm::kPaddedVarInt32Size);
+  }
   void Memory(WasmOpcode opcode, uint32_t align, uint32_t offset) {
     if (opcode > 0xff) {
       out_->EmitWithPrefix(opcode);
@@ -307,8 +325,8 @@ class WasmWriter {
     CallIndirect(type);
   }
   void CallIndirect(const FunctionSig* type, bool tail = false) {
-    out_->EmitWithU32V(tail ? kExprReturnCallIndirect : kExprCallIndirect,
-                       module_->AddSignature(type, true));
+    PatchedIndex(tail ? kExprReturnCallIndirect : kExprCallIndirect,
+                 Patch::kType, module_->AddSignature(type, true).index);
     out_->EmitU32V(0);
   }
 
@@ -660,7 +678,9 @@ class WasmWriter {
         ++position;
         if (!IsWritten(op) || op.Is<PhiOp>() || op.Is<OsrValueOp>()) continue;
         auto release = [&](int v) {
-          if (last_use[v] <= position) holder[variables_[v].local] = -1;
+          if (last_use[v] <= position + v8_flags.wasm_break_locals) {
+            holder[variables_[v].local] = -1;
+          }
         };
         // Only these read all their inputs before they set their output.
         if (IsPure(op)) ForEachInputVariable(op, release);
@@ -2713,7 +2733,8 @@ class WasmWriter {
         trap_function_ = module_->AddFunction(
             Signature({}, {kWasmI32, kWasmI32, kWasmI32, kWasmI32}));
       }
-      out_->EmitWithU32V(kExprCallFunction, trap_function_->func_index());
+      PatchedIndex(kExprCallFunction, Patch::kFunction,
+                   trap_function_->func_index());
     } else {
       StoreSpAndPc(SpillSlot(-1), call);
       Callee callee = BuiltinCallee(builtin, nullptr);
@@ -3459,9 +3480,11 @@ wasm::WasmCompilationResult FinishWasmModuleFunction(
   code.write_u32(static_cast<uint32_t>(f->module.size()));
   for (const Patch& p : f->patches) {
     using K = wasm::WasmCodePatch;
-    K kind = p.kind == Patch::kCall    ? K::kPc
-             : p.kind == Patch::kEntry ? K::kEntry
-                                       : K::kPointer;
+    K kind = p.kind == Patch::kCall       ? K::kPc
+             : p.kind == Patch::kEntry    ? K::kEntry
+             : p.kind == Patch::kType     ? K::kType
+             : p.kind == Patch::kFunction ? K::kFunction
+                                          : K::kPointer;
     CHECK(kind != K::kPointer || p.kind == Patch::kPointer);
     code.write_u32(static_cast<uint32_t>(kind));
     code.write_u32(static_cast<uint32_t>(p.position));

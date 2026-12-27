@@ -43,6 +43,9 @@ enum class WasmCodePatch : uint32_t {
   // table, and its index there.
   kEntry,
   kPointer,
+  // The index of a signature and of a function in the module.
+  kType,
+  kFunction,
 };
 
 // Compiles the function that an entry of the code pointer table stands for,

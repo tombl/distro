@@ -26,6 +26,7 @@ const PATCHES = [
   "15-v8-threads",
   "16-v8-codegen",
   "17-v8-wasm-threads",
+  "18-v8-wasm-batch",
 ];
 
 // Files that Node doesn't have, at their path in its tree.

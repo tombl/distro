@@ -1,0 +1,19 @@
+v8-wasm-batch: put several WebAssembly functions in one module (prototype)
+
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 5dc348529f1d..229f9520f011 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -2163,6 +2163,12 @@ DEFINE_BOOL(print_wasm_code, false, "print WebAssembly code")
+ DEFINE_INT(print_wasm_code_function_index, -1,
+            "print WebAssembly code for function at index")
+ DEFINE_BOOL(print_wasm_stub_code, false, "print WebAssembly stub code")
++DEFINE_INT(wasm_batch, 1,
++           "compile this many consecutive wasm functions on the first call")
++DEFINE_INT(wasm_repack, 0,
++           "put this many loaded wasm functions together in one module")
++DEFINE_INT(wasm_break_locals, 0, "free locals too early, to test the check")
++DEFINE_BOOL(trace_wasm_batch, false, "trace loads and first calls")
+ DEFINE_BOOL(asm_wasm_lazy_compilation, true,
+             "enable lazy compilation for asm.js translated to wasm (see "
+             "--validate-asm)")
