@@ -58,5 +58,6 @@ const worker = new Worker(
     "Atomics.add(new Int32Array(workerData), 0, 5); parentPort.postMessage('done');",
   { eval: true, workerData: new SharedArrayBuffer(4) },
 );
+const exited = once(worker, "exit");
 assert.deepEqual(await once(worker, "message"), ["done"]);
-await once(worker, "exit");
+await exited;

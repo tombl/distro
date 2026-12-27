@@ -111,8 +111,9 @@ const worker = new Worker(
   parentPort.postMessage(sum(0, 16));`,
   { eval: true, workerData: module },
 );
+const exited = once(worker, "exit");
 assert.deepEqual(await once(worker, "message"), [1]);
-await once(worker, "exit");
+await exited;
 // The Worker's functions are gone, and this thread's aren't.
 assert.equal(sum(0, 16), 20);
 
