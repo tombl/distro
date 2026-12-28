@@ -1,13 +1,16 @@
 {
   "name": "lowland",
   "version": "0.0.0",
-  "description": "Linux machines for JavaScript: the kernel, its virtio devices, and a guest agent with processes, files and networking.",
+  "description": "Linux machines for JavaScript: the kernel, its virtio devices, a guest agent with processes, files and networking, and a build system.",
   "homepage": "https://low.land/",
   "license": "MIT AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tombl/distro.git",
     "directory": "packages/lowland"
+  },
+  "bin": {
+    "lowland": "./dist/cli/cli.js"
   },
   "files": [
     "agent.cpio",
@@ -32,13 +35,21 @@
       "types": "./dist/network/index.d.ts",
       "default": "./dist/network/index.js"
     },
+    "./build": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
+    },
+    "./erofs": {
+      "types": "./dist/erofs/index.d.ts",
+      "default": "./dist/erofs/index.js"
+    },
     "./browser": {
       "types": "./dist/browser/fs.d.ts",
       "default": "./dist/browser/fs.js"
     },
     "./node": {
-      "types": "./dist/node/fs.d.ts",
-      "default": "./dist/node/fs.js"
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
     }
   },
   "scripts": {
