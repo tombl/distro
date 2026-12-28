@@ -5,7 +5,6 @@ const serviceWorker = ["service-worker.spec.js"];
 
 export default defineConfig({
   testDir: "./tests",
-  outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? "./test-results",
   timeout: 180_000,
   workers: 1,
   webServer: [

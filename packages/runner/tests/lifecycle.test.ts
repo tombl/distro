@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { test_asset } from "../../../scripts/test-assets.ts";
 import { spawn_runner } from "./runner.ts";
 
-const disk = await testAsset("runner-lifecycle.ext4");
+const temporary = await mkdtemp(join(tmpdir(), "linux-runner-lifecycle-"));
+test.after(() => rm(temporary, { recursive: true }));
+// The guests write to it.
+const disk = join(temporary, "disk.ext4");
+await copyFile(await test_asset("runner-lifecycle.ext4"), disk);
 
 interface RunnerResult {
   code: number | null;

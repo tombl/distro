@@ -2,10 +2,10 @@ import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { test_asset } from "../../../scripts/test-assets.ts";
 
-const initramfs = await testAsset("boot.cpio");
-const disk_path = await testAsset("runner-console.erofs");
+const initramfs = await test_asset("boot.cpio");
+const disk_path = await test_asset("runner-console.erofs");
 
 function output_sink(output: { text: string }) {
   const decoder = new TextDecoder();

@@ -40,68 +40,6 @@ rec {
       );
     };
 
-  # Shell that puts Nix-built workspace packages where `pnpm build` and
-  # `pnpm artifacts` would leave them in a checkout.
-  installBuilt =
-    {
-      lowland ? null,
-    }:
-    lib.optionalString (lowland != null) ''
-      cp -rT ${lowland}/dist packages/lowland/dist
-      cp ${lowland}/vmlinux.wasm ${lowland}/agent.cpio packages/lowland/
-    '';
-
-  # A check that runs a package's own scripts against the source tree, the
-  # same commands a developer runs, with the built workspace packages in place
-  # and $LOWLAND_TEST_ASSETS pointing at `assets`.
-  mkTest =
-    {
-      name,
-      paths,
-      built,
-      assets,
-      command,
-      nativeBuildInputs ? [ ],
-      env ? { },
-    }:
-    pkgs.stdenvNoCC.mkDerivation {
-      pname = name;
-      version = "0.0.0";
-      passthru.ci.heavy = true;
-      src = source (
-        [
-          "scripts/test-assets.ts"
-          "tsconfig.base.json"
-        ]
-        ++ paths
-      );
-      env = {
-        CI = "true";
-        LOWLAND_TEST_ASSETS = assets;
-      }
-      // env;
-      pnpmDeps = deps;
-      nativeBuildInputs = [
-        pkgs.nodejs_26
-        pkgs.pnpmConfigHook
-        pnpm
-      ]
-      ++ nativeBuildInputs;
-
-      buildPhase = ''
-        runHook preBuild
-
-        ${installBuilt built}
-        ${command}
-
-        runHook postBuild
-      '';
-
-      installPhase = ''
-        touch $out
-      '';
-    };
-
   deps = pkgs.fetchPnpmDeps {
     pname = "distro-pnpm-deps";
     version = "0.0.0";

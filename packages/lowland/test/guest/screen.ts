@@ -47,10 +47,11 @@ export class Screen {
       if (remaining <= 0) {
         assert.fail(`expected ${pattern} in ${JSON.stringify(this.output.slice(this.#consumed))}`);
       }
-      await Promise.race([
-        this.#changed.promise,
-        new Promise((resolve) => setTimeout(resolve, remaining)),
-      ]);
+      // A timer left running would keep the test process alive.
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const timer = setTimeout(resolve, remaining);
+      await Promise.race([this.#changed.promise, promise]);
+      clearTimeout(timer);
     }
   }
 }
