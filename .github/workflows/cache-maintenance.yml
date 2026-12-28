@@ -1,0 +1,50 @@
+name: Cache maintenance
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    name: Prune Actions caches
+    if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/prune-actions-caches.sh
+
+  # GitHub drops an entry nobody has restored for seven days. Finished packages
+  # are restored by every run, and a shard's compiler cache only when one of its
+  # packages changes.
+  keep:
+    name: Keep caches ${{ matrix.shard }}
+    if: "!cancelled() && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'"
+    needs: prune
+    strategy:
+      fail-fast: false
+      matrix:
+        # SHARDS in packages/lowland/ci/packages.ts
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-main-${{ matrix.shard }}-newest
+          restore-keys: scratch-main-${{ matrix.shard }}-
+      - if: matrix.shard == 0
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/main
+          key: store-main-newest
+          restore-keys: store-main-
