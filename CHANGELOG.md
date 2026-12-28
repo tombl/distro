@@ -48,6 +48,8 @@
   system images from SquashFS to EROFS.
 - The kernel is about 25% smaller to download. It no longer ships code that
   nothing uses, and is compiled for size.
+- Programs are compiled with Clang 23.1.8, and guests have BusyBox 1.38.0 and
+  OpenSSL 3.5.10.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and
