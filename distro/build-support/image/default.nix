@@ -1,7 +1,6 @@
-# mkImage: the one image constructor. Every root filesystem in this repository,
-# from the site's live image to a single package's VM test, is an mkImage
-# result. The APK machinery behind it is private: images name derivations, not
-# repositories or package files.
+# mkImage: the image constructor. The runner's root filesystem and the disks of
+# the VM tests are mkImage results. The APK machinery behind it is private:
+# images name derivations, not repositories or package files.
 #
 #   mkImage {
 #     name;              # store name; the output is "${name}.${format}"

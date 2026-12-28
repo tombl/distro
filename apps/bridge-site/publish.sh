@@ -1,4 +1,4 @@
-#!/usr/bin/env -S nix develop .#ci --command bash
+#!/usr/bin/env -S nix shell --inputs-from . nixpkgs#rclone --command bash
 # shellcheck shell=bash
 # Uploads the bridge site to the Garage bucket that serves *.localhost.low.land.
 # rclone reads the garage remote from RCLONE_CONFIG_GARAGE_* env vars. The host

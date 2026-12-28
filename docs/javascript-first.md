@@ -29,7 +29,8 @@ API without preserving its multiple machine constructors.
 ```text
 packages/                  JavaScript workspace; package.nix is each package's recipe
   lowland/                 lowland: machine, devices, network and guest client,
-                           with the guest agent in agent/
+                           with the guest agent in agent/ and the packages in
+                           src/pkgs/
   image/                   @lowland/image
 
 apps/                      deployables, with the artifacts they own
@@ -53,9 +54,9 @@ the native artifacts only it uses live in its own directory; tests sit with
 their subject as `passthru.tests`. "Toolchain" and "test helper" are roles,
 not directories: a toolchain is a recipe built for the build machine, and a
 test suite is a package that is not published. Each `distro/by-name/<name>/`
-is self-contained (nothing in it refers outside it), its name is the
-attribute name and the APK name, and the APK repository publishes every
-by-name package whose metadata does not opt out.
+is self-contained (nothing in it refers outside it), and its name is the
+attribute name and the APK name. The APK repository publishes the recipes in
+`packages/lowland/src/pkgs/`.
 
 ## Package factoring
 

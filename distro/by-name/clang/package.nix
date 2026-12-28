@@ -12,8 +12,6 @@
   llvm-toolchain-unwrapped,
   llvm-runtimes,
   sysroot,
-  busybox,
-  vm-test,
 }:
 
 let
@@ -130,17 +128,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Guest compiler benchmark fixtures; see bench/README.md.
   passthru.bench = callPackage ./bench { clang = finalAttrs.finalPackage; };
-
-  passthru.tests = {
-    hello = vm-test.installedTest {
-      name = "clang-hello";
-      init = ./clang-test.sh;
-      contents = [
-        busybox
-        finalAttrs.finalPackage
-      ];
-    };
-  };
 
   meta.description = "C/C++ compiler and WebAssembly linker for the guest";
 })

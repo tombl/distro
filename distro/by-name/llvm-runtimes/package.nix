@@ -105,7 +105,4 @@ pkgs.stdenvNoCC.mkDerivation {
     cp $out/lib/${platform.targetTriple}/libclang_rt.builtins.a $out/lib/clang/${llvmMajorVersion}/lib/wasm32-unknown/libclang_rt.builtins.a
     runHook postInstall
   '';
-
-  # Linked into packages by the stdenv's toolchain; not installable on its own yet.
-  meta.hydraPlatforms = [ ];
 }

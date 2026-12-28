@@ -1,0 +1,17 @@
+{
+  "name": "@lowland/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:files": "node scripts/build.ts",
+    "build": "node scripts/build.ts && node ../../scripts/build.ts rootfs.ts build/rootfs.erofs && node scripts/image.ts build/rootfs.erofs dist",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "lowland": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

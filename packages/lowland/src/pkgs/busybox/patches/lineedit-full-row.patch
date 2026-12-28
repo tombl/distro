@@ -1,0 +1,31 @@
+Count the rows of a command that a narrower terminal wraps again.
+
+A terminal that got narrower wraps its lines again. If the prompt and the
+command now fill their last row exactly, the cursor is at the end of that
+row, but BusyBox took it to be on the next one. It then moved up one row
+too many to redraw the command, and erased the line above.
+
+--- a/libbb/lineedit.c
++++ b/libbb/lineedit.c
+@@ -2144,10 +2144,20 @@
+ static void cmdedit_setwidth(void)
+ {
+ 	int new_y;
++	unsigned pos = cursor + cmdedit_prmt_len;
++	unsigned old_termw = cmdedit_termw;
+ 
+ 	cmdedit_termw = get_terminal_width(STDIN_FILENO);
+ 	/* new y for current cursor */
+-	new_y = (cursor + cmdedit_prmt_len) / cmdedit_termw;
++	new_y = pos / cmdedit_termw;
++	/* A row that got filled by the terminal wrapping the line again has
++	 * the cursor at its end. We put it on the next row only when typing
++	 * fills one, at the old width. */
++	if (new_y > 0 && cursor == command_len
++	 && pos % cmdedit_termw == 0 && pos % old_termw != 0
++	) {
++		new_y--;
++	}
+ 	/* redraw */
+ 	redraw((new_y >= cmdedit_y ? new_y : cmdedit_y), command_len - cursor);
+ }

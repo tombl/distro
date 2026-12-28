@@ -31,6 +31,7 @@ let
     pname = "lowland-machine";
     inherit version;
     src = node-workspace.sourceWithoutTests [
+      "packages/lowland/scripts/copy-patches.ts"
       "packages/lowland/src/abort.ts"
       "packages/lowland/src/assert.ts"
       "packages/lowland/src/bytes"
@@ -72,6 +73,7 @@ let
     src = node-workspace.sourceWithoutTests [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
+      "packages/lowland/scripts/copy-patches.ts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "packages/lowland/wat.js"

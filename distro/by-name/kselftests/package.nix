@@ -102,7 +102,4 @@ stdenv.mkDerivation (finalAttrs: {
       ];
     }
   ) checkedSuites;
-
-  # A test suite for the kernel, run by its tests; not for users.
-  meta.hydraPlatforms = [ ];
 })

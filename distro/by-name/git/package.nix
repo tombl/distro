@@ -5,15 +5,12 @@
     url = "mirror://kernel/software/scm/git/git-2.55.0.tar.xz";
     hash = "sha256-aTL1jVJ8xz4CMocAzzHaEepLgUO/7OXTb/Ao0GR5AVQ=";
   },
-  busybox,
   zlib,
   curl,
   openssl,
-  ca-certificates,
-  vm-test,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "git";
   version = "2.55.0";
   inherit src;
@@ -160,28 +157,4 @@ stdenv.mkDerivation (finalAttrs: {
     "busybox"
     "ca-certificates"
   ];
-
-  passthru.tests =
-    let
-      check =
-        name: init:
-        vm-test.installedTest {
-          name = "git-${name}";
-          inherit init;
-          # BusyBox supplies /bin/sh for Git's installed scripts and hooks,
-          # cat (the pager), and the coreutils the test drives.
-          contents = [
-            busybox
-            ca-certificates
-            finalAttrs.finalPackage
-          ];
-        };
-    in
-    {
-      workflow = check "workflow" ./workflow-test.sh;
-      packing = check "packing" ./packing-test.sh;
-      # Serve a real repository over guest loopback and fetch it through
-      # git-remote-http/libcurl.
-      remote = check "remote" ./remote-test.sh;
-    };
-})
+}

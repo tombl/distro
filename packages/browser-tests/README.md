@@ -24,9 +24,10 @@ projects with their own served roots:
 - `service-worker` exercises the site's service worker, served from
   `apps/site/service-worker.js`.
 - `site-live` runs against the built site (`node server.js --site`), installing
-  from the candidate apk repository rather than production.
+  from the candidate apk repository rather than production. It reads both from
+  `site` and `apk` in `$LOWLAND_TEST_ASSETS`, as CI puts them there.
 
-Each project is an ordinary flake check that runs the same `pnpm test` in the
+Every project but `site-live` is a flake check that runs the same `pnpm test` in the
 Nix build sandbox, with nixpkgs' browser builds and only the assets it needs:
 
 ```console

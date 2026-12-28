@@ -5,11 +5,9 @@
     url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz";
     hash = "sha256-acY8yFzIRYbrZ2CGODoxLnZuppsP6KZy19I9Yy77pfc=";
   },
-  vm-test,
-  busybox,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "zlib";
   version = "1.3.1";
   inherit src;
@@ -21,31 +19,4 @@ stdenv.mkDerivation (finalAttrs: {
   # Static-only target: no shared library, no PIC shims.
   dontDisableStatic = true;
   configureFlags = [ "--static" ];
-
-  passthru.tests =
-    let
-      roundtrip = stdenv.mkDerivation {
-        pname = "zlib-roundtrip-test";
-        version = "0.0.0";
-        dontUnpack = true;
-        buildInputs = [ finalAttrs.finalPackage ];
-        buildPhase = ''
-          $CC -Wall -Wextra -Werror -o roundtrip ${./tests/roundtrip.c} -lz
-        '';
-        installPhase = ''
-          mkdir -p $out/bin
-          cp roundtrip $out/bin/
-        '';
-      };
-    in
-    {
-      roundtrip = vm-test.installedTest {
-        name = "zlib-roundtrip";
-        init = ./tests/roundtrip-test.sh;
-        contents = [
-          busybox
-          roundtrip
-        ];
-      };
-    };
-})
+}
