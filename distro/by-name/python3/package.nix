@@ -57,8 +57,8 @@ let
     # fork(). _posixsubprocess is disabled below; os.posix_spawn() is the
     # honest common primitive for both callers.
     patches = [
-      ./process-posix-spawn.patch
-      ./c-recursion-limit.patch
+      ../../../packages/lowland/src/pkgs/python3/patches/process-posix-spawn.patch
+      ../../../packages/lowland/src/pkgs/python3/patches/c-recursion-limit.patch
     ];
 
     # configure runs a host interpreter (build python of the same minor) for

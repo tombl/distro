@@ -41,7 +41,7 @@ stdenv.mkDerivation (finalAttrs: {
   # daemonize() (used by `gc --daemonize` and git-daemon) is compiled out by
   # NO_POSIX_GOODIES below, where it now fails loudly with ENOSYS rather than
   # backgrounding -- there is no fork to background with.
-  patches = [ ./run-command-posix-spawn.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/git/patches/run-command-posix-spawn.patch ];
 
   # Do not recursively patch source shebangs: that also rewrites installed
   # commands and hook templates to Nix interpreters which cannot exist in the

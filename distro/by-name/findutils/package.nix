@@ -37,7 +37,7 @@ stdenv.mkDerivation (finalAttrs: {
   # wd_for_exec that prep_child_for_exec() did -- as posix_spawn file actions.
   # xargs already routes through gnulib's spawn (posix_spawnp), so it needs no
   # patch.
-  patches = [ ./wasm-posix-spawn.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/findutils/patches/wasm-posix-spawn.patch ];
 
   postInstall = ''
     ! grep -F /nix/store $out/bin/updatedb

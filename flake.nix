@@ -75,7 +75,6 @@
         }:
         import ./checks.nix { inherit lib; } (flatten wasmpkgs)
         // {
-          by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree

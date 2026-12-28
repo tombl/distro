@@ -31,7 +31,7 @@ stdenv.mkDerivation (finalAttrs: {
     "--disable-scripts"
   ];
 
-  patches = [ ./wasm-sigmask.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/xz/patches/wasm-sigmask.patch ];
 
   passthru.tests = {
     roundtrip = vm-test.installedTest {

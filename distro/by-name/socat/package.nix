@@ -30,7 +30,7 @@ stdenv.mkDerivation (finalAttrs: {
   # gives the child a private address space but a fresh stack. The "fork"
   # address option cannot be: its child resumes the parent's call chain. See
   # the patch header.
-  patches = [ ./wasm-clone-processes.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/socat/patches/clone-processes.patch ];
 
   # yodl2man renders doc/socat.1, which the install target depends on.
   nativeBuildInputs = [ pkgs.yodl ];

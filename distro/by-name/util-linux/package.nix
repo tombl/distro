@@ -87,49 +87,49 @@ stdenv.mkDerivation (finalAttrs: {
   # syscalls directly.
   patches = [
     ./configure-platform-programs.patch
-    ./sulogin-callback-clone.patch
-    ./readprofile-posix-spawn.patch
-    ./namespace-child-management.patch
-    ./fsck-callback-clone.patch
-    ./switch-root-callback-clone.patch
-    ./wall-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/sulogin-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/readprofile-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/namespace-child-management.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/fsck-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/switch-root-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/wall-callback-clone.patch
     # Preserve ul_restricted_path_oper's privilege boundary with a private
     # callback-clone child; the parent retains its effective credentials.
-    ./fileutils-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/fileutils-callback-clone.patch
     # setsid's callback child performs setsid(), optional TIOCSCTTY, and exec,
     # preserving the upstream child PID == session ID and --ctty semantics.
-    ./setsid-callback-clone.patch
-    ./flock-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/setsid-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/flock-posix-spawn.patch
     # pager_preexec remains child-local, including its LESS/LV defaults.
-    ./pager-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/pager-callback-clone.patch
     # script's PTY child uses callback clone so its existing setsid, TIOCSCTTY,
     # stdio attachment, and exec sequence runs on a fresh child stack.
-    ./script-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/script-callback-clone.patch
     # PTY sessions keep signalfd; SIGCHLD's standard-signal coalescing can
     # drop a fast CLD_EXITED behind CLD_CONTINUED (upstream semantics; the
     # wasm synchronous model widens the window), so wasm drains the managed
     # child via waitpid(WUNTRACED|WCONTINUED), which is immune by construction.
-    ./pty-session-drain.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/pty-session-drain.patch
     # more's command child uses callback clone; signalfd stays upstream.
-    ./more-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/more-callback-clone.patch
     # wasm has no mmap: look mapped its dictionary file read-only for a binary
     # search; read it into a heap buffer instead (same [front, back) range).
-    ./look-no-mmap.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/look-no-mmap.patch
     # dmesg and libblkid use mappings as ordinary read/heap buffers. Preserve
     # their behavior with explicit allocation and reads.
-    ./dmesg-no-mmap.patch
-    ./fincore-cachestat.patch
-    ./libblkid-no-mmap.patch
-    ./cramfs-no-mmap.patch
-    ./libblkid-no-fork.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/dmesg-no-mmap.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/fincore-cachestat.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/libblkid-no-mmap.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/cramfs-no-mmap.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/libblkid-no-fork.patch
     # Callback children preserve external helpers and mount -a -F. Only the
     # generic double-return fork API and config-disabled idmap creation remain
     # unavailable on wasm.
-    ./libmount-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/libmount-callback-clone.patch
     # uuidd's double-fork daemon continuation uses private-memory callback
     # clones on wasm; signalfd stays upstream.
-    ./uuidd-callback-clone.patch
-    ./test-fd-events.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/uuidd-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/util-linux/patches/test-fd-events.patch
   ];
 
   configureFlags = [
