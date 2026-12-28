@@ -74,18 +74,18 @@ stdenv.mkDerivation (finalAttrs: {
   inherit src;
 
   patches = [
-    ./wasm-anonfile.patch
-    ./wasm-callback-clone.patch
-    ./wasm-execute-callbacks.patch
-    ./wasm-fork-shim.patch
-    ./wasm-main.patch
-    ./wasm-simple-command-clone.patch
-    ./wasm-disk-command-clone.patch
-    ./wasm-process-substitution-clone.patch
-    ./wasm-coproc-clone.patch
-    ./wasm-null-command-clone.patch
-    ./wasm-launch-sigint.patch
-    ./wasm-child-redirection-jump.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-anonfile.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-execute-callbacks.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-fork-shim.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-main.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-simple-command-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-disk-command-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-process-substitution-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-coproc-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-null-command-clone.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-launch-sigint.patch
+    ../../../packages/lowland/src/pkgs/bash/patches/wasm-child-redirection-jump.patch
   ];
 
   depsBuildBuild = [ pkgs.stdenv.cc ];
@@ -103,9 +103,9 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   postPatch = ''
-    cp ${./bash-clone.c} bash-clone.c
-    cp ${./bash-clone.h} bash-clone.h
-    cp ${./fork-shim.c} fork-shim.c
+    cp ${../../../packages/lowland/src/pkgs/bash/bash-clone.c} bash-clone.c
+    cp ${../../../packages/lowland/src/pkgs/bash/bash-clone.h} bash-clone.h
+    cp ${../../../packages/lowland/src/pkgs/bash/fork-shim.c} fork-shim.c
   '';
 
   configureFlags = [

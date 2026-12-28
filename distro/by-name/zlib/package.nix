@@ -30,7 +30,7 @@ stdenv.mkDerivation (finalAttrs: {
         dontUnpack = true;
         buildInputs = [ finalAttrs.finalPackage ];
         buildPhase = ''
-          $CC -Wall -Wextra -Werror -o roundtrip ${./tests/roundtrip.c} -lz
+          $CC -Wall -Wextra -Werror -o roundtrip ${../../../packages/lowland/src/pkgs/zlib/tests/roundtrip.c} -lz
         '';
         installPhase = ''
           mkdir -p $out/bin

@@ -20,7 +20,7 @@ stdenv.mkDerivation (finalAttrs: {
   # exec on a fresh stack. It also converts the shared spawn_command helper and
   # rejects the client's daemon()-based "-f" backgrounding. Every other fork()
   # site is compiled out via localoptions.h (see there).
-  patches = [ ./wasm-posix-spawn.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/dropbear/patches/posix-spawn.patch ];
 
   # localoptions.h must sit in the build root: Makefile.in adds -I. and
   # options.h does #include "localoptions.h", guarded by LOCALOPTIONS_H_EXISTS

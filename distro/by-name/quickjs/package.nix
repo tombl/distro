@@ -45,8 +45,8 @@ stdenv.mkDerivation (finalAttrs: {
   # arbitrary credential changes. This preserves both blocking and asynchronous
   # process execution without requiring fork().
   patches = [
-    ./wasm-posix-spawn.patch
-    ./worker-pthread-trampoline.patch
+    ../../../packages/lowland/src/pkgs/quickjs/patches/wasm-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/quickjs/patches/worker-pthread-trampoline.patch
   ];
 
   dontConfigure = true;

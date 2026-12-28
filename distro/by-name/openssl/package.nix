@@ -19,7 +19,7 @@ stdenv.mkDerivation (finalAttrs: {
   # musl-wasm declares no <sys/mman.h> functions (they sit behind #ifndef
   # __wasm__), so the CLI would not compile. The patch makes `-mlock` report
   # "not supported" on wasm like the other platforms that lack it.
-  patches = [ ./speed-no-mlock-on-wasm.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/openssl/patches/speed-no-mlock-on-wasm.patch ];
 
   # Configure and the generated build scripts are perl; the wasm stdenv brings
   # no interpreter of its own, and #!/usr/bin/env perl has no /usr/bin/env in
@@ -105,7 +105,7 @@ stdenv.mkDerivation (finalAttrs: {
         dontUnpack = true;
         buildInputs = [ finalAttrs.finalPackage ];
         buildPhase = ''
-          $CC -Wall -Wextra -Werror -o handshake ${./tests/handshake.c} \
+          $CC -Wall -Wextra -Werror -o handshake ${../../../packages/lowland/src/pkgs/openssl/tests/handshake.c} \
             -lssl -lcrypto
         '';
         installPhase = ''

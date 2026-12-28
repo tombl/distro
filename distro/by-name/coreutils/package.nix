@@ -28,12 +28,12 @@ stdenv.mkDerivation (finalAttrs: {
   # is installed and exercised by the passthru VM checks.
   patches = [
     # gnulib forks to keep a working directory it cannot read; use O_PATH.
-    ./savewd-no-fork.patch
+    ../../../packages/lowland/src/pkgs/coreutils/patches/savewd-no-fork.patch
     # Direct fork+exec callers converted to posix_spawn (clone+exec).
-    ./install-posix-spawn.patch
-    ./sort-posix-spawn.patch
-    ./split-posix-spawn.patch
-    ./timeout-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/coreutils/patches/install-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/coreutils/patches/sort-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/coreutils/patches/split-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/coreutils/patches/timeout-posix-spawn.patch
   ];
 
   configureFlags = [

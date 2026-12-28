@@ -25,7 +25,7 @@ stdenv.mkDerivation (finalAttrs: {
   # which the runtime environment finds with no TERMINFO set.
   buildInputs = [ ncurses ];
 
-  patches = [ ./wasm-sys-wait.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/vim/patches/wasm-sys-wait.patch ];
 
   # --- how vim starts child processes on this platform -------------------------
   #

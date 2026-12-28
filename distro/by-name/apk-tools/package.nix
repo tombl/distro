@@ -15,8 +15,8 @@ stdenv.mkDerivation {
   inherit src;
 
   patches = [
-    ./callback-clone.patch
-    ./no-mmap.patch
+    ../../../packages/lowland/src/pkgs/apk-tools/patches/callback-clone.patch
+    ../../../packages/lowland/src/pkgs/apk-tools/patches/no-mmap.patch
   ];
 
   nativeBuildInputs = [

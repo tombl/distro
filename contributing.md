@@ -21,10 +21,10 @@
 - `distro/by-name/<name>/package.nix`: package definitions, written like
   nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
   the attribute `<name>` with no registration, and holds everything only that
-  package uses: patches, test scripts, configuration. Nothing in it refers to
-  a path outside it, and it takes every dependency as an argument; the
-  `by-name` check enforces both. Upstream source pins generally live in the
-  recipe; some packages reuse nixpkgs' source.
+  package uses: test scripts and configuration. Its patches are in
+  `packages/lowland/src/pkgs/<name>/`. It takes every dependency as an
+  argument. Upstream source pins generally live in the recipe; some packages
+  reuse nixpkgs' source.
 - `distro/stdenv/`: how guest code is compiled. `default.nix` is the wasm
   stdenv — nixpkgs' generic stdenv with our fork toolchain behind its
   cc-wrapper; `platform.nix` and `config.site` hold the target's flags and

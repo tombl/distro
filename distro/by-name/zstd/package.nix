@@ -29,7 +29,7 @@ stdenv.mkDerivation (finalAttrs: {
     "zstd"
   ];
 
-  patches = [ ./mmap.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/zstd/patches/mmap.patch ];
 
   installPhase = ''
     runHook preInstall

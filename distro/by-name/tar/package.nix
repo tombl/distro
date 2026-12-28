@@ -26,7 +26,7 @@ stdenv.mkDerivation (finalAttrs: {
   # single-threaded caller, which tar is.  Keep tar's child-side setup and
   # compressor reblocking topology intact by starting each child at an
   # explicit callback on a fresh stack.
-  patches = [ ./wasm-process-clone.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/tar/patches/wasm-process-clone.patch ];
 
   passthru.apk = {
     depends = [

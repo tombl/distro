@@ -33,8 +33,8 @@ stdenv.mkDerivation (finalAttrs: {
   # use posix_spawn with file actions. The pty coprocess uses callback clone so
   # setsid(), TIOCSCTTY, stdio attachment, and exec happen on a fresh child stack.
   patches = [
-    ./wasm-posix-spawn.patch
-    ./pty-callback-clone.patch
+    ../../../packages/lowland/src/pkgs/gawk/patches/wasm-posix-spawn.patch
+    ../../../packages/lowland/src/pkgs/gawk/patches/pty-callback-clone.patch
   ];
 
   postInstall = ''
