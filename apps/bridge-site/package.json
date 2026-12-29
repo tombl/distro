@@ -6,6 +6,7 @@
     "./client": "./client.js"
   },
   "scripts": {
+    "dev": "vite",
     "check": "playwright test --list",
     "test": "playwright test"
   },
@@ -13,6 +14,7 @@
     "lowland": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "vite": "catalog:"
   }
 }

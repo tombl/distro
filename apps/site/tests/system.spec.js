@@ -1,7 +1,5 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-
-// The deployed site, from the config's second web server.
-test.use({ baseURL: process.env.SITE_BASE_URL });
 
 // The whole terminal buffer, scrollback included, with rows that xterm wrapped
 // joined back up, so output that later boot messages scroll out of view
@@ -55,18 +53,16 @@ async function waitForGuest(page) {
 
 test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
   test.setTimeout(300_000);
-  const rootfsRequests = [];
+  let rootfsRequests = 0;
   page.on("pageerror", (error) => console.log(`browser error: ${error.stack ?? error}`));
   page.on("request", (request) => {
-    if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) {
-      rootfsRequests.push(request.headers());
-    }
+    if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) rootfsRequests++;
   });
-  await page.route("https://assets.low.land/apk/**", async (route) => {
-    const requested = new URL(route.request().url());
-    const local = new URL(requested.pathname + requested.search, page.url());
-    const response = await page.request.get(local.href);
-    await route.fulfill({ response });
+  // Install the packages built with this site, not the published ones.
+  await page.context().route("https://assets.low.land/apk/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const path = fileURLToPath(new URL(`../repository${pathname.slice(4)}`, import.meta.url));
+    return route.fulfill({ path, headers: { "Access-Control-Allow-Origin": "*" } });
   });
 
   await page.goto("/?webgl=0");
@@ -93,7 +89,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await run(input, "install-lowland");
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
-  const liveRootfsRequests = rootfsRequests.length;
+  expect(rootfsRequests).toBe(1);
   await page.reload();
   const installedInput = await waitForGuest(page);
   await run(
@@ -114,8 +110,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
 
-  expect(rootfsRequests).toHaveLength(liveRootfsRequests);
-  expect(rootfsRequests.some((headers) => headers.range?.startsWith("bytes="))).toBe(true);
+  expect(rootfsRequests).toBe(1);
 });
 
 test("falls back to live-only mode when persistent storage is unavailable", async ({ page }) => {

@@ -2,18 +2,16 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? "./test-results",
   timeout: 60_000,
   workers: 1,
   webServer: {
-    command: "node server.js",
-    // The main URL must be same-site with the dynamically allocated
-    // *.bridge.localhost origins. Playwright captures it as baseURL.
-    wait: {
-      stdout: /Listening on (?<playwright_test_base_url>http:\/\/main\.bridge\.localhost:\d+)/,
-    },
+    command: "vite",
+    env: { NO_COLOR: "1" },
+    wait: { stdout: /Local: +http:\/\/127\.0\.0\.1:(?<main_port>\d+)/ },
     reuseExistingServer: false,
   },
+  // The page must be same-site with the bridge's *.bridge.localhost origins.
+  use: { baseURL: `http://main.bridge.localhost:${process.env.MAIN_PORT}` },
   // WebKit doesn't resolve *.localhost subdomains, so the bridge origin is
   // unreachable there; chromium and firefox both do.
   projects: [

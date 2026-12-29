@@ -1,5 +1,6 @@
 packages:
   - apps/bridge-site
+  - apps/site
   - packages/browser-tests
   - packages/lowland
   - packages/runner
@@ -8,8 +9,11 @@ catalog:
   "@playwright/test": 1.64.1
   "@types/node": ^26
   typescript: ^7.0.2
+  vite: ^8.4.6
 
 linkWorkspacePackages: true
 
+# Only `wrangler dev` needs these.
 allowBuilds:
-  esbuild: true
+  esbuild: false
+  workerd: false

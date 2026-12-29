@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "playwright test --list",
+    "check": "tsc && playwright test --list",
     "test": "playwright test"
   },
   "dependencies": {
     "lowland": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }
