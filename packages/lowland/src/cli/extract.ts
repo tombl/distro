@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +11,13 @@ import type { TreeEntry } from "../build/tree.ts";
 import { files } from "../build/materialize.ts";
 import { ROOT_MODE } from "../build/tree.ts";
 
-/** Write a CLI result to a new path, preserving links and ordinary permissions. */
+/** Whether a file can be written to a path with these stats. */
+export const replaceable = (stats?: Stats) => stats === undefined || stats.isFile();
+
+/**
+ * Writes a result to a path, preserving links and ordinary permissions. A file
+ * replaces another at once, and anything else needs a new path.
+ */
 export async function extract(
   result: BuildResult,
   destination: string | URL,
@@ -17,7 +25,11 @@ export async function extract(
 ) {
   const { built, store } = result;
   const trees = store_trees(store);
-  const path = typeof destination === "string" ? resolve(destination) : fileURLToPath(destination);
+  const final = typeof destination === "string" ? resolve(destination) : fileURLToPath(destination);
+  const old = await fs.lstat(final).catch(() => undefined);
+  if (old && !(built.kind === "file" && replaceable(old)))
+    throw new Error(`${destination} already exists`);
+  const path = old ? `${final}.${randomUUID()}` : final;
   const read = files(store, built.packs, signal);
   // Create every path exclusively, including the root. A link in the host
   // or the archive is never used as a parent. Drop set-id bits on the host,
@@ -53,6 +65,7 @@ export async function extract(
   try {
     await write(path, built);
     for (const [at, mode] of modes) await fs.chmod(at, mode);
+    if (old) await fs.rename(path, final);
   } catch (error) {
     if (created) await fs.rm(path, { recursive: true, force: true });
     throw error;

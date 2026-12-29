@@ -189,8 +189,11 @@ npx lowland build ./system.mts message -o -
 The first command builds and caches the tree. The second creates
 `root/etc/motd`. The third prints the named file's bytes. The CLI resolves
 modules from the current directory and runs them on the host. Import only
-code you trust. Use `--store DIR` to keep a store across weekly cache
-rotation or share it with `diskStore(DIR)`.
+code you trust.
+
+Results are kept in `~/.cache/lowland/build`, which is a cache. The command
+deletes what no build has used for 30 days, and builds it again if you need it.
+It never deletes anything from a store that you name with `--store DIR`.
 
 ### Using the JavaScript API
 
@@ -210,7 +213,9 @@ const motd = await result.read("/etc/motd");
 console.log(await motd.text());
 ```
 
-`diskStore()` keeps results in `~/.cache/lowland/build` by default.
+`diskStore()` keeps results in `~/.cache/lowland/build` by default, the cache
+that `lowland build` uses and cleans. Copy what you want to keep out of it, or
+name a directory of your own, which is never cleaned: `diskStore("./store")`.
 `memoryStore()` from `lowland/build` keeps them in memory. Pass
 `await result.disk()` to `blockDevice` to attach a tree to a machine as a
 read-only EROFS disk, without writing an image file.

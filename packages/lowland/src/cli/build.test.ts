@@ -189,17 +189,40 @@ describe("lowland build", () => {
     assert.equal(await fs.readlink(join(project, "link")), "missing/target");
   });
 
-  it("refuses to replace a file, directory or dangling link", async () => {
+  it("replaces a file with a file, and nothing else", async () => {
+    await fs.writeFile(join(project, "old"), "old");
+    assert.equal(lowland("./system.ts", "binary", "-o", "old").status, 0);
+    assert.equal((await fs.readFile(join(project, "old"))).length, 256);
+    assert.equal((await fs.stat(join(project, "old"))).mode & 0o777, 0o755);
+
     await fs.writeFile(join(project, "kept"), "precious");
     await fs.mkdir(join(project, "kept-dir"));
     await fs.symlink("elsewhere", join(project, "kept-link"));
-    for (const path of ["kept", "kept-dir", "kept-link"]) {
-      const result = lowland("./system.ts", "binary", "-o", path);
+    for (const [name, path] of [
+      ["default", "kept"],
+      ["link", "kept"],
+      ["binary", "kept-dir"],
+      ["binary", "kept-link"],
+    ]) {
+      const result = lowland("./system.ts", name!, "-o", path!);
       assert.equal(result.status, 125);
-      assert.equal(result.stderr, `lowland build: ${path} already exists\n`);
+      assert.match(result.stderr, new RegExp(`lowland build: ${path} already exists\n$`));
     }
+    assert.deepEqual(
+      (await fs.readdir(project)).filter((name) => /^(old|kept)\./.test(name)),
+      [],
+    );
     assert.equal(await fs.readFile(join(project, "kept"), "utf8"), "precious");
     await assert.rejects(fs.lstat(join(project, "elsewhere")), { code: "ENOENT" });
+  });
+
+  it("cleans the default store, but not one with a name", async () => {
+    const env = { ...process.env, XDG_CACHE_HOME: join(root, "cache") };
+    const args = [cli, "build", "./system.ts", "binary"];
+    assert.equal(spawnSync(process.execPath, args, { cwd: project, env }).status, 0);
+    assert.equal(lowland("./system.ts", "binary").status, 0);
+    await fs.access(join(root, "cache/lowland/build/pruned"));
+    await assert.rejects(fs.access(join(root, "store/pruned")), { code: "ENOENT" });
   });
 
   it("writes only files to stdout", () => {

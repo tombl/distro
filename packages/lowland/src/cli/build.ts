@@ -10,9 +10,9 @@ import {
   httpStore,
   overlayStore,
 } from "../build/index.ts";
-import { diskScratch } from "../node/index.ts";
-import { build_cache } from "./cache.ts";
-import { extract } from "./extract.ts";
+import { diskScratch, diskStore } from "../node/index.ts";
+import { prune } from "../node/prune.ts";
+import { extract, replaceable } from "./extract.ts";
 import { load_artifact } from "./load.ts";
 import { progress } from "./progress.ts";
 import { UsageError } from "./usage.ts";
@@ -27,9 +27,9 @@ a package. The export defaults to the default export.
 Importing a module runs its code on this machine.
 
 Options:
-  -o, --output <path>  Write the file, directory or symlink to a new path, or a file to stdout with -
+  -o, --output <path>  Write the result to a path, or a file to stdout with -. Only a file is replaced
   -j, --jobs <n>       Run at most this many build machines at once (default: 1)
-      --store <dir>    Use a persistent store in place of the weekly CLI cache
+      --store <dir>    Keep results here instead of ~/.cache/lowland/build, and never delete them
       --cache <url>    Look in this HTTP store after the local one (repeatable)
       --no-scratch     Start compiler caches empty instead of keeping them between builds
       --offline        Use no HTTP stores and download no sources
@@ -149,54 +149,51 @@ class Interrupted extends Error {
 async function execute(options: BuildArguments): Promise<void> {
   const { output } = options;
   const path = output === "-" ? undefined : output;
-  // Writing the result refuses to replace anything. Say so before a long build.
-  if (path !== undefined && (await lstat(path).catch(() => undefined))) {
+  // Say so before a long build.
+  if (path !== undefined && !replaceable(await lstat(path).catch(() => undefined))) {
     throw new Error(`${path} already exists`);
   }
   const target = await load_artifact(options.module, options.export);
 
   const { signal, release } = interruptible();
   try {
-    const cache = await build_cache(options.store);
+    const store = diskStore(options.store);
+    const monitor = progress(options, target);
+    const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
+    let result;
     try {
-      const monitor = progress(options, target);
-      const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
-      let result;
-      try {
-        result = await build_artifact(target, {
-          store: remotes.length ? overlayStore(cache.store, ...remotes) : cache.store,
-          scratch: options.scratch ? diskScratch() : undefined,
-          jobs: options.jobs,
-          offline: options.offline,
-          whole: output !== undefined,
-          signal,
-          onProgress: monitor.on_progress,
-          onStep: monitor.on_step,
-        });
-      } catch (error) {
-        monitor.close(false);
-        if (error instanceof CommandFailure && !options.quiet)
-          throw new Error(error.summary, { cause: error });
-        throw error;
-      }
-      monitor.close();
-
-      if (path !== undefined) {
-        await extract(result, path, signal);
-      } else if (output === "-") {
-        if (result.kind !== "file")
-          throw new Error(`--output - needs a file, not a ${result.kind}`);
-        const bytes = await result.read();
-        await pipeline(bytes.stream(), process.stdout, { end: false, signal });
-      }
-      if (options.json) {
-        const { kind, hash, target } = result;
-        const line = `${JSON.stringify({ kind, hash, target })}\n`;
-        await pipeline([line], process.stdout, { end: false, signal });
-      }
-    } finally {
-      await cache.close();
+      result = await build_artifact(target, {
+        store: remotes.length ? overlayStore(store, ...remotes) : store,
+        scratch: options.scratch ? diskScratch() : undefined,
+        jobs: options.jobs,
+        offline: options.offline,
+        whole: output !== undefined,
+        signal,
+        onProgress: monitor.on_progress,
+        onStep: monitor.on_step,
+      });
+    } catch (error) {
+      monitor.close(false);
+      if (error instanceof CommandFailure && !options.quiet)
+        throw new Error(error.summary, { cause: error });
+      throw error;
     }
+    monitor.close();
+
+    if (path !== undefined) {
+      await extract(result, path, signal);
+    } else if (output === "-") {
+      if (result.kind !== "file") throw new Error(`--output - needs a file, not a ${result.kind}`);
+      const bytes = await result.read();
+      await pipeline(bytes.stream(), process.stdout, { end: false, signal });
+    }
+    if (options.json) {
+      const { kind, hash, target } = result;
+      const line = `${JSON.stringify({ kind, hash, target })}\n`;
+      await pipeline([line], process.stdout, { end: false, signal });
+    }
+    // Only the store that everything shares. A named one is its owner's to clean.
+    if (options.store === undefined) await prune(store);
   } catch (error) {
     // Whatever an interrupted operation failed with, the signal is why.
     signal.throwIfAborted();

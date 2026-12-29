@@ -49,6 +49,9 @@ function check_magic(bytes: Uint8Array, magic: readonly number[], what: string) 
     throw new TypeError(`not a ${what}`);
 }
 
+/** Whether an object is a step result, and not another kind of record. */
+export const is_result = (bytes: Uint8Array) => RESULT.every((byte, i) => bytes[i] === byte);
+
 /** Sorts and deduplicates pack references. */
 export function normalize_packs(packs: Iterable<PackRef>): PackRef[] {
   const by_pack = new Map<Hash, PackRef>();
