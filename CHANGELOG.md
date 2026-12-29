@@ -46,8 +46,8 @@
   `Symbol.asyncDispose`.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
-- The kernel is about 10% smaller to download, because it no longer ships code
-  that nothing uses.
+- The kernel is about 25% smaller to download. It no longer ships code that
+  nothing uses, and is compiled for size.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and

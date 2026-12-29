@@ -10,7 +10,7 @@
     passthru.commitDate = "2026-12-28";
     owner = "tombl";
     repo = "linux";
-    rev = "5d594d89d8fd823e92e1112bab54fd58f74e2a90";
+    rev = "e8961958801c327c70abb2e79ac3e3facf9d1f8a";
     hash = "sha256-UEzitORSgBIRFdjVMD/w0KyJAI3RI4pFmz6WYGfu1lQ=";
   },
 }:
@@ -109,7 +109,7 @@ pkgs.stdenvNoCC.mkDerivation {
     # INOTIFY_USER lets programs wait for changes to files.
     # VT is for text on a display, HID_SUPPORT for devices such as Bluetooth
     # keyboards, and the XZ_DEC filters for programs built for other CPUs.
-    # WASM_OPT makes the image a sixth smaller, and can't be set in debug builds.
+    # WASM_OPT makes the image almost a fifth smaller, and can't be set in debug builds.
     bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER \
       --disable VT --disable HID_SUPPORT \
       --disable XZ_DEC_X86 --disable XZ_DEC_POWERPC --disable XZ_DEC_ARM \
