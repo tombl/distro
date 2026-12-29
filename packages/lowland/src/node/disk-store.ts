@@ -15,6 +15,13 @@ function missing(error: unknown): undefined {
   return undefined;
 }
 
+/**
+ * Updates a file's status change time, by which prune() tells what builds use.
+ * Unlike another modification time, that doesn't disturb whoever has the file
+ * open. A store that can't be written to is not pruned either.
+ */
+const mark_used = (path: URL, mode: number) => fs.chmod(path, mode & 0o7777).catch(() => undefined);
+
 /** A store kept in a directory: `objects/<hash>`, `refs/<key>` and `tmp/`. */
 export interface DiskStore extends Store {
   readonly directory: URL;
@@ -32,6 +39,10 @@ export interface DiskStore extends Store {
  * A store in a local directory, by default `$XDG_CACHE_HOME/lowland/build`.
  * Writes go through a temporary file and a link or rename, so readers never see a
  * partial object and concurrent builds can share one store. Needs Node.
+ *
+ * It is a cache: `lowland build` deletes what no build has used for 30 days
+ * from the default directory, and a build makes that again when it needs it.
+ * It never deletes anything from another directory.
  */
 export function diskStore(
   directory: string | URL = join(
@@ -61,6 +72,7 @@ export function diskStore(
     const stat = await fs.stat(path).catch(missing);
     if (!stat) return undefined;
     if (!stat.isFile()) throw new Error(`${path.href} is not a file`);
+    await mark_used(path, stat.mode);
     return path;
   };
 
@@ -130,8 +142,12 @@ export function diskStore(
     async getRef(key) {
       check_hash(key, "key");
       await ready;
-      const hash = (await fs.readFile(new URL(key, refs), "utf8").catch(missing))?.trim();
-      if (hash !== undefined) check_hash(hash);
+      const ref = new URL(key, refs);
+      const stat = await fs.stat(ref).catch(missing);
+      const hash = stat && (await fs.readFile(ref, "utf8").catch(missing))?.trim();
+      if (hash === undefined) return undefined;
+      check_hash(hash);
+      await mark_used(ref, stat!.mode);
       return hash;
     },
     async putRef(key, hash) {

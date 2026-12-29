@@ -84,17 +84,17 @@ test("extract writes files, modes and links exclusively, including single-file a
   assert.equal((await lstat(join(out, "bin"))).mode & 0o777, 0o750);
   assert.equal(await readlink(join(out, "alias")), "bin/app");
   assert.equal(await readFile(join(out, "empty"), "utf8"), "");
-  await assert.rejects(extract(result, out), { code: "EEXIST" });
+  await assert.rejects(extract(result, out), /already exists$/);
   const link = join(dir, "link");
   await symlink(out, link);
-  await assert.rejects(extract(result, link), { code: "EEXIST" });
+  await assert.rejects(extract(result, link), /already exists$/);
   const file = await b.build(b.file("contents", { mode: 0o4755 }), { store });
   const target = join(dir, "target");
   await extract(file, target);
   assert.equal((await lstat(target)).mode & 0o7777, 0o755);
   const single = await b.build(b.symlink("target"), { store });
   await extract(single, join(dir, "single"));
-  await assert.rejects(extract(file, join(dir, "single")), { code: "EEXIST" });
+  await assert.rejects(extract(file, join(dir, "single")), /already exists$/);
   assert.equal(await readFile(target, "utf8"), "contents");
 });
 
