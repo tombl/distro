@@ -2,14 +2,16 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { rootfs } from "../../test/assets.ts";
-import { diskScratch } from "../node/index.ts";
+import { FSError } from "../machine/index.ts";
+import { diskScratch, diskStore } from "../node/index.ts";
 import * as b from "./index.ts";
 
 // Use the bundled BusyBox as the sole executable. No network, seed, shell
@@ -122,6 +124,183 @@ test("failed and missing outputs never publish a step ref", async () => {
     assert.ok(key);
     assert.equal(await store.getRef(key), undefined);
   }
+});
+
+type Fault = (bytes: ArrayBuffer) => ArrayBuffer | Promise<ArrayBuffer>;
+
+/** A blob whose bytes go through `fault`, which can cut them short or throw. */
+class FaultyBlob extends Blob {
+  readonly #fault: Fault;
+
+  constructor(blob: Blob, fault: Fault) {
+    super([blob]);
+    this.#fault = fault;
+  }
+
+  override slice(...range: Parameters<Blob["slice"]>) {
+    return new FaultyBlob(super.slice(...range), this.#fault);
+  }
+
+  override async arrayBuffer() {
+    return this.#fault(await super.arrayBuffer());
+  }
+}
+
+function faulty_store(fault: Fault) {
+  let broken = false;
+  const store = b.memoryStore();
+  const get = async (hash: string) => {
+    const blob = await store.get(hash);
+    return blob && new FaultyBlob(blob, (bytes) => (broken ? fault(bytes) : bytes));
+  };
+  return {
+    store: { ...store, get },
+    async set_broken(value: boolean) {
+      broken = value;
+    },
+  };
+}
+
+/** Runs `command` with a file to probe, changing the store as `/cache/go` appears. */
+async function run_with(
+  command: string,
+  options: { store: b.Store; scratch: string; change(): Promise<void> },
+) {
+  const { store, scratch, change } = options;
+  let changed: Promise<void> | undefined;
+  const root = b.tree({
+    "/bin/busybox": busybox,
+    "/bin/sh": b.symlink("busybox"),
+    "/feature": b.file(`yes\n${"x".repeat(300_000)}`),
+  });
+  const wait = "echo ready; until test -e /cache/go; do /bin/busybox sleep 0.1; done";
+  const result = await b.build(
+    b.exec({
+      root,
+      argv: ["/bin/sh", "-c", `${wait}\n${command}`],
+      caches: { "/cache": "signal" },
+    }),
+    {
+      store,
+      scratch: diskScratch(scratch),
+      onProgress(event) {
+        if (event.type !== "log") return;
+        changed ??= change().then(async () => {
+          const [cache] = await readdir(scratch);
+          await writeFile(join(scratch, cache!, "go"), "");
+        });
+      },
+    },
+  );
+  return (await result.read()).text();
+}
+
+// A probe takes an I/O error for the answer "no", and the store would keep it.
+for (const [name, message, open] of [
+  [
+    "missing",
+    /reading the root from the store failed/,
+    async (dir: string) => ({
+      store: diskStore(dir),
+      async set_broken(value: boolean) {
+        if (!value) return;
+        await rm(join(dir, "objects"), { recursive: true });
+        await mkdir(join(dir, "objects"));
+      },
+    }),
+  ],
+  [
+    "short",
+    /a file read short: 10 of \d+ bytes/,
+    async () => faulty_store((bytes) => bytes.slice(0, 10)),
+  ],
+  [
+    "unreachable",
+    /the store failed: connection lost/,
+    async () =>
+      faulty_store(() => {
+        throw new Error("connection lost");
+      }),
+  ],
+] as const)
+  test(`a step fails when the store's files go ${name} as it runs, whatever its command says`, async (t) => {
+    await Promise.all(
+      [0, 3].map(async (status) => {
+        const { store, set_broken } = await open(await temporary(t));
+        const scratch = await temporary(t);
+        const command = `
+          /bin/busybox grep -q yes /feature && echo yes > /out && exit
+          echo no > /out
+          exit ${status}`;
+        const run = (broken: boolean) =>
+          run_with(command, { store, scratch, change: () => set_broken(broken) });
+        await assert.rejects(run(true), message);
+        await set_broken(false);
+        assert.equal(await run(false), "yes\n");
+      }),
+    );
+  });
+
+test("a step fails when a read from the store fails after its command has ended", async (t) => {
+  const { store, set_broken } = faulty_store(async () => {
+    await setTimeout(1000);
+    throw new Error("connection lost");
+  });
+  // The shell's own loop, as a program would first have to be read itself.
+  const command = "while read -r line; do :; done < /feature & echo done > /out";
+  await assert.rejects(
+    run_with(command, {
+      store,
+      scratch: await temporary(t),
+      change: () => set_broken(true),
+    }),
+    /the store failed: connection lost/,
+  );
+});
+
+test("a step fails when its scratch directory does, whatever its command says", async (t) => {
+  const kept = diskScratch(await temporary(t));
+  const step = script("echo saved > /cache/file || echo no > /out", {
+    caches: { "/cache": "compiler" },
+  });
+  await Promise.all(
+    (["EIO", "ENOSPC", "EROFS", "EACCES"] as const).map(async (code) => {
+      const scratch: b.Scratch = {
+        async open(id) {
+          const fs = await kept.open(id);
+          const fail = () => {
+            throw new FSError(code);
+          };
+          return Object.assign(fs, { create: fail, write: fail });
+        },
+      };
+      await assert.rejects(
+        b.build(step, { store: b.memoryStore(), scratch }),
+        new RegExp(`scratch directory compiler failed: ${code}`),
+      );
+    }),
+  );
+});
+
+test("a scratch directory can say no", async (t) => {
+  const step = script(
+    `
+    cd /cache
+    echo text > file
+    test ! -x file
+    test ! -e missing
+    ! /bin/busybox mkdir file
+    ! /bin/busybox ls file/child
+    /bin/busybox mkdir -p dir/child
+    ! /bin/busybox rmdir dir
+    /bin/busybox chown 1:1 file || :
+    echo ok > /out
+  `,
+    { caches: { "/cache": "answers" } },
+  );
+  const scratch = diskScratch(await temporary(t));
+  const result = await b.build(step, { store: b.memoryStore(), scratch });
+  assert.equal(await (await result.read()).text(), "ok\n");
 });
 
 async function temporary(t: TestContext) {

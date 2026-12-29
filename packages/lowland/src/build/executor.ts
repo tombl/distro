@@ -191,11 +191,54 @@ const step_error = (step: Step, error: unknown) =>
         { cause: error },
       );
 
+/**
+ * A guest sees the host's failures only as I/O errors. A command can carry on
+ * after one with a wrong answer and still succeed, so they must fail the step.
+ */
+function watch_host() {
+  const { promise: failed, reject } = Promise.withResolvers<never>();
+  // It can fail while nothing waits for it.
+  failed.catch(() => {});
+  let first: Error | undefined;
+  return {
+    failed,
+    first: () => first,
+    /** `target`, noting each error of its methods that isn't an answer. */
+    watch<T extends object>(
+      target: T,
+      what: string,
+      is_answer = (_error: unknown, _method: string | symbol) => false,
+    ): T {
+      return new Proxy(target, {
+        get(_, name) {
+          const method: unknown = Reflect.get(target, name);
+          if (typeof method !== "function") return method;
+          return async (...args: unknown[]) => {
+            try {
+              return await method.apply(target, args);
+            } catch (cause) {
+              if (!is_answer(cause, name)) {
+                const message = cause instanceof Error ? cause.message : cause;
+                reject((first ??= new Error(`${what} failed: ${message}`, { cause })));
+              }
+              throw cause;
+            }
+          };
+        },
+      });
+    },
+  };
+}
+
 async function execute(step: Step, context: StepContext): Promise<Built> {
   const { store, scratch, trees, signal } = context;
-  const source = await disk(step.root, store, trees, signal);
+  const host = watch_host();
+  const source = host.watch(
+    await disk(step.root, store, trees, signal),
+    "reading the root from the store",
+  );
   const { guestAgent } = await import("../guest/index.ts");
-  const { blockDevice, bootMachine, consoleDevice, entropyDevice, fileSystemDevice } =
+  const { blockDevice, bootMachine, consoleDevice, entropyDevice, fileSystemDevice, FSError } =
     await import("../machine/index.ts");
   const agent = guestAgent();
   const messages = keep_tail();
@@ -209,10 +252,32 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   // Two paths with one id are two mounts of one device. Machines share these
   // directories while they run, so they can't cache names or attributes.
   const tags = new Map<string, string>();
+  // What a healthy directory answers. Any other error, such as a full or a
+  // read-only disk, says something about the host.
+  const errno = (code: ConstructorParameters<typeof FSError>[0]) => new FSError(code).errno;
+  const answers = [
+    errno("ENOENT"),
+    errno("EEXIST"),
+    errno("ENOTDIR"),
+    errno("EISDIR"),
+    errno("ENOTEMPTY"),
+    errno("EINVAL"),
+    errno("ENAMETOOLONG"),
+    errno("ELOOP"),
+    errno("ENOSYS"),
+    errno("EOPNOTSUPP"),
+  ];
+  const is_answer = (error: unknown, method: string | symbol) =>
+    error instanceof FSError &&
+    (answers.includes(error.errno) ||
+      // `test -x`, and `chown` by a host user who isn't root.
+      (method === "access" && error.errno === errno("EACCES")) ||
+      (method === "setattr" && error.errno === errno("EPERM")));
   if (scratch) {
     for (const id of new Set(step.caches.map(([, id]) => id))) {
       const tag = `scratch${tags.size}`;
-      plugins.push(fileSystemDevice(await scratch.open(id), { tag, cache: false }));
+      const fs = host.watch(await scratch.open(id), `scratch directory ${id}`, is_answer);
+      plugins.push(fileSystemDevice(fs, { tag, cache: false }));
       tags.set(id, tag);
     }
   }
@@ -258,12 +323,12 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   let output: Captured;
   try {
     signal.throwIfAborted();
-    output = await Promise.race([run(), stopped]);
+    output = await Promise.race([run(), stopped, host.failed]);
   } catch (error) {
     // The connection can end a moment before the machine says why it stopped.
     if (error instanceof Error && error.name === "ProtocolError")
       await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 1000))]);
-    throw error;
+    throw host.first() ?? error;
   } finally {
     // The root is private and scratch writes go straight to the host, so
     // nothing needs flushing.
@@ -272,6 +337,8 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
     await machine.closed.catch(() => {});
   }
   signal.throwIfAborted();
+  const failure = host.first();
+  if (failure) throw failure;
   return store_output(output, context);
 }
 
