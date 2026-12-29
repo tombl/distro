@@ -7,11 +7,11 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-28";
+    passthru.commitDate = "2026-12-29";
     owner = "tombl";
     repo = "linux";
-    rev = "e8961958801c327c70abb2e79ac3e3facf9d1f8a";
-    hash = "sha256-UEzitORSgBIRFdjVMD/w0KyJAI3RI4pFmz6WYGfu1lQ=";
+    rev = "2ac3baef4d62b61e412a5836dfaa64bb5d8878b1";
+    hash = "sha256-NOCy3iauQuzT1Pm6rlxbCfT0qdDxSTAux1r0fjxjDRM=";
   },
 }:
 
