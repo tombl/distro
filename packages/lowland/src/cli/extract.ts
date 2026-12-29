@@ -29,7 +29,9 @@ export async function extract(
   const old = await fs.lstat(final).catch(() => undefined);
   if (old && !(built.kind === "file" && replaceable(old)))
     throw new Error(`${destination} already exists`);
-  const path = old ? `${final}.${randomUUID()}` : final;
+  // Written beside its place and then renamed, so an interrupted run leaves
+  // nothing there that would stop the next one.
+  const path = `${final}.${randomUUID()}`;
   const read = files(store, built.packs, signal);
   // Create every path exclusively, including the root. A link in the host
   // or the archive is never used as a parent. Drop set-id bits on the host,
@@ -65,7 +67,7 @@ export async function extract(
   try {
     await write(path, built);
     for (const [at, mode] of modes) await fs.chmod(at, mode);
-    if (old) await fs.rename(path, final);
+    await fs.rename(path, final);
   } catch (error) {
     if (created) await fs.rm(path, { recursive: true, force: true });
     throw error;

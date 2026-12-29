@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { download, platform } from "./platform.ts";
-import { type Hash, MissingObject, check_hash } from "./tree.ts";
+import { type Hash, MissingObject, check_hash, is_hash } from "./tree.ts";
 
 /**
  * Where the build system keeps what it has built and fetched. Everything is
@@ -69,11 +69,10 @@ function read_only(name: string): never {
   throw new Error(`${name} is a read-only store`);
 }
 
-async function checked(blob: Blob, hash: Hash | undefined): Promise<Hash> {
-  const actual = await platform.sha256_blob(blob);
-  if (hash !== undefined && actual !== hash)
-    throw new Error(`expected an object with hash ${hash}, got ${actual}`);
-  return actual;
+/** The hash in a ref. One that was cut short is no ref at all, so its step runs again. */
+export function parse_ref(text: string): Hash | undefined {
+  const hash = text.trim();
+  return is_hash(hash) ? hash : undefined;
 }
 
 /** A store in memory, for tests, browsers and throwaway builds. */
@@ -86,8 +85,12 @@ export function memoryStore(): Store {
       return objects.get(hash);
     },
     async put(blob, hash) {
-      const actual = await checked(blob, hash);
-      if (!objects.has(actual)) objects.set(actual, blob);
+      // The file behind a blob can change or go, so keep the bytes themselves.
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const actual = await platform.sha256(bytes);
+      if (hash !== undefined && actual !== hash)
+        throw new Error(`expected an object with hash ${hash}, got ${actual}`);
+      if (!objects.has(actual)) objects.set(actual, new Blob([bytes]));
       return actual;
     },
     async getRef(key) {
@@ -105,7 +108,8 @@ export function memoryStore(): Store {
  * A read-only store served over HTTP: `GET <url>/objects/<hash>` and
  * `GET <url>/refs/<key>`, whose body is a hash. Objects are checked against
  * their hash, so trusting the store means trusting its refs, which TLS to its
- * host covers. Browsers need it to send CORS headers.
+ * host covers. One that fails the check counts as missing. Browsers need the
+ * host to send CORS headers.
  */
 export function httpStore(url: string | URL): Store {
   const base = new URL(url);
@@ -120,14 +124,11 @@ export function httpStore(url: string | URL): Store {
     async get(hash, signal) {
       check_hash(hash);
       const blob = await request(`objects/${hash}`, signal);
-      if (blob) await checked(blob, hash);
-      return blob;
+      return blob && (await platform.sha256_blob(blob)) === hash ? blob : undefined;
     },
     async getRef(key, signal) {
       check_hash(key, "key");
-      const hash = (await (await request(`refs/${key}`, signal))?.text())?.trim();
-      if (hash !== undefined) check_hash(hash);
-      return hash;
+      return parse_ref((await (await request(`refs/${key}`, signal))?.text()) ?? "");
     },
     put: () => read_only(base.href),
     putRef: () => read_only(base.href),

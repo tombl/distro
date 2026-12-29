@@ -97,8 +97,10 @@ class FileBody extends Struct({
   hash: Sha256,
 }) {}
 
+export const is_hash = (text: string) => HASH.test(text);
+
 export function check_hash(hash: string, what = "hash"): void {
-  if (!HASH.test(hash)) throw new TypeError(`a ${what} is 64 lowercase hex digits, got ${hash}`);
+  if (!is_hash(hash)) throw new TypeError(`a ${what} is 64 lowercase hex digits, got ${hash}`);
 }
 
 const encoder = new TextEncoder();

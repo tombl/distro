@@ -434,16 +434,37 @@ function describe(entry: TreeEntry | undefined): string {
  *
  * A cached result is trusted to be whole, so its files are only read when
  * something needs them. If that finds one missing or damaged, the build
- * starts over, checking every cached result and rebuilding those with files missing.
+ * starts over, checking every cached result and rebuilding those with files
+ * missing. The same happens if only reading the result finds it.
  */
 export async function build(artifact: Artifact, options: BuildOptions): Promise<BuildResult> {
-  try {
-    return await build_once(artifact, options, false);
-  } catch (error) {
+  const first = await build_once(artifact, options, false).catch((error) => {
     if (!lost_object(error)) throw error;
     options.signal?.throwIfAborted();
     return build_once(artifact, options, true);
-  }
+  });
+  let result = first;
+  let repair: Promise<void> | undefined;
+  const reading = async <T>(read: (result: BuildResult) => Promise<T>): Promise<T> => {
+    try {
+      return await read(result);
+    } catch (error) {
+      if (!lost_object(error)) throw error;
+      // The result outlives the build and its signal. Reads that fail at once share a repair.
+      repair ??= build_once(artifact, { ...options, signal: undefined }, true).then((again) => {
+        if (again.hash !== first.hash)
+          throw new Error(`the store lost ${first.hash}, and building it again made ${again.hash}`);
+        result = again;
+      });
+      await repair.finally(() => (repair = undefined));
+      return read(result);
+    }
+  };
+  return {
+    ...first,
+    disk: () => reading((result) => result.disk()),
+    read: (path) => reading((result) => result.read(path)),
+  };
 }
 
 /** Whether a build failed for want of an object, perhaps while running a step. */
@@ -694,7 +715,10 @@ async function build_once(
       const { output, packs } = record;
       if (output.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
       const root = from_entry(output, packs);
-      if (!verify || (await is_whole(store, active, root, signal))) return root;
+      if (!verify || (await is_whole(store, active, root, signal))) {
+        await record_tree(root);
+        return root;
+      }
     }
     if (!store.writable) throw new Error(`read-only store has no result for image ${key}`);
     // An image produced inside another pack must also be addressable as
@@ -774,7 +798,7 @@ async function build_once(
   };
 
   const record_tree = async (built: Built) => {
-    if (built.kind !== "tree") return;
+    if (built.kind !== "tree" || !store.writable) return;
     await publish(await locations_key(built.hash), encode_locations(built.packs));
   };
 
@@ -801,6 +825,7 @@ async function build_once(
         signal.throwIfAborted();
         const hit = cached && from_entry(cached.output, cached.packs);
         if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
+          await record_tree(hit);
           onProgress?.({
             type: "done",
             key,
@@ -1046,12 +1071,9 @@ async function build_once(
   signal.throwIfAborted();
   if (options.whole && !(await is_whole(store, active, built, signal)))
     throw new MissingObject("the store lacks some of the result");
-  // Exec and image results already record locations when produced. A
-  // composed root needs its own record for prebuilt() to reopen it.
-  if (
-    store.writable &&
-    ["tree", "union", "merge", "select", "host", "derive"].includes(artifact.source.kind)
-  )
+  // Exec and image results already record locations. A composed root needs
+  // its own record for prebuilt() to reopen it.
+  if (["tree", "union", "merge", "select", "host", "derive"].includes(artifact.source.kind))
     await record_tree(built);
   signal.throwIfAborted();
   return {

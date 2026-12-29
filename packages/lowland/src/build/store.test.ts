@@ -232,6 +232,49 @@ test("a cached result with a missing directory, index or pack is rebuilt, and no
   }
 });
 
+test("an ordinary build repairs whatever a store lost or cut short", async (t) => {
+  const action = b.exec({ root: b.tree({ "/src": b.file("input") }), argv: ["cc"] });
+  const lose = {
+    "a missing file": (path: string) => rm(path),
+    "a file cut short": (path: string) => truncate(path, 5),
+    "an empty file": (path: string) => truncate(path, 0),
+  };
+  for (const [how, damage] of Object.entries(lose)) {
+    for (const what of ["directory", "index", "pack", "record", "ref"] as const) {
+      const dir = await temporary(t);
+      const store = diskStore(dir);
+      const keys: string[] = [];
+      const build = () => b.build(action, { store, executor: compiler(keys) });
+      const { built, read } = await build();
+      assert.equal(built.kind, "tree");
+      const text = await (await read("binary")).text();
+      const { pack, index } = built.packs[0]!;
+      const record = (await store.getRef(keys[0]!))!;
+      const object = { directory: built.hash, index, pack, record }[what as "pack"];
+      await damage(join(dir, object ? `objects/${object}` : `refs/${keys[0]}`));
+
+      // Both of a result's readers find it, at once or in turn.
+      const again = await build();
+      const [disk, file] = await Promise.all([again.disk(), again.read("binary")]);
+      assert.ok(disk.capacity > 0);
+      assert.equal(await file.text(), text, `${how}: ${what}`);
+      assert.equal(keys.length, 2, `${how}: ${what} was built again once`);
+      await (await build()).disk();
+      assert.equal(keys.length, 2, `${how}: ${what} stays repaired`);
+    }
+  }
+});
+
+test("a memory store keeps bytes whose file has gone", async (t) => {
+  const path = join(await temporary(t), "source");
+  await writeFile(path, "contents");
+  const store = b.memoryStore();
+  await b.build(b.host(pathToFileURL(path)), { store });
+  await rm(path);
+  const result = await b.build(b.file("contents"), { store });
+  assert.equal(await (await result.read()).text(), "contents");
+});
+
 // What a crash or a full disk leaves: an object whose name is right and
 // whose bytes stop early.
 test("a store repairs any object that was cut short, and keeps the others", async (t) => {
@@ -440,17 +483,22 @@ test("HTTP substitution defers output bytes, distinguishes holes from corruption
   assert.deepEqual(requested, [keys[0], keys[0], await remote.getRef(keys[0]!)]);
   assert.equal(hit.hash, built.hash);
   assert.equal(await local.getRef(keys[0]!), undefined);
-  for (missing of [built.hash, index, pack]) {
-    await assert.rejects(hit.read("binary"), /no tree object|no file/);
-    assert.equal(await local.get(missing!), undefined);
-  }
-  missing = undefined;
-  corrupt = pack;
-  await assert.rejects(hit.read("binary"), /expected an object with hash/);
-  assert.equal(await local.get(pack), undefined);
-  corrupt = undefined;
-  assert.equal(await (await hit.read("binary")).text(), await (await built.read("binary")).text());
+  const text = await (await built.read("binary")).text();
+  assert.equal(await (await hit.read("binary")).text(), text);
   assert.ok(await local.get(pack));
+  assert.equal(keys.length, 1);
+  // Whatever the host lost or serves damaged is built here instead.
+  for (const lose of [(hash?: string) => (missing = hash), (hash?: string) => (corrupt = hash)]) {
+    for (const hash of [built.hash, index, pack]) {
+      const store = b.overlayStore(b.memoryStore(), http);
+      const result = await b.build(action, { store, executor });
+      assert.equal(keys.splice(1).length, 0);
+      lose(hash);
+      assert.equal(await (await result.read("binary")).text(), text);
+      assert.equal(keys.splice(1).length, 1);
+      lose(undefined);
+    }
+  }
   const direct = await b.build(action, { store: http, executor });
   assert.equal(direct.hash, built.hash);
   missing = await remote.getRef(keys[0]!);

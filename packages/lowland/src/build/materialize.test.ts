@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import { lstat, mkdtemp, readFile, readlink, rm, symlink } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -96,6 +96,23 @@ test("extract writes files, modes and links exclusively, including single-file a
   await extract(single, join(dir, "single"));
   await assert.rejects(extract(file, join(dir, "single")), /already exists$/);
   assert.equal(await readFile(target, "utf8"), "contents");
+});
+
+test("extract puts nothing at its destination before all of it is there", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "lowland-extract-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = b.memoryStore();
+  const result = await b.build(packed, { store });
+  const out = join(dir, "out");
+  let reads = 0;
+  const get = async (hash: string) => {
+    reads++;
+    await assert.rejects(lstat(out), { code: "ENOENT" });
+    return store.get(hash);
+  };
+  await extract({ ...result, store: { ...store, get } }, out);
+  assert.ok(reads > 1);
+  assert.deepEqual(await readdir(dir), ["out"]);
 });
 
 test("a missing pack fails disk and cleans up partial extraction", async (t) => {

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { type Executor, build } from "../build/build.ts";
-import { type Artifact, exec, file, tree } from "../build/index.ts";
+import { type Artifact, exec, file, prebuilt, tree } from "../build/index.ts";
 import { packTree } from "../erofs/index.ts";
 import { type DiskStore, diskStore } from "./index.ts";
 import { prune } from "./prune.ts";
@@ -99,6 +99,38 @@ test("prune drops a recent result that has lost a file", async (t) => {
   const result = await build(step("one", "a source"), options);
   assert.equal(await (await result.read("/out")).text(), "one from a source");
   assert.deepEqual(ran, ["one", "one"]);
+});
+
+test("prune drops what was cut short, and still cleans the rest", async (t) => {
+  const { directory, store } = await setup(t);
+  const ran: string[] = [];
+  const options = { store, executor: executor(ran) };
+  const run = async (name: string) =>
+    (await (await build(step(name, "a source"), options)).read("/out")).text();
+  await run("one");
+  const refs = await readdir(join(directory, "refs"));
+  const records = await Promise.all(refs.map((key) => store.getRef(key)));
+  await run("two");
+  // One of each kind of record, and a ref.
+  for (const record of records) await truncate(join(directory, "objects", record!), 5);
+  const others = (await readdir(join(directory, "refs"))).filter((key) => !refs.includes(key));
+  await truncate(join(directory, "refs", others[0]!), 3);
+  await prune_unused_since(store, Date.now() - DAY);
+  assert.deepEqual(await readdir(join(directory, "refs")), others.slice(1));
+  assert.equal(await run("one"), "one from a source");
+  assert.equal(await run("two"), "two from a source");
+});
+
+test("prune keeps a tree in use open to prebuilt()", async (t) => {
+  const { store } = await setup(t);
+  const options = { store, executor: executor([]) };
+  const { hash } = await build(step("one", "a source"), options);
+  const time = await moment();
+  await build(step("one", "a source"), options);
+  await prune_unused_since(store, time);
+  await prune_unused_since(store, time);
+  const reopened = await build(prebuilt(hash!), { store });
+  assert.equal(await (await reopened.read("/out")).text(), "one from a source");
 });
 
 test("prune leaves a running build what it uses", async (t) => {
