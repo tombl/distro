@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("serves an installed boot tree from OPFS and supports live recovery", async ({ page }) => {
-  await page.goto("/");
+  // Any page of the site but its first, which would boot a system.
+  await page.goto("/boot.json");
   test.skip(
     !(await page.evaluate(
       () => "serviceWorker" in navigator && typeof navigator.storage?.getDirectory === "function",
@@ -34,20 +35,21 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
       '<!doctype html><body>local boot<script src="/assets-v1/boot.js"></script>',
     );
     await indexWriter.close();
-    const app = await boot.getFileHandle("app.js", { create: true });
-    const appWriter = await app.createWritable();
-    await appWriter.write("installed sentinel");
-    await appWriter.close();
+    const mode = await boot.getFileHandle("boot.json", { create: true });
+    const modeWriter = await mode.createWritable();
+    await modeWriter.write('{ "installed": true }');
+    await modeWriter.close();
   });
 
-  await page.reload();
+  await page.goto("/");
   await expect(page.locator("body")).toHaveText("local boot");
   await expect(page.locator("body")).toHaveAttribute("data-booted", "local");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
+  const bootMode = () => page.evaluate(() => fetch("/boot.json").then((mode) => mode.json()));
+  expect(await bootMode()).toEqual({ installed: true });
+
   const live = await page.goto("/?live=1");
-  expect(await live.text()).toContain("lowland/machine");
-  expect(await page.evaluate(() => fetch("/app.js").then((response) => response.text()))).toContain(
-    "guestAgent",
-  );
+  expect(await live.text()).not.toContain("local boot");
+  expect(await bootMode()).toEqual({ installed: false });
 });
