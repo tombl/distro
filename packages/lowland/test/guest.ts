@@ -1,4 +1,5 @@
 import {
+  blockDevice,
   bootMachine,
   consoleDevice,
   entropyDevice,
@@ -15,8 +16,14 @@ import { once } from "node:events";
 import { createConnection } from "node:net";
 import { Duplex } from "node:stream";
 import { test, type TestContext } from "node:test";
-import { network_test, root_device, user_trap } from "./assets.ts";
+import { read_artifact } from "./artifact.ts";
+import * as disks from "./disks.ts";
 import { closed_input, console_output } from "./helpers.ts";
+import { memory_storage } from "./storage.ts";
+
+const [rootfs, network_test, user_trap] = (await Promise.all(
+  [disks.rootfs, disks.network_test, disks.user_trap].map(read_artifact),
+)) as [Uint8Array, Uint8Array, Uint8Array];
 
 /** One `connectTcp` invocation, observed from the host. */
 export interface OutboundSession {
@@ -43,7 +50,10 @@ export async function boot_system(
   plugins: readonly MachinePluginInput[] = [],
   agent = guestAgent(),
 ) {
-  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent, ...plugins] });
+  const machine = await bootMachine({
+    cpus: 1,
+    plugins: [blockDevice(memory_storage(rootfs)), agent, ...plugins],
+  });
   const guest = await agent.init(machine);
   for (const path of ["/lower", "/overlay", "/system"]) await guest.fs.mkdir(path);
   await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });

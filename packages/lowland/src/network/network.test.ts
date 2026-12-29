@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createServer, type AddressInfo } from "node:net";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { network_test } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { network_test } from "../../test/disks.ts";
 import { boot_system, guest_test } from "../../test/guest.ts";
 import {
   assert_bytes,
@@ -308,7 +309,7 @@ test("a UDP channel outlives datagrams from before the guest is up", async (t) =
   t.mock.timers.reset();
 
   const { machine, guest } = await boot_system([attachment], agent);
-  await guest.fs.writeFile("/tmp/network-test", network_test);
+  await guest.fs.writeFile("/tmp/network-test", await read_artifact(network_test));
   await guest.fs.chmod("/tmp/network-test", 0o755);
   await guest.exec(["/tmp/network-test", "listen", "udp", "12011"]);
   const answer = await read_with_retransmit(connection.readable.getReader(), () =>

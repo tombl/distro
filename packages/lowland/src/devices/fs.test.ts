@@ -9,7 +9,8 @@ import {
   fileSystemDevice,
 } from "../machine/index.ts";
 import { SeekMode } from "../guest/index.ts";
-import { getdents_inode } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { getdents_inode } from "../../test/disks.ts";
 import { guest_test } from "../../test/guest.ts";
 import { pattern_bytes } from "../../test/helpers.ts";
 
@@ -297,7 +298,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
   ]);
   await moved_directory_opened.promise;
   await guest.fs.rename("/tmp/shared/source/child", "/tmp/shared/destination/child");
-  await guest.fs.writeFile("/tmp/getdents-inode", getdents_inode);
+  await guest.fs.writeFile("/tmp/getdents-inode", await read_artifact(getdents_inode));
   await guest.fs.chmod("/tmp/getdents-inode", 0o755);
   const dotdot = await guest.exec([
     "/tmp/getdents-inode",

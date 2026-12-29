@@ -9,14 +9,15 @@ import test, { type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { rootfs } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { rootfs } from "../../test/disks.ts";
 import { FSError } from "../machine/index.ts";
 import { diskScratch, diskStore } from "../node/index.ts";
 import * as b from "./index.ts";
 
 // Use the bundled BusyBox as the sole executable. No network, seed, shell
 // wrapper, guest packing tools or host filesystem should be needed.
-const busybox = b.select(b.image(b.file(rootfs)), "/bin/busybox");
+const busybox = b.select(b.image(b.file(await read_artifact(rootfs))), "/usr/bin/busybox");
 const root = b.tree({
   "/bin/busybox": busybox,
   "/bin/sh": b.symlink("busybox"),

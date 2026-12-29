@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { bootMachine } from "../machine/index.ts";
+import { blockDevice, bootMachine } from "../machine/index.ts";
 import { guestAgent, SystemError } from "./index.ts";
-import { ext4_root_device, ext4_rootfs } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { ext4_rootfs } from "../../test/disks.ts";
 import { boot_system, guest_test } from "../../test/guest.ts";
 import { collect } from "../../test/helpers.ts";
+import { memory_storage } from "../../test/storage.ts";
 
 guest_test("guest", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -84,10 +86,13 @@ test("connect() gives up when it is aborted or the machine ends", async () => {
 
 for (const action of ["shutdown", "reboot"] as const) {
   test(`${action}() keeps what an ext4 root was given`, async () => {
-    const disk = new Uint8Array(ext4_rootfs);
+    const disk = await read_artifact(ext4_rootfs);
     const boot = async () => {
       const agent = guestAgent();
-      const machine = await bootMachine({ cpus: 1, plugins: [ext4_root_device(disk), agent] });
+      const machine = await bootMachine({
+        cpus: 1,
+        plugins: [blockDevice(memory_storage(disk, { writable: true })), agent],
+      });
       const guest = await agent.init(machine);
       await guest.fs.mkdir("/system");
       await guest.mount("/dev/vda", "/system", { type: "ext4" });
