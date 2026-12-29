@@ -1,0 +1,414 @@
+Give perl fork(), system(), pipes and backticks without a C fork().
+
+A wasm program can't copy its call stack, so libc has no fork(). clone()
+without CLONE_VM gives a child a private copy of memory and calls a function
+on a new stack. system(), exec pipes and backticks do the child's part of the
+work in that function. For fork() and open(FH, "-|") the child continues the
+program at the next op: perl keeps its own stacks on the heap, and a single C
+loop runs every op of the program.
+
+The child of a fork inside code that perl calls from C, such as a BEGIN or
+sort block, can still exec, exit or die, but reports an error if it returns.
+
+--- a/iperlsys.h	2026-12-22 20:31:07.191662356 +0800
++++ b/iperlsys.h	2026-12-22 20:31:09.332679127 +0800
+@@ -1120,6 +1120,12 @@
+ #  define PerlProc_longjmp(b, n)Siglongjmp((b), (n))
+ #  define PerlProc_signal(n, h) signal((n), (h))
+ #  define PerlProc_fork()       my_fork()
++#  ifdef __wasm__
++/* fork() can't exist here, see Perl_wasm_clone() in util.c */
++Pid_t Perl_wasm_clone(int (*child)(void *), void *arg);
++void Perl_wasm_child_run(pTHX_ OP *next);
++void Perl_wasm_open_child(pTHX);
++#  endif
+ #  define PerlProc_getpid()     getpid()
+ #  define PerlProc_gettimeofday(t,z)    gettimeofday((t),(z))
+ 
+--- a/perl.c	2026-12-22 20:31:07.347663578 +0800
++++ b/perl.c	2026-12-22 20:31:09.344679221 +0800
+@@ -2726,6 +2726,11 @@
+     return NULL;
+ }
+ 
++static int S_run(pTHX_ I32 oldscope);
++#ifdef __wasm__
++static void S_child_returned(pTHX);
++#endif
++
+ /*
+ =for apidoc perl_run
+ 
+@@ -2775,16 +2780,31 @@
+ int
+ perl_run(pTHXx)
+ {
+-    I32 oldscope;
+-    int ret = 0;
+-    dJMPENV;
+-
+     PERL_ARGS_ASSERT_PERL_RUN;
+ #ifndef MULTIPLICITY
+     PERL_UNUSED_ARG(my_perl);
+ #endif
+ 
+-    oldscope = PL_scopestack_ix;
++    return S_run(aTHX_ PL_scopestack_ix);
++}
++
++#ifdef __wasm__
++static I32 run_scope;
++/* Set in the child of a fork: PERL_PHASE_RUN, or an earlier or later phase
++ * whose C code the child can't return to. */
++static bool is_child;
++static enum perl_phase child_phase;
++#endif
++
++static int
++S_run(pTHX_ I32 oldscope)
++{
++    int ret = 0;
++    dJMPENV;
++
++#ifdef __wasm__
++    run_scope = oldscope;
++#endif
+ #ifdef VMS
+     VMSISH_HUSHED = 0;
+ #endif
+@@ -2816,6 +2836,11 @@
+         break;
+     case 3:
+         if (PL_restartop) {
++#ifdef __wasm__
++            /* die has already unwound to the eval, which can be on an inner
++             * stack if the fork was */
++            if (!is_child)
++#endif
+             POPSTACK_TO(PL_mainstack);
+             goto redo_body;
+         }
+@@ -2829,6 +2854,40 @@
+     return ret;
+ }
+ 
++#ifdef __wasm__
++/* Continue the program at next in the child of a fork, then exit. The child
++ * has the interpreter's whole state but none of its parent's C frames. The
++ * program itself needs none: one loop runs all its ops, however deep its subs
++ * and evals. Code called from C, such as a BEGIN block, a sort block or a tied
++ * variable's method, can run, die or exit in the child but not return. */
++void
++Perl_wasm_child_run(pTHX_ OP *next)
++{
++    int status;
++
++    is_child = TRUE;
++    child_phase = PL_phase;
++    PL_top_env = &PL_start_env;
++    PL_restartop = next;
++    if (!next)
++        S_child_returned(aTHX);
++    S_run(aTHX_ run_scope);
++    status = perl_destruct(PL_curinterp);
++    perl_free(PL_curinterp);
++    PERL_SYS_TERM();
++    exit(status);
++}
++
++static void
++S_child_returned(pTHX)
++{
++    PerlIO_printf(Perl_error_log,
++                  "A forked child cannot return from code that Perl called internally\n");
++    PerlIO_flush(Perl_error_log);
++    PerlProc__exit(255);
++}
++#endif
++
+ STATIC void
+ S_run_body(pTHX_ I32 oldscope)
+ {
+@@ -2862,6 +2921,9 @@
+ 
+     /* do it */
+ 
++#ifdef __wasm__
++    if (!is_child)
++#endif
+     PERL_SET_PHASE(PERL_PHASE_RUN);
+ 
+     if (PL_restartop) {
+@@ -2877,6 +2939,11 @@
+         PL_op = PL_restartop;
+         PL_restartop = 0;
+         CALLRUNOPS(aTHX);
++#ifdef __wasm__
++        if (is_child && (child_phase != PERL_PHASE_RUN || cxstack_ix >= 0
++                         || PL_curstackinfo->si_type != PERLSI_MAIN))
++            S_child_returned(aTHX);
++#endif
+     }
+     else if (PL_main_start) {
+         CvDEPTH(PL_main_cv) = 1;
+--- a/pp_sys.c	2026-12-22 20:31:06.283655243 +0800
++++ b/pp_sys.c	2026-12-22 20:31:09.343679213 +0800
+@@ -806,6 +806,11 @@
+ #define tied_method2(a,b,c,d,e,f)	\
+     Perl_tied_method(aTHX_ a,b,c,d,G_SCALAR,2,e,f)
+ 
++#ifdef __wasm__
++/* Where pp_open() leaves its result, as an offset into the stack */
++static SSize_t open_result;
++#endif
++
+ PP_wrapped(pp_open, 0, 1)
+ {
+     dSP;
+@@ -848,7 +853,16 @@
+     }
+ 
+     tmps = SvPV_const(sv, len);
++#ifdef __wasm__
++    {
++        const SSize_t outer = open_result;
++        open_result = ORIGMARK - PL_stack_base;
++#endif
+     ok = do_open6(gv, tmps, len, NULL, MARK+1, (SP-MARK));
++#ifdef __wasm__
++        open_result = outer;
++    }
++#endif
+     SP = ORIGMARK;
+     if (ok)
+         PUSHi( (I32)PL_forkprocess );
+@@ -4446,6 +4460,67 @@
+ 
+ /* Process control. */
+ 
++#ifdef __wasm__
++/* The child's side of pp_fork() */
++static int
++S_fork_child(void *oldmask)
++{
++    dTHX;
++
++    PL_sig_pending = 0;
++    if (PL_psig_pend)
++        Zero(PL_psig_pend, SIG_SIZE, int);
++    sigprocmask(SIG_SETMASK, (const sigset_t *)oldmask, NULL);
++#ifdef PERL_USES_PL_PIDSTATUS
++    hv_clear(PL_pidstatus);
++#endif
++    PERL_SRAND_OVERRIDE_NEXT_CHILD();
++    *++PL_stack_sp = &PL_sv_zero;
++    Perl_wasm_child_run(aTHX_ PL_op->op_next);
++    return 1;
++}
++
++struct system_child {
++    SV **mark;
++    SV **sp;
++    const int *pp;
++    I32 did_pipes;
++    const sigset_t *oldset;
++};
++
++/* The child's side of pp_system() */
++static int
++S_system_child(void *arg)
++{
++    dTHX;
++    const struct system_child *c = (const struct system_child *)arg;
++    SV **mark = c->mark;
++
++    sigprocmask(SIG_SETMASK, c->oldset, NULL);
++    if (c->did_pipes)
++        PerlLIO_close(c->pp[0]);
++    if (PL_op->op_flags & OPf_STACKED) {
++        SV * const really = *++mark;
++        do_aexec5(really, mark, c->sp, c->pp[1], c->did_pipes);
++    }
++    else if (c->sp - mark != 1)
++        do_aexec5(NULL, mark, c->sp, c->pp[1], c->did_pipes);
++    else
++        do_exec3(SvPVx_nolen(sv_mortalcopy(*c->sp)), c->pp[1], c->did_pipes);
++    PerlProc__exit(-1);
++    return -1;
++}
++
++/* The child of open(FH, "-|") returns 0 from pp_open() */
++void
++Perl_wasm_open_child(pTHX)
++{
++    PL_stack_sp = PL_stack_base + open_result;
++    *++PL_stack_sp = &PL_sv_zero;
++    Perl_wasm_child_run(aTHX_ PL_op->op_next);
++}
++#endif
++
+ PP_wrapped(pp_fork, 0, 0)
+ {
+ #ifdef HAS_FORK
+@@ -4462,7 +4537,12 @@
+     sigfillset(&newmask);
+     sigprocmask(SIG_SETMASK, &newmask, &oldmask);
+ #endif
++#ifdef __wasm__
++    PUTBACK;
++    childpid = Perl_wasm_clone(S_fork_child, &oldmask);
++#else
+     childpid = PerlProc_fork();
++#endif
+     if (childpid == 0) {
+         int sig;
+         PL_sig_pending = 0;
+@@ -4671,7 +4751,12 @@
+         sigaddset(&newset, SIGCHLD);
+         sigprocmask(SIG_BLOCK, &newset, &oldset);
+ #endif
++#ifdef __wasm__
++        struct system_child child = { MARK, SP, pp, did_pipes, &oldset };
++        while ((childpid = Perl_wasm_clone(S_system_child, &child)) == -1) {
++#else
+         while ((childpid = PerlProc_fork()) == -1) {
++#endif
+             if (errno != EAGAIN) {
+                 value = -1;
+                 SP = ORIGMARK;
+--- a/util.c	2026-12-22 20:31:07.420664150 +0800
++++ b/util.c	2026-12-22 20:31:09.335679151 +0800
+@@ -2488,6 +2488,83 @@
+ =cut
+ */
+ 
++#ifdef __wasm__
++#include <sched.h>
++
++/* A wasm program can't read or copy its own call stack, so nothing can return
++ * twice and there is no fork(). clone() without CLONE_VM comes close: the
++ * child gets a private copy of memory and calls a function on a new stack.
++ * A child that execs does all its work in that function. The child of a Perl
++ * fork continues at the next op: see Perl_wasm_child_run() in perl.c. */
++Pid_t
++Perl_wasm_clone(int (*child)(void *), void *arg)
++{
++    enum { STACK_SIZE = 8 * 1024 * 1024 };
++    char *stack = (char *)malloc(STACK_SIZE);
++    Pid_t pid;
++
++    if (!stack)
++        return -1;
++    pid = clone(child, stack + STACK_SIZE, SIGCHLD, arg);
++    {
++        dSAVE_ERRNO;
++        free(stack);
++        RESTORE_ERRNO;
++    }
++    return pid;
++}
++
++struct popen_child {
++    const char *mode;
++    const char *cmd;            /* a command for do_exec3(), or NULL */
++    SV **args;                  /* n arguments for do_aexec5(), or NULL */
++    int n;
++    const int *p;
++    const int *pp;
++    I32 did_pipes;
++};
++
++/* The child's side of my_popen() and my_popen_list() */
++static int
++S_popen_child(void *arg)
++{
++    dTHX;
++    const struct popen_child *c = (const struct popen_child *)arg;
++    const int fd = *c->mode == 'r';
++    const int ours = c->p[*c->mode != 'w'];
++    const int theirs = c->p[*c->mode == 'w'];
++
++    if (c->did_pipes)
++        PerlLIO_close(c->pp[0]);
++    if (ours != fd) {
++        PerlLIO_dup2(ours, fd);
++        PerlLIO_close(ours);
++        if (theirs != fd)
++            PerlLIO_close(theirs);
++    }
++    else {
++        setfd_cloexec_or_inhexec_by_sysfdness(ours);
++        PerlLIO_close(theirs);
++    }
++    if (c->args)
++        do_aexec5(NULL, c->args - 1, c->args - 1 + c->n, c->pp[1], c->did_pipes);
++    else if (c->cmd)
++        do_exec3(c->cmd, c->pp[1], c->did_pipes);
++    else {
++        PL_forkprocess = 0;
++#ifdef PERL_USES_PL_PIDSTATUS
++        hv_clear(PL_pidstatus);
++#endif
++        Perl_wasm_open_child(aTHX);
++    }
++    PerlProc__exit(1);
++    return 1;
++}
++#  define popen_fork() Perl_wasm_clone(S_popen_child, &child)
++#else
++#  define popen_fork() PerlProc_fork()
++#endif
++
+ PerlIO *
+ Perl_my_popen_list(pTHX_ const char *mode, int n, SV **args)
+ {
+@@ -2513,7 +2590,10 @@
+     /* Try for another pipe pair for error return */
+     if (PerlProc_pipe_cloexec(pp) >= 0)
+         did_pipes = 1;
+-    while ((pid = PerlProc_fork()) < 0) {
++#ifdef __wasm__
++    struct popen_child child = { mode, NULL, args, n, p, pp, did_pipes };
++#endif
++    while ((pid = popen_fork()) < 0) {
+         if (errno != EAGAIN) {
+             PerlLIO_close(p[This]);
+             PerlLIO_close(p[that]);
+@@ -2668,6 +2748,13 @@
+ 
+     PERL_ARGS_ASSERT_MY_POPEN;
+ 
++#ifdef __wasm__
++    if (!doexec && PL_op->op_type != OP_OPEN) {
++        /* The child has nowhere to continue */
++        errno = ENOSYS;
++        return NULL;
++    }
++#endif
+     PERL_FLUSHALL_FOR_CHILD;
+ #ifdef OS2
+     if (doexec) {
+@@ -2684,7 +2771,10 @@
+         return NULL;
+     if (doexec && PerlProc_pipe_cloexec(pp) >= 0)
+         did_pipes = 1;
+-    while ((pid = PerlProc_fork()) < 0) {
++#ifdef __wasm__
++    struct popen_child child = { mode, doexec ? cmd : NULL, NULL, 0, p, pp, did_pipes };
++#endif
++    while ((pid = popen_fork()) < 0) {
+         if (errno != EAGAIN) {
+             PerlLIO_close(p[This]);
+             PerlLIO_close(p[that]);
+@@ -2887,7 +2977,10 @@
+ Pid_t
+ Perl_my_fork(void)
+ {
+-#if defined(HAS_FORK)
++#if defined(__wasm__)
++    errno = ENOSYS;
++    return -1;
++#elif defined(HAS_FORK)
+     Pid_t pid;
+ #if defined(USE_ITHREADS) && !defined(HAS_PTHREAD_ATFORK)
+     atfork_lock();
