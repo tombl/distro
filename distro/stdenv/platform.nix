@@ -1,3 +1,4 @@
+# CUTOVER: goes when the seeds build from recipes.
 { lib }:
 
 rec {

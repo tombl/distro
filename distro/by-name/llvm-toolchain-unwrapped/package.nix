@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # clang/lld for the build platform, from the tombl/llvm-project fork whose
 # wasm-linux branch carries the wasm32-unknown-linux-musl target.
 {

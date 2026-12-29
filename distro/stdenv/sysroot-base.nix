@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # musl and kernel headers only: enough to build the compiler runtimes without
 # depending on them.
 {

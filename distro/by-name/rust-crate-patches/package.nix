@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # Exact-version crates which make crates.io dependency graphs treat the target
 # as ordinary Linux and Unix. Cargo consumes this catalog globally through its
 # configuration; package expressions never select transitive patches.
