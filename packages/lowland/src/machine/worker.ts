@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { platform } from "../platform.ts";
+import { module_url, platform } from "../platform.ts";
 import { assert } from "../assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -77,7 +77,9 @@ export type WorkerMessage =
   | { type: "terminate_machine"; reason: MachineTerminationReason }
   | { type: "run_on_main"; fn: number; arg: number }
   | { type: "trigger_irq"; irq: number }
-  | { type: "worker_exit" };
+  | { type: "worker_exit" }
+  /** This worker is all in one file. */
+  | { type: "worker_url"; url: string };
 
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
 const HALT_USER = create_halt_error("halt user");
@@ -744,6 +746,8 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
     },
   } satisfies Imports;
 }
+
+if (import.meta.url === module_url) post({ type: "worker_url", url: module_url });
 
 platform.listen(parent, {
   message(raw) {

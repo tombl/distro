@@ -44,6 +44,11 @@ interface Platform {
   read_wasm(url: URL): Promise<{ bytes: Uint8Array<ArrayBuffer>; module: WebAssembly.Module }>;
   /** Starts machine/worker.ts. */
   spawn_worker(name: string): WorkerEndpoint;
+  /**
+   * Starts later workers from a copy of the file at `url`. A site can be
+   * deployed again, or upgraded, while a machine runs, and then its file goes.
+   */
+  keep_worker(url: string): Promise<void>;
   /** In a worker, the endpoint to the thread that started it. */
   readonly parent: Endpoint | null;
   /** Ends this worker. Messages posted after this may not arrive. */
@@ -79,6 +84,12 @@ export function is_webkit_before_27_3(user_agent: string): boolean {
   return !(Number(major) > 27 || (Number(major) === 27 && Number(minor) >= 3));
 }
 
+/** Where this module is. In a worker that was bundled into one file, that is the worker's file. */
+export const module_url = import.meta.url;
+
+/** The copy that `keep_worker` made. */
+let worker_url: string | undefined;
+
 const user_agent = globalThis.navigator?.userAgent ?? "";
 
 const web: Platform = {
@@ -92,8 +103,14 @@ const web: Platform = {
     return { module, bytes: new Uint8Array(await response.arrayBuffer()) };
   },
   spawn_worker(name) {
+    if (worker_url) return new Worker(worker_url, { type: "module", name });
     // Bundlers find the worker by this exact expression.
     return new Worker(new URL("./machine/worker.js", import.meta.url), { type: "module", name });
+  },
+  async keep_worker(url) {
+    if (worker_url) return;
+    const response = await fetch_ok(new URL(url));
+    worker_url = URL.createObjectURL(await response.blob());
   },
   parent: globalThis as unknown as EventEndpoint,
   exit() {
@@ -150,6 +167,7 @@ function node(process: NodeProcess): Platform {
     spawn_worker(name) {
       return new Worker(new URL("./machine/worker.js", import.meta.url), { name });
     },
+    async keep_worker() {},
     parent,
     exit() {
       process.exit(0);

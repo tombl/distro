@@ -303,6 +303,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               workers.delete(terminate);
               break;
             }
+            case "worker_url":
+              void platform.keep_worker(message.url).catch(() => {});
+              break;
             default:
               unreachable(message);
           }

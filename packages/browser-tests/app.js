@@ -94,6 +94,19 @@ globalThis.bootSmoke = () =>
     return { ...result, machineClosed: true };
   });
 
+globalThis.bootThenStart = (between, count) =>
+  withGuest(async (guest) => {
+    await globalThis[between]();
+    const times = [];
+    for (let run = 0; run < count; run++) {
+      const start = performance.now();
+      const { status } = await collectProcess(await guest.exec(["true"]));
+      if (!status.success) throw new Error(`program ${run} failed`);
+      times.push(performance.now() - start);
+    }
+    return times;
+  });
+
 globalThis.filesAndProcesses = () =>
   withGuest(async (guest) => {
     // What `await using` calls once esbuild or Babel compiled it.
