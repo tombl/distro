@@ -8,6 +8,11 @@ on:
   # Manual runs only publish the trusted-publishing stubs (npm-trust-stub).
   workflow_dispatch:
 
+# Without this, a step passes if only the last command of a pipe does.
+defaults:
+  run:
+    shell: bash
+
 # A new push to a pull request supersedes its older runs, which would otherwise
 # keep building (and rebuilding uncached toolchains) for hours. On main, the
 # newest commit replaces the one waiting behind a running one. Tags and re-runs
@@ -19,6 +24,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # This job and the two after it. CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
   plan:
     name: Plan checks
     # Every other job depends on this one or on build, so manual runs build,
@@ -216,16 +222,6 @@ jobs:
           done
 
           exit "$build_status"
-      - name: Build npm packages
-        run: |
-          nix build .#lowland --out-link result-lowland --print-build-logs
-          mkdir npm-packages
-          cp -L result-lowland/package.tgz npm-packages/lowland.tgz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: npm-packages
-          path: npm-packages/*.tgz
-          if-no-files-found: error
 
   heavy-check:
     name: Heavy check / ${{ matrix.check }}
@@ -258,14 +254,466 @@ jobs:
             nix-store --import >/dev/null
           nix build --no-link --print-build-logs "$DRV^*"
 
+  # What the jobs below need from Nix, all of it in Cachix after the first
+  # build, and the library's npm package.
+  bootstrap:
+    name: Bootstrap
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      # CUTOVER: goes when the seeds, the kernel and the guest agent build from recipes.
+      - name: Collect the seeds, kernel and guest agent
+        run: |
+          pnpm artifacts
+          mkdir bootstrap
+          install -m644 -t bootstrap "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)"/*.erofs
+          node packages/lowland/ci/packages.ts seed bootstrap
+          tar --zstd -cf "$RUNNER_TEMP/bootstrap.tar.zst" bootstrap \
+            packages/lowland/{vmlinux.wasm,agent.cpio}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap
+          path: ${{ runner.temp }}/bootstrap.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Pack the npm package
+        run: pnpm --filter=lowland pack --out "$PWD/npm-packages/lowland.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages/*.tgz
+          if-no-files-found: error
+
+  plan-packages:
+    name: Plan package builds
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      main: ${{ steps.main.outputs.cache-matched-key }}
+      earlier: ${{ steps.earlier.outputs.artifacts }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v6
+      # Everything main has built. This run's other jobs restore the same entry,
+      # even if main saves a newer one meanwhile.
+      - id: main
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/main
+          # Never an exact match, so the newest entry with the prefix wins.
+          key: store-main-newest
+          restore-keys: store-main-
+      # GitHub hides a pull request's cache from main and from the ones that are
+      # based on it, and a copy for each of those would fill the cache. They start
+      # from the packages that the last runs of their base and of their own branch
+      # gathered, and main from those of the branch it just merged. When none of
+      # these has finished one yet, they start from the newest of any branch.
+      - id: earlier
+        if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.base_ref != 'main'
+        # Without them, everything is built.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].head.ref')
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=packages&per_page=100" |
+            jq -r --arg merged "${merged:-}" '
+              [.artifacts[] | select(.expired == false) |
+                select(.workflow_run | .head_repository_id == .repository_id)] as $found |
+              [env.GITHUB_BASE_REF, env.GITHUB_HEAD_REF, $merged] |
+              map(. as $branch | first($found[] | select(.workflow_run.head_branch == $branch)).id) |
+              if . == [] then [$found[:1][].id] else . end |
+              "artifacts=" + join(" ")
+            ' >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/packages
+        with:
+          main: ""
+          earlier: ${{ steps.earlier.outputs.artifacts }}
+          bootstrap: false
+      - &restore-pull-request-results
+        name: Restore this pull request's earlier results
+        id: results
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/pull-request
+          key: store-pr-${{ github.event.pull_request.number }}-newest
+          restore-keys: store-pr-${{ github.event.pull_request.number }}-
+      - id: plan
+        run: |
+          export LOWLAND_FINISHED="$RUNNER_TEMP/pull-request${LOWLAND_FINISHED:+:$LOWLAND_FINISHED}"
+          node packages/lowland/ci/packages.ts plan
+
+  build-packages:
+    name: Build packages / ${{ matrix.shard }}
+    needs:
+      - bootstrap
+      - plan-packages
+    if: needs.plan-packages.outputs.shards != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan-packages.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          earlier: ${{ needs.plan-packages.outputs.earlier }}
+      - *restore-pull-request-results
+      - name: Restore what a cancelled run had built
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/unfinished
+          key: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-newest
+          restore-keys: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
+      # Compiler caches. GitHub never shows main an entry that a pull request
+      # saved, and the names keep the two apart as well.
+      - name: Restore the compiler cache from main
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-main-${{ matrix.shard }}-newest
+          restore-keys: scratch-main-${{ matrix.shard }}-
+      - name: List what main supplied
+        if: github.event_name == 'pull_request'
+        env:
+          LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
+        run: |
+          node packages/lowland/ci/packages.ts scratch "$RUNNER_TEMP/restored.json"
+          echo "LOWLAND_RESTORED=$RUNNER_TEMP/restored.json" >> "$GITHUB_ENV"
+      - name: Restore this pull request's compiler cache over it
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-newest
+          restore-keys: scratch-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
+      - name: Build
+        id: build
+        env:
+          LOWLAND_OUT: ${{ runner.temp }}/results
+          LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
+        run: |
+          export LOWLAND_FINISHED="$RUNNER_TEMP/pull-request:$RUNNER_TEMP/unfinished${LOWLAND_FINISHED:+:$LOWLAND_FINISHED}"
+          node packages/lowland/ci/packages.ts build ${{ matrix.shard }}
+      # Keep what a failed shard finished, and what it compiled.
+      - name: Pack results
+        if: "!cancelled() && steps.build.outcome != 'skipped'"
+        run: tar --zstd -cf "$RUNNER_TEMP/results.tar.zst" -C "$RUNNER_TEMP/results" .
+      - if: "!cancelled() && steps.build.outcome != 'skipped'"
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      # A new push cancels this run, and most of its packages are the same.
+      - name: Gather what a cancelled build finished
+        id: unfinished
+        if: cancelled() && github.event_name == 'pull_request' && steps.build.outcome == 'cancelled'
+        run: |
+          mkdir -p "$RUNNER_TEMP/unfinished" "$LOWLAND_BUILT"/{objects,refs}
+          cp -r --link --update=none "$LOWLAND_BUILT"/{objects,refs} "$RUNNER_TEMP/unfinished"
+      - if: always() && steps.unfinished.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/unfinished
+          key: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Nothing but the same tag could restore what a release saves.
+      - name: Save the compiler cache
+        if: "always() && steps.build.outcome != 'skipped' && github.ref_type != 'tag'"
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  collect-packages:
+    name: Collect packages
+    needs:
+      - plan-packages
+      - build-packages
+    # build-packages is skipped when nothing needs building, and may have failed.
+    if: "!cancelled() && needs.plan-packages.result == 'success'"
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      digest: ${{ steps.collect.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          earlier: ${{ needs.plan-packages.outputs.earlier }}
+          bootstrap: false
+      - *restore-pull-request-results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: ${{ runner.temp }}/results
+      - name: Unpack results
+        run: |
+          shopt -s nullglob
+          mkdir -p "$RUNNER_TEMP/shards"
+          for archive in "$RUNNER_TEMP"/results/*/results.tar.zst; do
+            shard="$RUNNER_TEMP/shards/$(basename "$(dirname "$archive")")"
+            mkdir "$shard"
+            tar -xf "$archive" -C "$shard"
+          done
+      - id: collect
+        env:
+          LOWLAND_OUT: ${{ runner.temp }}/next
+          LOWLAND_SHARDS: ${{ runner.temp }}/shards
+        run: |
+          export LOWLAND_FINISHED="$RUNNER_TEMP/pull-request${LOWLAND_FINISHED:+:$LOWLAND_FINISHED}"
+          node packages/lowland/ci/packages.ts collect
+          tar --zstd -cf "$RUNNER_TEMP/packages.tar.zst" -C "$LOWLAND_OUT" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      # Re-running an old commit on main can end after a newer run did. Its entry
+      # would become the newest one, and lack what the newer run built.
+      - name: Find main's newest entry
+        id: newest
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/main
+          key: store-main-newest
+          restore-keys: store-main-
+          lookup-only: true
+      # An entry can only be restored to the path it was saved from.
+      - name: Choose what to save
+        id: save
+        env:
+          KIND: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+          DIGEST: ${{ steps.collect.outputs.digest }}
+          RESTORED: ${{ github.event_name == 'pull_request' && steps.results.outputs.cache-matched-key || needs.plan-packages.outputs.main }}
+          RESULTS: ${{ steps.collect.outputs.results }}
+          NEWEST: ${{ steps.newest.outputs.cache-matched-key }}
+        run: |
+          # A key ends in the run's id and attempt, and later runs have higher ids.
+          newest="${NEWEST%-*}"
+          newest="${newest##*-}"
+          [ "${newest:-0}" -le "$GITHUB_RUN_ID" ] || exit 0
+          case "$RESTORED" in "store-$KIND-$DIGEST-"*) exit ;; esac
+          [ "$RESULTS" != 0 ] || exit 0
+          # Its next run takes these from this run's artifact.
+          [ "${GITHUB_BASE_REF:-main}" = main ] || exit 0
+          directory="$RUNNER_TEMP/${{ github.event_name == 'pull_request' && 'pull-request' || 'main' }}"
+          rm -rf "$directory"
+          mv "$RUNNER_TEMP/next" "$directory"
+          {
+            echo "path=$directory"
+            echo "key=store-$KIND-$DIGEST-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+      - if: steps.save.outputs.key != '' && github.ref_type != 'tag'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.save.outputs.path }}
+          key: ${{ steps.save.outputs.key }}
+      - name: Check every package was built
+        if: steps.collect.outputs.complete != 'true'
+        run: |
+          echo "Some packages did not build. The build jobs above have the errors." >&2
+          exit 1
+
+  package-tests:
+    name: Package tests / ${{ matrix.shard }}
+    needs:
+      - bootstrap
+      - plan-packages
+      - collect-packages
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect-packages.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      - working-directory: packages/lowland
+        run: |
+          node --test --test-concurrency=2 --test-shard=${{ matrix.shard }}/4 \
+            "src/pkgs/*/tests/*.test.ts"
+
+  library-tests:
+    name: Library and runner tests
+    needs:
+      - bootstrap
+      - plan-packages
+      - collect-packages
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect-packages.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      - run: pnpm check
+      # Some tests compile WebAssembly's text form, and one compares images with
+      # those of erofs-utils. CUTOVER: goes when the last Nix package does.
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: |
+          nix shell --inputs-from . nixpkgs#{erofs-utils,wasm-tools} --command \
+            pnpm --filter=lowland test
+      - run: pnpm --filter=@lowland/linux-runner test
+
+  browser-tests:
+    name: Browser tests / ${{ matrix.suite }} / ${{ matrix.project }}
+    needs:
+      - bootstrap
+      - plan-packages
+      - collect-packages
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect-packages.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: browser-tests, project: chromium, browser: chromium }
+          - { suite: browser-tests, project: firefox, browser: firefox }
+          - { suite: browser-tests, project: webkit, browser: webkit }
+          - { suite: bridge-site, project: chromium, browser: chromium }
+          - { suite: bridge-site, project: firefox, browser: firefox }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SUITE: "@lowland/${{ matrix.suite }}"
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      # Ubuntu's package mirror sometimes stalls. An install takes under a minute.
+      - &install-browser
+        name: Install the browser
+        run: |
+          for _ in 1 2 3; do
+            timeout 3m pnpm --filter="$SUITE" exec playwright install --with-deps "$BROWSER" && exit
+            sudo pkill apt-get || true
+          done
+          exit 1
+      - run: pnpm --filter="$SUITE" test --project=${{ matrix.project }}
+
+  site:
+    name: Build the site and package repository
+    needs:
+      - bootstrap
+      - plan-packages
+      - collect-packages
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect-packages.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      - run: pnpm --filter=@lowland/site build
+      - run: pnpm --filter=@lowland/site repository
+      - run: pnpm --filter=@lowland/site test
+      - run: tar --zstd -cf site.tar.zst apps/site/{dist,repository}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  site-tests:
+    name: Site tests
+    needs:
+      - bootstrap
+      - site
+    if: "!cancelled() && needs.site.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SUITE: "@lowland/site"
+      BROWSER: chromium
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ""
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+      - run: tar -xf site.tar.zst
+      - *install-browser
+      - run: pnpm --filter="$SUITE" test:browser
+
   deploy-site:
     name: Deploy site
     needs:
+      - bootstrap
       - build
       - heavy-check
+      - plan-packages
+      - package-tests
+      - library-tests
+      - browser-tests
+      - site
+      - site-tests
     # heavy-check is skipped when every heavy check is cached.
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && needs.browser-tests.result == 'success' &&
+      needs.site.result == 'success' && needs.site-tests.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
     # Serialize index and site updates so the production head check stays valid.
@@ -276,11 +724,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      # For rclone. CUTOVER: goes when the last Nix package does.
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: cachix/cachix-action@v17
-        with:
-          name: linuxwasm
-          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
       - name: Check production is current
         id: production
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
@@ -291,11 +736,27 @@ jobs:
           else
             echo "::notice::main is now at $head, skipping the deploy of $GITHUB_SHA"
           fi
-      - name: Publish apk repository
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+      - run: tar -xf site.tar.zst
+      - name: Test the publisher
+        run: |
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            node --test .github/scripts/publish-packages.test.ts
+      # apk signs in a machine without a network. The key is in no other step.
+      - name: Sign the apk repository
         if: steps.production.outputs.current == 'true'
         env:
           APK_SIGNING_KEY: ${{secrets.APK_SIGNING_KEY}}
-          CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
+        run: node apps/site/sign.ts apps/site/repository/wasm32/Packages.adb
+      - name: Publish apk repository
+        if: steps.production.outputs.current == 'true'
+        env:
           R2_BUCKET: ${{secrets.R2_BUCKET}}
           RCLONE_CONFIG_R2_TYPE: s3
           RCLONE_CONFIG_R2_PROVIDER: Cloudflare
@@ -303,7 +764,16 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.R2_SECRET_ACCESS_KEY}}
           RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
         run: |
-          apps/site/scripts/publish-apk-repo.sh
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            .github/scripts/publish-packages.sh apps/site/repository "r2:$R2_BUCKET/apk"
+      - name: Rehearse publishing, with a key and a directory of its own
+        if: github.event_name == 'pull_request'
+        run: |
+          cp -r apps/site/repository rehearsal
+          APK_SIGNING_KEY=$(openssl genrsa 2048 | base64 -w0) \
+            node apps/site/sign.ts rehearsal/wasm32/Packages.adb
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            .github/scripts/publish-packages.sh rehearsal "$RUNNER_TEMP/published"
       - name: Publish bridge site
         if: steps.production.outputs.current == 'true'
         env:
@@ -319,14 +789,13 @@ jobs:
         if: steps.production.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
-        run: |
-          nix run .#wrangler-deploy
+        run: pnpm --filter=@lowland/site exec wrangler deploy
       - name: Deploy preview
         if: github.event_name == 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
         run: |
-          output=$(nix run .#wrangler-preview -- \
+          output=$(pnpm --filter=@lowland/site exec wrangler versions upload \
             --preview-alias "pr-${{ github.event.pull_request.number }}" \
             --message "PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA}" 2>&1 | tee /dev/stderr)
           {
@@ -339,8 +808,13 @@ jobs:
     needs:
       - build
       - heavy-check
+      - bootstrap
+      - package-tests
+      - library-tests
+      - browser-tests
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && needs.browser-tests.result == 'success' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
     permissions:
@@ -352,6 +826,10 @@ jobs:
         with:
           name: npm-packages
           path: npm-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: bootstrap
+          path: ${{ runner.temp }}
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -364,6 +842,32 @@ jobs:
           test "$(jq --raw-output .version packages/lowland/package.json)" = "$version"
           test "$(jq --raw-output .version packages/runner/package.json)" = "$version"
           node scripts/release-notes.mjs "$version" > release-notes.md
+      # Recipes in the npm package download the seeds from here, so this comes
+      # first. A cancelled run can leave a draft without them all, which gh
+      # finds as well.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xf "$RUNNER_TEMP/bootstrap.tar.zst" bootstrap
+          node packages/lowland/ci/packages.ts name-seeds bootstrap
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft || echo none)
+          if [ "$draft" = none ]; then
+            gh release create "$GITHUB_REF_NAME" \
+              --draft \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi
+          if [ "$draft" != false ]; then
+            gh release upload "$GITHUB_REF_NAME" bootstrap/*.erofs --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+          assets=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets \
+            --jq 'select(.isDraft | not) | .assets[] | select(.state == "uploaded") | .name')
+          for seed in bootstrap/*.erofs; do
+            grep -Fxq "$(basename "$seed")" <<< "$assets"
+          done
       - name: Publish packages
         env:
           NPM_CONFIG_PROVENANCE: true
@@ -382,18 +886,6 @@ jobs:
           }
 
           publish lowland ./npm-packages/lowland.tgz
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "$GITHUB_REF_NAME already has a GitHub release"
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --verify-tag \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file release-notes.md
-          fi
 
   # npm drops a trusted-publisher configuration that has not published within
   # 48 hours of being created. Dispatching this workflow on main publishes a
@@ -420,7 +912,7 @@ jobs:
           summary=()
           failed=0
 
-          for package in @lowland/image lowland; do
+          for package in lowland; do
             if npm view "${package}@${VERSION}" version >/dev/null 2>&1; then
               summary+=("${package}@${VERSION}: already published")
               continue
