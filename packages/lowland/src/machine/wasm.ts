@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { platform } from "../platform.ts";
-import trap from "./trap.wat.ts";
+import { trap } from "./trap.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {

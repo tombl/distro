@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
 export function closed_input() {
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -61,4 +64,10 @@ export async function read_with_retransmit<T>(
     if (result !== timed_out) return result;
   }
   throw new Error("guest did not echo the datagram");
+}
+
+/** Compiles a module's text form with wasm-tools, which the tests need installed. */
+export function compile_wat(source: string | URL) {
+  const input = typeof source === "string" ? source : readFileSync(source);
+  return new Uint8Array(execFileSync("wasm-tools", ["parse"], { input }));
 }

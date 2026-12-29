@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
-import { spawn_runner } from "./runner.ts";
+import { lifecycle_rootfs } from "./disks.ts";
+import { disk_file, spawn_runner } from "./runner.ts";
 
-const disk = await testAsset("runner-lifecycle.ext4");
+const disk = await disk_file(lifecycle_rootfs);
 
 interface RunnerResult {
   code: number | null;
