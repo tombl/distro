@@ -36,6 +36,7 @@
 - A tmpfs supports file leases, finds and punches holes in sparse files, and has
   `chattr`'s immutable and append-only files.
 - A machine can have about 500 disks. It stopped at about 120.
+- Programs can serve file systems with FUSE.
 
 ### Changed
 
