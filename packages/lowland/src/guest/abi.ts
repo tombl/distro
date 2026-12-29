@@ -226,6 +226,7 @@ const e = scalar_group("E", {
   LOOP: 40,
   PROTO: 71,
   OVERFLOW: 75,
+  OPNOTSUPP: 95,
   CONNRESET: 104,
   ALREADY: 114,
 });
