@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import type { BlockStorage } from "../devices/block.ts";
 import { concatStorage, type MountDirectory, mountImage, type MountNode } from "../erofs/index.ts";
 import type { Built, Trees } from "./build.ts";
 import { BUILD_DATE } from "./config.ts";
@@ -116,5 +117,20 @@ export async function disk(built: Built, store: Store, trees: Trees, signal?: Ab
     segments: segments.map((blob) => blob.size),
     deviceTable: false,
   });
-  return concatStorage([metadata, ...segments]);
+  return concatStorage([metadata, ...segments.map(whole)]);
+}
+
+/** A disk pads a part that reads short with zeros, which would pass for the file's bytes. */
+function whole(blob: Blob): BlockStorage {
+  return {
+    capacity: blob.size,
+    async read(offset, target) {
+      const slice = blob.slice(offset, offset + target.byteLength);
+      const bytes = new Uint8Array(await slice.arrayBuffer());
+      if (bytes.byteLength !== target.byteLength)
+        throw new Error(`a file read short: ${bytes.byteLength} of ${target.byteLength} bytes`);
+      target.set(bytes);
+      return bytes.byteLength;
+    },
+  };
 }
