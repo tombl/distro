@@ -47,6 +47,21 @@ static void read_byte(int fd)
 		test_perror("read synchronization byte");
 }
 
+/*
+ * The parent runs on CPU 0 and its children on CPU 1. A program that waits
+ * without entering the kernel keeps its CPU, so on the same one it would stop
+ * the parent too.
+ */
+static void run_on(int cpu)
+{
+	cpu_set_t cpus;
+
+	CPU_ZERO(&cpus);
+	CPU_SET(cpu, &cpus);
+	if (sched_setaffinity(0, sizeof(cpus), &cpus) == -1)
+		test_perror("sched_setaffinity");
+}
+
 static int open_mem(pid_t pid)
 {
 	char path[64];
@@ -69,6 +84,7 @@ static int cancel_target(void *opaque)
 {
 	struct cancel_args *args = opaque;
 
+	run_on(1);
 	write_byte(args->ready);
 
 	/*
@@ -195,6 +211,7 @@ static int reciprocal_child(void *opaque)
 {
 	struct peer_args *args = opaque;
 
+	run_on(1);
 	return run_peer(args->peer, args->send, args->receive,
 			"remote-vm-child!", "remote-vm-parent");
 }
@@ -239,6 +256,7 @@ int main(void)
 	if (mount("proc", "/proc", "proc", 0, NULL) == -1 && errno != EBUSY)
 		test_perror("mount proc");
 
+	run_on(0);
 	test_cancellation();
 	test_reciprocal_access();
 	test_pass();
