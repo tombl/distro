@@ -72,8 +72,10 @@ const NIBBLE = new Uint8Array(128);
 for (let i = 0; i < 10; i++) NIBBLE[48 + i] = i;
 for (let i = 0; i < 6; i++) NIBBLE[97 + i] = 10 + i;
 
+export const is_hash = (text: string) => HASH.test(text);
+
 export function check_hash(hash: string, what = "hash"): void {
-  if (!HASH.test(hash)) throw new TypeError(`a ${what} is 64 lowercase hex digits, got ${hash}`);
+  if (!is_hash(hash)) throw new TypeError(`a ${what} is 64 lowercase hex digits, got ${hash}`);
 }
 
 const encoder = new TextEncoder();

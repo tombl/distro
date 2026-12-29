@@ -3,7 +3,7 @@
 import { openAsBlob } from "node:fs";
 import * as fs from "node:fs/promises";
 import { closures } from "../build/closure.ts";
-import { decode_locations, is_result } from "../build/records.ts";
+import { parse_ref } from "../build/store.ts";
 import { type Hash, MissingObject } from "../build/tree.ts";
 import type { DiskStore } from "./disk-store.ts";
 
@@ -39,15 +39,10 @@ export async function prune(store: DiskStore, now = Date.now()): Promise<void> {
   const needed_by = closures(read);
   const check = async (ref: URL) => {
     // Another process can be deleting the same files.
-    const record = (await fs.readFile(ref, "utf8").catch(() => "")).trim();
-    const blob = record && (await read(record));
-    if (!blob) return false;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const record = parse_ref(await fs.readFile(ref, "utf8").catch(() => ""));
+    if (!record) return false;
     try {
-      const hashes = is_result(bytes)
-        ? await needed_by(record)
-        : decode_locations(bytes).flatMap(({ pack, index }) => [pack, index]);
-      for (const hash of [record, ...hashes]) needed.add(hash);
+      for (const hash of await needed_by(record)) needed.add(hash);
     } catch (error) {
       if (error instanceof MissingObject) return false;
       throw error;

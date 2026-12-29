@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Hash, Store } from "../build/index.ts";
 import { platform } from "../build/platform.ts";
+import { parse_ref } from "../build/store.ts";
 import { check_hash } from "../build/tree.ts";
 
 function missing(error: unknown): undefined {
@@ -144,10 +145,8 @@ export function diskStore(
       await ready;
       const ref = new URL(key, refs);
       const stat = await fs.stat(ref).catch(missing);
-      const hash = stat && (await fs.readFile(ref, "utf8").catch(missing))?.trim();
-      if (hash === undefined) return undefined;
-      check_hash(hash);
-      await mark_used(ref, stat!.mode);
+      const hash = stat && parse_ref((await fs.readFile(ref, "utf8").catch(missing)) ?? "");
+      if (hash) await mark_used(ref, stat.mode);
       return hash;
     },
     async putRef(key, hash) {
