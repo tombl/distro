@@ -39,6 +39,10 @@
       "types": "./dist/build/index.d.ts",
       "default": "./dist/build/index.js"
     },
+    "./pkgs": {
+      "types": "./dist/pkgs/index.d.ts",
+      "default": "./dist/pkgs/index.js"
+    },
     "./erofs": {
       "types": "./dist/erofs/index.d.ts",
       "default": "./dist/erofs/index.js"
@@ -53,9 +57,10 @@
     }
   },
   "scripts": {
-    "build": "pnpm wat && tsc",
+    "build": "pnpm wat && tsc && node scripts/copy-patches.ts",
     "check": "pnpm wat && tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 \"src/**/*.test.ts\"",
+    "test": "pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 \"src/*.test.ts\" \"src/!(pkgs)/**/*.test.ts\" \"test/pkgs/*.test.ts\" \"ci/*.test.ts\"",
+    "test:pkgs": "node --test --test-concurrency=2 \"src/pkgs/*/tests/*.test.ts\"",
     "wat": "node wat.js"
   },
   "devDependencies": {

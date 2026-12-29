@@ -1,0 +1,22 @@
+Processes can't share memory on wasm, so there is no segment to look up.
+
+--- a/lsfd-cmd/file.c
++++ b/lsfd-cmd/file.c
+@@ -489,6 +489,9 @@
+ 
+ static unsigned long get_minor_for_sysvipc(void)
+ {
++#ifdef __wasm__
++	return 0;
++#else
+ 	int id;
+ 	void *start;
+ 
+@@ -526,6 +529,7 @@
+ 	shmdt(start);
+ 	shmctl(id, IPC_RMID, NULL);
+ 	return m;
++#endif
+ }
+ 
+ static unsigned long get_minor_for_mqueue(void)
