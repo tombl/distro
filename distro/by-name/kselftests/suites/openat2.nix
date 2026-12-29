@@ -1,3 +1,4 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
 # openat2: the syscall is always compiled in (no config gate). Only openat2_test
 # is built — it validates the open_how struct and RESOLVE_* flag handling with
 # plain syscalls and needs no process or memory primitive. Its uapi header

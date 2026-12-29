@@ -1,3 +1,4 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
 # mkImage's own checks, run on the build host. Dependency resolution is
 # checked at evaluation time; the resolver image is then built so host apk
 # confirms it accepts the resolved closure. The modes check inspects encoded

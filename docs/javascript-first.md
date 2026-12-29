@@ -11,8 +11,10 @@ API without preserving its multiple machine constructors.
 
 - There is one machine concept and one function that boots it.
 - pnpm owns JavaScript dependencies, builds, and test orchestration.
-- Nix owns C and C-derived toolchains, the kernel, userspace programs,
-  filesystem images, reproducible release builds, and CI applications.
+- Recipes, built by `lowland build`, own userspace programs, filesystem images
+  and the package repository.
+- Nix owns what recipes can't build yet: the kernel, the guest agent, the
+  compiler and BusyBox that recipes start from, and their tests.
 - Package-relative `new URL()` assets remain the zero-configuration contract in
   Node, browsers, bundlers, and unbundled applications.
 - Devices are the kernel's extension mechanism. Plugins are the small amount of
@@ -27,35 +29,27 @@ API without preserving its multiple machine constructors.
 ## Repository layout
 
 ```text
-packages/                  JavaScript workspace; package.nix is each package's recipe
-  lowland/                 lowland: machine, devices, network and guest client,
-                           with the guest agent in agent/
-  image/                   @lowland/image
+packages/                  JavaScript workspace
+  lowland/                 lowland: machine, devices, network, guest client, build
+                           system and command, with the guest agent in agent/ and
+                           the packages in src/pkgs/
+  browser-tests/           the library in Chromium, Firefox and WebKit
+  runner/                  a machine in a terminal, for development
 
 apps/                      deployables, with the artifacts they own
-  site/                    low.land: browser application, image, boot files, deployment
+  site/                    low.land: browser application, image, package repository
   bridge-site/             the *.localhost.low.land bridge
 
-distro/                    Nix package set (wasmpkgs)
-  default.nix              the set: by-name/ auto-imported, plus bootstrap exceptions
-  by-name/<name>/          one directory per package: recipe, patches, tests
-  stdenv/                  how guest code is compiled: platform, toolchain, sysroot
-  build-support/           functions recipes call: apk, mkImage, vm-test, rust, node
+distro/                    what Nix still builds
 ```
 
 `packages/` should look and behave like an ordinary pnpm workspace. `apps/`
-contains deployable applications rather than reusable packages. `distro/` is
-not a second application framework: it supplies native artifacts to the
-workspace and applications, and provides reproducible wrappers around both.
+contains deployable applications rather than reusable packages. Both import the
+library by the names it exports, which lead to its source here and to compiled
+modules in the npm package.
 
-Directories follow ownership, not audience. A JavaScript package's recipe and
-the native artifacts only it uses live in its own directory; tests sit with
-their subject as `passthru.tests`. "Toolchain" and "test helper" are roles,
-not directories: a toolchain is a recipe built for the build machine, and a
-test suite is a package that is not published. Each `distro/by-name/<name>/`
-is self-contained (nothing in it refers outside it), its name is the
-attribute name and the APK name, and the APK repository publishes every
-by-name package whose metadata does not opt out.
+Directories follow ownership, not audience: the native artifacts and disks that
+only one package uses, and the tests of a subject, live beside it.
 
 ## Package factoring
 
@@ -97,27 +91,10 @@ This part owns one optional integration: the Lowland guest agent.
 The agent executable is PID 1 in its initramfs. It mounts `devtmpfs` and serves
 the host protocol. The host mounts everything else.
 
-### `@lowland/image`
-
-This is the canonical, separately replaceable userspace image. Its userspace is
-built from the Alpine-style APK package graph and includes BusyBox and apk-tools.
-It contains a small JavaScript module, declarations, and package-relative image
-assets. It is a machine plugin provider. It attaches the image but does not
-choose whether the machine is temporary or persistent.
-
-The site derives its own image from the same package graph and the same
-`mkImage` constructor, but is not required to ship the exact canonical image.
-It adds site content such as its message of the day. The site or the `lowland`
-facade, not the image package, selects the storage implementation.
-
-Nix should expose a helper for producing another npm package with the same
-shape from any `mkImage` result. An image is not intrinsically the kernel root
-device: the same abstraction can be attached as any block device.
-
 ### `lowland`
 
 This is the product facade and the package behind `npx lowland`. It combines the
-canonical kernel, guest agent, image, entropy, and console integrations. It
+canonical kernel, guest agent, entropy, and console integrations. It
 owns ergonomic defaults and coordination, but it does not fork the underlying
 guest API or introduce another machine implementation.
 
@@ -206,7 +183,7 @@ const result = await guest.run(["uname", "-a"]);
 
 The block-storage primitive stays reusable. A range-request-backed disk should
 be named for what it does, such as `fetchDisk()`, and live in a focused subpath;
-it should not be called a root disk or coupled to the image package.
+it should not be called a root disk.
 
 Every virtio device exposes a generic `closed` lifecycle promise. Integrations
 that own resources alongside a device bind their cleanup to that promise; the
@@ -307,78 +284,37 @@ pnpm artifacts
 It builds and copies the native artifacts the packages ship as regular ignored
 files to their owning packages: the kernel wasm and the guest agent's initramfs. It
 does not create store symlinks, provenance sidecars, or an alternative
-downloader. Test images are not artifacts: tests read them from
-`$LOWLAND_TEST_ASSETS`, and build `.#test-assets` themselves when it is unset.
+downloader. Disks are not artifacts: `lowland build` and the tests build them
+from recipes, and keep them in the same store.
 
 Normal iteration is then conventional:
 
 ```text
 pnpm install
 pnpm artifacts
-pnpm test
-pnpm build
+pnpm check
+pnpm --filter=lowland test
+pnpm --filter=@lowland/site dev
 ```
 
-Kernel iteration uses the already-supported lazy `fetchurl` override approach:
-build a local Linux checkout with a Nix expression and copy its package output
-into `packages/lowland/`. Other native dependencies use the same package-scope
-override pattern. The contributing guide should contain concrete recipes for
-JavaScript-only work, kernel worktrees, userspace packages such as BusyBox, and
-toolchain work.
+The [contributing guide](../contributing.md) covers work on the kernel and the
+toolchain.
 
 ## Tests and CI
 
-Node's test runner is the single test harness. Tests import and exercise the
-published JavaScript surfaces and name their required native artifacts as
-ordinary URLs. Early platform tests still boot a tiny test-specific EROFS image
-and inspect console assertions without the guest agent, so a guest regression
-cannot conceal a kernel or libc failure.
+Node's test runner and Playwright are the only test harnesses for JavaScript and
+packages. The kernel's own tests boot without the guest agent, so a guest
+regression cannot conceal a kernel or libc failure.
 
-Nix builds individual test assets into one fixed layout, `.#test-assets`
-(`distro/build-support/node/test-assets.nix`), and `scripts/test-assets.ts` is the only code
-that finds them. Each Nix check gets a link farm of just the assets it reads,
-and runs the package's own `pnpm check` and `pnpm test` against the source
-tree, Playwright suites included, rather than maintaining a parallel VM-test
-protocol.
+A package's tests declare the disks they boot in a `disks.ts` beside them. CI
+builds those once, with the packages, and then runs each package's own
+`check` and `test` scripts.
 
-GitHub Actions remains split into jobs appropriate to caching and deployment,
-but each YAML job delegates its behavior to a locally runnable Nix app, for
-example `nix run .#check`, `nix run .#publish-npm`, or
-`nix run .#publish-site`. The existing APK repository publication, production
-deployment, pull-request previews, immutable asset URLs, and useful per-check
-statuses remain product requirements. Shell tooling needed by those jobs is
-packaged with `writeShellApplication` instead of being reimplemented inline in
-YAML.
+GitHub Actions jobs split the work for caching and deployment, and run the same
+workspace scripts as a checkout does.
 
 Networking is opt-in. `lowland/network` documents separate recipes for native
 TCP networking in Node and Fetch-backed HTTP networking in browsers; the
 zero-argument facade does not silently select either transport.
 
-Release tarballs are assembled by Nix from pnpm-built JavaScript plus the exact
-native artifacts, checked as ordinary npm packages, and published by the Nix
-CI application.
-
-## Migration sequence
-
-1. Move the kernel host TypeScript into `packages/`, materialize its wasm
-   artifact, and remove the dangling workspace checkout dependency.
-2. Introduce `bootMachine()` and the symbol-based plugin protocol; adapt virtio
-   devices as plugins without changing their device APIs.
-3. Boot every canonical low-level test from a block device while retaining the
-   kernel initramfs ABI for non-canonical embeddings.
-4. Make the guest agent a plugin that boots from its own initramfs.
-5. Define the image-to-`/root` association, publish the minimal image package
-   shape, and add the Nix image-to-npm helper.
-6. Build the `Linux` facade and one-shot `lowland` CLI.
-7. Make pnpm authoritative for JavaScript builds and Node tests; add the single
-   artifact materialization command.
-8. Move native packages and tooling under `distro/`, move the browser app under
-   `apps/site`, and retain its repository and deployment pipeline.
-9. Replace CI shell with small job-specific Nix applications, then rewrite the
-   contributor and architecture documentation against the finished workflow.
-10. Publish the new `@lowland/*` packages. The differently named historical npm
-    packages can be archived independently and need not be deleted atomically.
-
-Each step should leave one authoritative canonical path behind. The external
-checkout link is deleted when the kernel host source moves. Initramfs remains a
-supported low-level kernel capability, not a second canonical package workflow.
+`pnpm pack` makes the npm package, and CI publishes it.

@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # Exact-version compatibility sources shared by the Rust CLI matrix. rustix
 # remains on its libc backend; linux-raw-sys supplies UAPI types and numbers,
 # never a WebAssembly raw-syscall implementation.

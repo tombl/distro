@@ -1,3 +1,4 @@
+# CUTOVER: goes when Rust programs are recipes.
 { pkgs }:
 
 {

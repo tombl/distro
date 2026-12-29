@@ -1,3 +1,5 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
+#
 # The kernel is a build-platform artifact: a wasm blob and headers. The
 # JavaScript host library is packages/lowland. This derivation uses explicit tools because kbuild drives its own
 # cross setup rather than the wasm stdenv.
@@ -133,7 +135,4 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
 
   installPhase = "runHook preInstall; runHook postInstall";
-
-  # Delivered as vmlinux.wasm by lowland/machine and the site, not as an APK.
-  meta.hydraPlatforms = [ ];
 }

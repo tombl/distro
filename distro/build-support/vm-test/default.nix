@@ -1,3 +1,5 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
+#
 # Build-platform test harness: boots the kernel under Node and decides by the
 # test's exit status, which the guest's PID 1 (test-init.c) reports to the
 # host before powering off. See docs/architecture.md, "Testing".
