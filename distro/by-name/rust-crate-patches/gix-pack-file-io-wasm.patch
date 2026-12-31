@@ -1,20 +1,19 @@
 diff --git a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -121,8 +121,8 @@
- [dependencies.gix-traverse]
+@@ -121,7 +121,7 @@
  version = "^0.59.0"
  optional = true
 
 -[dependencies.memmap2]
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux")))'.dependencies.memmap2]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.memmap2]
  version = "0.9.10"
 
  [dependencies.parking_lot]
 diff --git a/src/bundle/write/mod.rs b/src/bundle/write/mod.rs
 --- a/src/bundle/write/mod.rs
 +++ b/src/bundle/write/mod.rs
-@@ -361,16 +361,16 @@
+@@ -361,7 +361,7 @@
      }
  }
 
@@ -23,7 +22,7 @@ diff --git a/src/bundle/write/mod.rs b/src/bundle/write/mod.rs
      mapped_file.get(range.start as usize..range.end as usize)
  }
 
- #[allow(clippy::type_complexity)] // cannot typedef impl Fn
+@@ -369,8 +369,8 @@
  fn new_pack_file_resolver(
      data_file: SharedTempFile,
  ) -> io::Result<(
@@ -37,43 +36,55 @@ diff --git a/src/bundle/write/mod.rs b/src/bundle/write/mod.rs
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -20,8 +20,12 @@
-
+@@ -21,7 +21,21 @@
  use std::{borrow::Cow, ops::Deref, path::Path};
 
--/// The default memory-backed storage for pack data and index files.
-+/// The default storage for pack data and index files.
-+#[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
+ /// The default memory-backed storage for pack data and index files.
++#[cfg(not(all(
++    target_arch = "wasm32",
++    target_os = "linux",
++    target_env = "musl",
++    target_vendor = "lowland"
++)))]
  pub use memmap2::Mmap as MMap;
-+/// The default storage for pack data and index files.
-+#[cfg(all(target_arch = "wasm32", target_os = "linux"))]
++/// Owned storage for pack data and index files on systems without file mappings.
++#[cfg(all(
++    target_arch = "wasm32",
++    target_os = "linux",
++    target_env = "musl",
++    target_vendor = "lowland"
++))]
 +pub type MMap = Vec<u8>;
 
  /// A byte-oriented backing store for pack data and indices.
  pub trait FileData: Deref<Target = [u8]> {}
-@@ -57,7 +61,8 @@
-
+@@ -60,6 +74,12 @@
  mod mmap {
      use std::path::Path;
 
-+    #[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
++    #[cfg(not(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland"
++    )))]
      pub fn read_only(path: &Path) -> std::io::Result<memmap2::Mmap> {
          let file = std::fs::File::open(path)?;
          // SAFETY: we have to take the risk of somebody changing the file underneath. Git never writes into the same file.
-@@ -69,6 +74,16 @@
+@@ -67,6 +87,16 @@
+         unsafe {
              memmap2::MmapOptions::new().map_copy_read_only(&file)
          }
-     }
-+
-+    #[cfg(all(target_arch = "wasm32", target_os = "linux"))]
-+    pub fn read_only(path: &Path) -> std::io::Result<Vec<u8>> {
-+        use std::io::Read;
-+
-+        let mut file = std::fs::File::open(path)?;
-+        let mut data = Vec::new();
-+        file.read_to_end(&mut data)?;
-+        Ok(data)
 +    }
++
++    #[cfg(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland"
++    ))]
++    pub fn read_only(path: &Path) -> std::io::Result<Vec<u8>> {
++        std::fs::read(path)
+     }
  }
 
- /// Return a display-friendly name for pack- or index-related progress messages.

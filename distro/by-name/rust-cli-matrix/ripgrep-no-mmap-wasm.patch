@@ -1,12 +1,13 @@
 --- a/crates/core/flags/hiargs.rs
 +++ b/crates/core/flags/hiargs.rs
-@@ -230,6 +230,15 @@
+@@ -230,6 +230,16 @@
          });
 
          let mmap_choice = {
 +            #[cfg(all(
 +                target_arch = "wasm32",
 +                target_os = "linux",
++                target_env = "musl",
 +                target_vendor = "lowland"
 +            ))]
 +            if matches!(low.mmap, MmapMode::AlwaysTryMmap) {
@@ -18,65 +19,79 @@
              // of the benefits of using memory maps. For ripgrep's use, we never
 --- a/crates/searcher/Cargo.toml
 +++ b/crates/searcher/Cargo.toml
-@@ -21,7 +21,9 @@
+@@ -21,6 +21,8 @@
  grep-matcher = { version = "0.1.8", path = "../matcher" }
  log = "0.4.20"
  memchr = "2.6.3"
 +
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_vendor = "lowland")))'.dependencies]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies]
  memmap = { package = "memmap2", version = "0.9.0" }
 
  [dev-dependencies]
- grep-regex = { version = "0.1.14", path = "../regex" }
 --- a/crates/searcher/src/searcher/mmap.rs
 +++ b/crates/searcher/src/searcher/mmap.rs
-@@ -1,5 +1,11 @@
+@@ -1,5 +1,17 @@
 +#[cfg(not(all(
 +    target_arch = "wasm32",
 +    target_os = "linux",
++    target_env = "musl",
 +    target_vendor = "lowland"
 +)))]
  use std::{fs::File, path::Path};
 
-+#[cfg(not(all(target_arch = "wasm32", target_os = "linux", target_vendor = "lowland")))]
++#[cfg(not(all(
++    target_arch = "wasm32",
++    target_os = "linux",
++    target_env = "musl",
++    target_vendor = "lowland"
++)))]
  use memmap::Mmap;
 
  /// Controls the strategy used for determining when to use memory maps.
-@@ -58,5 +64,10 @@
+@@ -55,6 +67,12 @@
+         MmapChoice(MmapChoiceImpl::Never)
+     }
+
 +    #[cfg(not(all(
 +        target_arch = "wasm32",
 +        target_os = "linux",
++        target_env = "musl",
 +        target_vendor = "lowland"
 +    )))]
      /// Return a memory map if memory maps are enabled and if creating a
      /// memory from the given file succeeded and if memory maps are believed
      /// to be advantageous for performance.
-     ///
-     /// If this does attempt to open a memory map and it fails, then `None`
-@@ -116,6 +127,14 @@
+@@ -116,6 +134,20 @@
 
      /// Whether this strategy may employ memory maps or not.
      pub(crate) fn is_enabled(&self) -> bool {
 +        #[cfg(all(
 +            target_arch = "wasm32",
 +            target_os = "linux",
++            target_env = "musl",
 +            target_vendor = "lowland"
 +        ))]
 +        return false;
 +
-+        #[cfg(not(all(target_arch = "wasm32", target_os = "linux", target_vendor = "lowland")))]
++        #[cfg(not(all(
++            target_arch = "wasm32",
++            target_os = "linux",
++            target_env = "musl",
++            target_vendor = "lowland"
++        )))]
          match self.0 {
              MmapChoiceImpl::Auto => true,
              MmapChoiceImpl::Never => false,
 --- a/crates/searcher/src/searcher/mod.rs
 +++ b/crates/searcher/src/searcher/mod.rs
-@@ -686,6 +686,11 @@
+@@ -686,6 +686,12 @@
          M: Matcher,
          S: Sink,
      {
 +        #[cfg(not(all(
 +            target_arch = "wasm32",
 +            target_os = "linux",
++            target_env = "musl",
 +            target_vendor = "lowland"
 +        )))]
          if let Some(mmap) = self.config.mmap.open(file, path) {

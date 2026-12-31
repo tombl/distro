@@ -1,27 +1,29 @@
-diff --git a/src/uucore/src/lib/features/process/unix.rs b/src/uucore/src/lib/features/process/unix.rs
-index bc3aa86..bca31e3 100644
 --- a/src/uucore/src/lib/features/process/unix.rs
 +++ b/src/uucore/src/lib/features/process/unix.rs
-@@ -216,16 +216,12 @@ mod timer {
+@@ -217,6 +217,26 @@
 
          pub(super) fn arm(&mut self, timeout: Duration) -> Result<(), io::Error> {
              let timeout = timeout.min(MAX_KTIME_T).max(Duration::from_micros(1));
--            let time = libc::itimerspec {
--                it_interval: libc::timespec {
--                    tv_sec: 0,
--                    tv_nsec: 0,
--                },
--                it_value: libc::timespec {
--                    tv_sec: timeout.as_secs() as _,
--                    tv_nsec: timeout.subsec_nanos() as _,
--                },
--            };
-+            // SAFETY: zeroing initializes the ABI padding as well as both
-+            // timespec values. Set only the armed timer fields afterwards.
-+            let mut time: libc::itimerspec =
-+                unsafe { std::mem::MaybeUninit::zeroed().assume_init() };
-+            time.it_value.tv_sec = timeout.as_secs() as _;
-+            time.it_value.tv_nsec = timeout.subsec_nanos() as _;
-
-             // SAFETY: All values are properly initialized.
-             if unsafe { libc::timer_settime(self.0, 0, &raw const time, null_mut()) } == -1 {
++            #[cfg(all(
++                target_arch = "wasm32",
++                target_os = "linux",
++                target_env = "musl",
++                target_vendor = "lowland"
++            ))]
++            let time = {
++                // SAFETY: Both timespecs accept zero, including the private
++                // padding field in the wasm32-lowland-linux-musl time64 ABI.
++                let mut time: libc::itimerspec = unsafe { std::mem::zeroed() };
++                time.it_value.tv_sec = timeout.as_secs() as _;
++                time.it_value.tv_nsec = timeout.subsec_nanos() as _;
++                time
++            };
++            #[cfg(not(all(
++                target_arch = "wasm32",
++                target_os = "linux",
++                target_env = "musl",
++                target_vendor = "lowland"
++            )))]
+             let time = libc::itimerspec {
+                 it_interval: libc::timespec {
+                     tv_sec: 0,
