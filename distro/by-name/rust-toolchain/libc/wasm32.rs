@@ -23,22 +23,13 @@ s_no_extra_traits! {
         pub __pad2: c_int,
         pub st_blocks: crate::blkcnt_t,
         pub st_atime: crate::time_t,
-        #[cfg(all(musl32_time64, target_endian = "big"))]
-        __atim_pad: Padding<u32>,
         pub st_atime_nsec: c_long,
-        #[cfg(all(musl32_time64, target_endian = "little"))]
         __atim_pad: Padding<u32>,
         pub st_mtime: crate::time_t,
-        #[cfg(all(musl32_time64, target_endian = "big"))]
-        __mtim_pad: Padding<u32>,
         pub st_mtime_nsec: c_long,
-        #[cfg(all(musl32_time64, target_endian = "little"))]
         __mtim_pad: Padding<u32>,
         pub st_ctime: crate::time_t,
-        #[cfg(all(musl32_time64, target_endian = "big"))]
-        __ctim_pad: Padding<u32>,
         pub st_ctime_nsec: c_long,
-        #[cfg(all(musl32_time64, target_endian = "little"))]
         __ctim_pad: Padding<u32>,
         __unused: Padding<[c_int; 2usize]>,
     }

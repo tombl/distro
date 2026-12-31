@@ -1,0 +1,14 @@
+--- a/src/new/musl/sched.rs
++++ b/src/new/musl/sched.rs
+@@ -12,9 +12,9 @@
+                 pub sched_priority: c_int,
+ 
+                 __reserved1: Padding<c_int>,
+-                #[cfg(musl32_time64)]
++                #[cfg(all(musl32_time64, not(lowland)))]
+                 __reserved2: Padding<[c_long; 4]>,
+-                #[cfg(not(musl32_time64))]
++                #[cfg(any(not(musl32_time64), lowland))]
+                 __reserved2: Padding<[__c_anon_sched_param__reserved2; 2]>,
+                 __reserved3: Padding<c_int>,
+             }

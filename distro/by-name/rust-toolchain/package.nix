@@ -8,6 +8,7 @@
 # WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
 # musl. The std patches are small enough to live in patches/.
 {
+  fetchCrateSource,
   lib,
   pkgs,
   platform,
@@ -19,63 +20,7 @@
 let
   targetTriple = platform.system.rust.rustcTargetSpec;
 
-  libcReleases = {
-    "0.2.177" = {
-      hash = "sha256-KHSir0eiMlwgAabm+tmxalO4AhArUoFjiFFxz5KxWXY=";
-      patches = [ ./libc/0.2.177.patch ];
-    };
-    "0.2.180" = {
-      hash = "sha256-vMNaOFRKiRpffIZaylSKmCzLO4ZQpbBtD9M6ECg8Vvw=";
-      patches = [ ./libc/0.2.180.patch ];
-    };
-    "0.2.182" = {
-      hash = "sha256-aAC622yyCC/9e2pn5hJbs58YeC95NSDK7oy4hGvgYRI=";
-      patches = [ ./libc/0.2.182.patch ];
-    };
-    "0.2.186" = {
-      hash = "sha256-aKuRAX/hbGIkhoQOTIPJo3r+/5eL0jm1KT1h7OWH3mY=";
-      patches = [ ./libc/0.2.186.patch ];
-    };
-    "0.2.189" = {
-      hash = "sha256-Pq8+3j/ubbGkwu4JG/iotNzNxtF/ZW+weJbucoZ2EvI=";
-      patches = [ ./libc/0.2.189.patch ];
-    };
-  };
-
-  # Patch every libc release already locked by the acceptance graphs. Cargo
-  # can then substitute an exact version without rewriting consumer locks.
-  mkLibcSrc =
-    version:
-    {
-      hash,
-      patches,
-    }:
-    let
-      archive = pkgs.fetchurl {
-        url = "https://static.crates.io/crates/libc/libc-${version}.crate";
-        inherit hash;
-      };
-    in
-    pkgs.runCommand "libc-${version}-wasm32-linux"
-      {
-        nativeBuildInputs = [
-          pkgs.gnutar
-          pkgs.gzip
-          pkgs.patch
-        ];
-      }
-      ''
-        mkdir $out
-        tar -xzf ${archive} --strip-components=1 -C $out
-        chmod -R u+w $out
-        ${lib.concatMapStrings (patch: ''
-          patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${patch}
-        '') patches}
-        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./libc/wasm32-linux.patch}
-        install -Dm644 ${./libc/wasm32.rs} $out/src/unix/linux_like/linux/musl/b32/wasm32/mod.rs
-      '';
-
-  libcSrcs = lib.mapAttrs mkLibcSrc libcReleases;
+  libcSrcs = import ./libc { inherit fetchCrateSource lib pkgs; };
   libcSrc = libcSrcs."0.2.189";
 
   toolchain = rustc-wasm-linux;
@@ -104,7 +49,7 @@ let
   #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
   #   chmod -R u+w lib && cd lib
   #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
-  #   cargo update -p libc && cp Cargo.lock ../distro/rust-toolchain/Cargo.lock
+  #   cargo update -p libc && cp Cargo.lock ../distro/by-name/rust-toolchain/Cargo.lock
   vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
   mkRustcWrapper =
