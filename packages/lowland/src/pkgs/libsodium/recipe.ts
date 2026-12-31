@@ -9,7 +9,9 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   version: pin.version,
   description: "Cryptographic library for encryption, signatures and hashing",
   license: "ISC",
-  src: lib.source(pin, { patches: [host(new URL("./no-page-protection.patch", import.meta.url))] }),
+  src: lib.source(pin, {
+    patches: [host(new URL("./patches/no-page-protection.patch", import.meta.url))],
+  }),
   cache: lib.ccache(),
   // NOMMU cannot protect guard pages. Use the aligned allocator without them.
   env: { ac_cv_func_mmap: "no", ac_cv_func_mlock: "no", ac_cv_func_mprotect: "no" },
