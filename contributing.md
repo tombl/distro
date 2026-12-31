@@ -87,6 +87,11 @@ depending on image composition order.
   `packages/lowland`, `node --test src/pkgs/zlib/tests/zlib.test.ts` tests it.
   Builds are kept in `~/.cache/lowland/build`, and tests use them. What no build
   has used for 30 days is deleted, the seeds too.
+- In `packages/lowland`, `node --test test/conformance/conformance.test.ts` runs
+  musl's libc-test, the Open POSIX Test Suite and LTP's system call tests.
+  `expected.txt` beside it lists those that don't pass, and why. When a fix makes
+  one pass, delete it from the list. `--test-name-pattern=ltp/fcntl` runs only
+  the tests of that name.
 - `pnpm runner` starts a system in your terminal. `pnpm runner --help` lists
   debug flags and host integration options.
 - `pnpm --filter=@lowland/site build` builds low.land into `apps/site/dist`.

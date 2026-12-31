@@ -1,0 +1,439 @@
+# The tests that don't pass, by cause, with the result they have instead:
+#
+#   fail, skip  This result is expected.
+#   flaky       The result isn't checked.
+#   slow        It only runs with SLOW=1.
+#
+# A test that isn't listed must pass.
+
+[native]
+# Doesn't pass on native Linux either, because of musl, GCC, the kernel's options
+# or the test. These come from one run on 24 December 2026, with Linux 7.3,
+# musl 1.2.6 and GCC 16.2, and aren't measured again when Lowland's kernel moves.
+fail libc-test/functional/{strptime,wordexp}
+fail libc-test/regression/{regex-backref-oob,regexec-backref}
+skip ltp/bind06
+skip ltp/eventfd06
+skip ltp/fanotify22
+skip ltp/fcntl{24,25,26,32}
+skip ltp/file_attr{02,03}
+fail ltp/fmtmsg01
+skip ltp/fork05
+fail ltp/fsetxattr02
+skip ltp/getcontext01
+fail ltp/gethostbyname_r01
+skip ltp/gethostid01
+fail ltp/gethostname02
+skip ltp/getxattr{03,04,05}
+skip ltp/io_cancel02
+skip ltp/io_destroy01
+skip ltp/io_getevents02
+skip ltp/io_pgetevents{01,02}
+skip ltp/io_setup01
+skip ltp/io_submit01
+skip ltp/ioctl{03,08,09}
+skip ltp/ioctl_ficlone{01,03}
+skip ltp/ioctl_ficlonerange{01,02}
+skip ltp/listxattr04
+skip ltp/lsm_get_self_attr{01,02,03}
+skip ltp/lsm_list_modules02
+skip ltp/lsm_set_self_attr01
+fail ltp/lstat03
+skip ltp/mallinfo02
+skip ltp/mallinfo2_01
+skip ltp/mallopt01
+fail ltp/mq_open01
+flaky ltp/nanosleep01
+fail ltp/pathconf02
+skip ltp/prctl07
+skip ltp/preadv203
+skip ltp/profil01
+flaky ltp/pselect01
+fail ltp/pwrite04
+fail ltp/readlink03
+fail ltp/readlinkat02
+fail ltp/rt_sigaction01
+fail ltp/sbrk01
+skip ltp/sbrk03
+skip ltp/sendfile09
+skip ltp/sendto{02,03}
+skip ltp/setsockopt{02,06,07,08,09}
+skip ltp/sgetmask01
+fail ltp/shmctl05
+fail ltp/sigaction02
+skip ltp/socketcall{01,03}
+skip ltp/ssetmask01
+fail ltp/stat04
+skip ltp/statx{05,06,07,09,10}
+skip ltp/sysctl{01,04}
+skip ltp/sysfs{01,02,03,04}
+fail ltp/timer_create{01,03}
+fail ltp/ulimit01
+fail posix/definitions/aio_h/4-1
+fail posix/interfaces/aio_cancel/{2-1,3-1,4-1,5-1,6-1,7-1}
+flaky posix/interfaces/aio_error/2-1
+skip posix/interfaces/aio_error/3-1
+fail posix/interfaces/aio_read/{10-1,11-2}
+skip posix/interfaces/aio_read/{8-1,9-1}
+skip posix/interfaces/aio_return/{2-1,3-2,4-1}
+skip posix/interfaces/aio_suspend/5-1
+fail posix/interfaces/aio_write/{8-1,9-2}
+skip posix/interfaces/aio_write/{6-1,7-1}
+skip posix/interfaces/clock_getcpuclockid/5-1
+fail posix/interfaces/lio_listio/{13-1,14-1,18-1,5-1}
+fail posix/interfaces/pthread_attr_getstack/1-1
+fail posix/interfaces/pthread_attr_setdetachstate/2-1
+fail posix/interfaces/pthread_attr_setschedparam/speculative/{3-1,3-2}
+fail posix/interfaces/pthread_attr_setschedpolicy/4-1
+fail posix/interfaces/pthread_attr_setstack/{1-1,2-1,4-1,6-1,7-1}
+fail posix/interfaces/pthread_attr_setstacksize/4-1
+skip posix/interfaces/pthread_barrier_destroy/2-1
+fail posix/interfaces/pthread_cancel/5-1
+skip posix/interfaces/pthread_cond_destroy/speculative/4-1
+skip posix/interfaces/pthread_create/15-1
+fail posix/interfaces/pthread_detach/{1-1,4-1,4-2}
+skip posix/interfaces/pthread_detach/{1-2,2-2}
+skip posix/interfaces/pthread_exit/{1-2,2-2,3-2,4-1,5-1,6-2}
+fail posix/interfaces/pthread_getcpuclockid/speculative/3-1
+fail posix/interfaces/pthread_join/6-2
+skip posix/interfaces/pthread_join/{1-2,4-1,6-3}
+fail posix/interfaces/pthread_join/speculative/6-1
+skip posix/interfaces/pthread_mutex_getprioceiling/{1-1,3-1,3-2,3-3}
+fail posix/interfaces/pthread_mutex_init/{1-2,3-2}
+skip posix/interfaces/pthread_mutex_init/speculative/5-2
+skip posix/interfaces/pthread_mutex_setprioceiling/1-1
+fail posix/interfaces/pthread_mutexattr_getprioceiling/{1-1,1-2,3-1}
+fail posix/interfaces/pthread_mutexattr_getprotocol/1-2
+skip posix/interfaces/pthread_mutexattr_gettype/speculative/3-1
+fail posix/interfaces/pthread_mutexattr_setprioceiling/{1-1,3-1,3-2}
+fail posix/interfaces/pthread_mutexattr_setprotocol/1-1
+fail posix/interfaces/pthread_rwlock_rdlock/{2-1,2-2}
+skip posix/interfaces/pthread_rwlock_unlock/{4-1,4-2}
+fail posix/interfaces/pthread_rwlock_wrlock/3-1
+fail posix/interfaces/pthread_setcanceltype/1-1
+skip posix/interfaces/sched_get_priority_max/1-3
+skip posix/interfaces/sched_get_priority_min/1-3
+fail posix/interfaces/sched_getparam/{1-1,2-1,3-1,6-1}
+fail posix/interfaces/sched_getparam/speculative/7-1
+fail posix/interfaces/sched_getscheduler/{1-1,3-1,4-1,7-1}
+fail posix/interfaces/sched_rr_get_interval/{1-1,2-1}
+fail posix/interfaces/sched_setparam/{22-1,23-1,23-6,25-1,25-2,25-3,25-4,26-1,5-1}
+skip posix/interfaces/sched_setparam/{23-2,23-3,23-4,23-5}
+fail posix/interfaces/sched_setscheduler/{1-1,16-1,17-1,17-5,17-6,19-1,19-5,20-1,4-1}
+skip posix/interfaces/sched_setscheduler/{15-1,17-2,17-3,17-4,19-2,19-3,19-4}
+fail posix/interfaces/sem_init/7-1
+fail posix/interfaces/sem_unlink/5-1
+skip posix/interfaces/shm_open/39-2
+fail posix/interfaces/shm_unlink/9-1
+skip posix/interfaces/shm_unlink/10-2
+fail posix/interfaces/sigismember/5-1
+fail posix/interfaces/sigwaitinfo/6-1
+
+[signature]
+# Calls a function through a pointer of another type, such as `void *worker()`
+# as a thread. WebAssembly traps.
+fail ltp/clone02
+fail ltp/prctl08
+flaky posix/interfaces/mq_open/speculative/26-1
+fail posix/interfaces/pthread_attr_init/2-1
+fail posix/interfaces/pthread_attr_setinheritsched/2-1
+fail posix/interfaces/pthread_attr_setschedparam/{1-1,1-2}
+fail posix/interfaces/pthread_attr_setscope/1-1
+fail posix/interfaces/pthread_attr_setstacksize/{1-1,2-1}
+fail posix/interfaces/pthread_cancel/{1-1,1-2,1-3,2-1,2-3,4-1}
+fail posix/interfaces/pthread_cleanup_pop/{1-1,1-2,1-3}
+fail posix/interfaces/pthread_cleanup_push/{1-1,1-2,1-3}
+fail posix/interfaces/pthread_create/{1-1,1-3,2-1,3-1,4-1,8-1}
+flaky posix/interfaces/pthread_create/1-2
+flaky posix/interfaces/pthread_equal/1-2
+fail posix/interfaces/pthread_exit/{1-1,2-1}
+fail posix/interfaces/pthread_getcpuclockid/1-1
+fail posix/interfaces/pthread_getschedparam/1-1
+fail posix/interfaces/pthread_join/{1-1,2-1,3-1,5-1}
+fail posix/interfaces/pthread_key_create/{1-2,3-1}
+fail posix/interfaces/pthread_key_delete/2-1
+fail posix/interfaces/pthread_kill/1-1
+fail posix/interfaces/pthread_mutexattr_settype/3-2
+fail posix/interfaces/pthread_once/3-1
+fail posix/interfaces/pthread_self/1-1
+fail posix/interfaces/pthread_setcancelstate/{1-1,1-2,2-1,3-1}
+fail posix/interfaces/pthread_setcanceltype/{1-2,2-1}
+fail posix/interfaces/pthread_setschedparam/1-1
+fail posix/interfaces/pthread_setschedprio/1-1
+fail posix/interfaces/pthread_setspecific/1-2
+fail posix/interfaces/pthread_sigmask/{10-1,12-1,14-1,16-1,4-1,5-1,6-1,7-1,8-1,8-2,8-3,9-1}
+fail posix/interfaces/pthread_testcancel/{1-1,2-1}
+fail posix/interfaces/sigpause/{1-1,1-2,2-1,3-1}
+
+[config]
+# A kernel option is off, such as namespaces, loop devices, fanotify, IPv6,
+# Landlock or AIO.
+skip ltp/cachestat03
+fail ltp/clock_gettime03
+skip ltp/clock_nanosleep03
+skip ltp/clone{09,304}
+skip ltp/connect02
+fail ltp/fanotify{10,25}
+skip ltp/fanotify{01,02,03,04,05,06,07,08,09,11,12,13,14,15,16,17,18,19,20,21,23}
+fail ltp/fcntl{38,39}
+fail ltp/fgetxattr02
+skip ltp/futimesat01
+skip ltp/io_cancel01
+skip ltp/io_destroy02
+skip ltp/io_getevents01
+skip ltp/io_setup02
+fail ltp/io_submit{02,03}
+skip ltp/io_submit04
+fail ltp/ioctl_getlbmd01
+fail ltp/ioctl_loop{01,02,03,04,06,07}
+fail ltp/ioctl_ns{01,02,03,04}
+skip ltp/landlock{01,02,03,04,05,06,07}
+skip ltp/lsm_list_modules01
+skip ltp/membarrier01
+fail ltp/memfd_create02
+skip ltp/memfd_create04
+fail ltp/name_to_handle_at{01,03}
+fail ltp/open_by_handle_at01
+skip ltp/recvmsg02
+skip ltp/sched_setparam03
+skip ltp/sched_setscheduler{03,04}
+skip ltp/sendmsg03
+skip ltp/setsockopt05
+skip ltp/sync_file_range01
+skip ltp/sysinfo03
+skip ltp/timerfd04
+skip ltp/ustat{01,02}
+fail ltp/waitid10
+
+[loop]
+# A thread that makes no system calls can't be interrupted, not even by SIGKILL.
+fail libc-test/functional/pthread_cancel
+fail ltp/nice05
+fail ltp/timer_settime{01,03}
+fail posix/interfaces/pthread_atfork/3-3
+flaky posix/interfaces/pthread_cond_broadcast/4-2
+flaky posix/interfaces/pthread_cond_signal/4-2
+fail posix/interfaces/pthread_create/11-1
+fail posix/interfaces/pthread_equal/2-1
+fail posix/interfaces/pthread_mutex_trylock/4-3
+fail posix/interfaces/pthread_once/6-1
+fail posix/interfaces/pthread_spin_lock/{1-1,3-1}
+fail posix/interfaces/timer_create/{10-1,11-1}
+
+[tmpfs]
+# tmpfs is the simple one for kernels without an MMU.
+fail libc-test/regression/statvfs
+fail ltp/fallocate06
+fail ltp/fsconfig03
+fail ltp/ioctl_loop05
+fail ltp/statx04
+
+[direct]
+# vmsplice() needs to pin the program's memory, which the kernel can't.
+fail ltp/vmsplice{01,04}
+
+[cputime]
+# The kernel doesn't count the time that a program spends outside system calls.
+fail ltp/clock_gettime01
+
+[altstack]
+# sigaltstack() fails with ENOSYS: handlers run on the stack the engine manages.
+fail libc-test/regression/sigaltstack
+fail ltp/sigaltstack01
+fail posix/interfaces/sigaction/{12-1,12-10,12-11,12-12,12-13,12-14,12-15,12-16,12-17,12-18,12-19,12-2,12-20,12-21,12-22,12-23,12-24,12-25,12-26,12-27,12-28,12-29,12-3,12-30,12-31,12-32,12-33,12-34,12-35,12-36,12-37,12-38,12-39,12-4,12-40,12-41,12-42,12-43,12-44,12-45,12-46,12-47,12-48,12-49,12-5,12-50,12-51,12-52,12-6,12-7,12-8,12-9,13-1,13-10,13-11,13-12,13-13,13-14,13-15,13-16,13-17,13-18,13-19,13-2,13-20,13-21,13-22,13-23,13-24,13-25,13-26,13-3,13-4,13-5,13-6,13-7,13-8,13-9}
+fail posix/interfaces/sigaltstack/{1-1,10-1,2-1,3-1,5-1,6-1,7-1,8-1,9-1}
+
+[sysvipc]
+# System V message queues, semaphores and shared memory are off in the kernel.
+fail ltp/futex_waitv03
+fail ltp/kill05
+fail ltp/msgctl{01,02,03,04,05,06,12}
+fail ltp/msgget{01,02,04,05}
+skip ltp/msgget03
+fail ltp/msgrcv{01,02,03,05,06,07,08}
+fail ltp/msgsnd{01,02,05,06}
+fail ltp/semctl{01,02,04,05,07,08,09}
+fail ltp/semget{01,02}
+skip ltp/semget05
+fail ltp/semop{04,05}
+skip ltp/semop{01,03}
+fail ltp/setns02
+fail ltp/shmat{01,02,03}
+fail ltp/shmctl{01,02,03,04,06,07,08}
+fail ltp/shmdt{01,02}
+fail ltp/shmget{03,04,05,06}
+skip ltp/shmget02
+
+[clone3]
+# clone3() stops the machine.
+fail ltp/close_range01
+fail ltp/ioctl_pidfd{03,05,06}
+fail ltp/unshare{03,04,05}
+
+[maps]
+# /proc/self/maps is empty.
+fail ltp/ioctl10
+
+[limit]
+# Needs more memory than a process gets.
+flaky posix/interfaces/aio_suspend/9-1
+
+[fork]
+# Starts a child with a raw clone() that returns twice, as fork() does.
+fail ltp/fcntl12
+
+[mmap]
+# Finds out that mmap() or brk() is missing as it runs.
+fail ltp/brk01
+fail posix/interfaces/mmap/3-1
+
+[memory]
+# Passes a bad pointer and expects EFAULT or SIGSEGV. Every address below the
+# size of the memory is valid here, also 0.
+fail ltp/epoll_ctl02
+fail ltp/file_attr01
+fail ltp/futex_wait{01,03}
+fail ltp/futex_wait_bitset01
+fail ltp/futex_waitv{01,02}
+fail ltp/futex_wake{01,02}
+fail ltp/get_robust_list01
+fail ltp/getcwd01
+fail ltp/getpeername01
+fail ltp/getrandom01
+fail ltp/getsockname01
+fail ltp/getsockopt01
+fail ltp/listmount04
+fail ltp/lstat02
+fail ltp/mknod06
+fail ltp/openat203
+fail ltp/pipe05
+fail ltp/pwrite02
+fail ltp/sendmmsg02
+fail ltp/setdomainname02
+fail ltp/setsockopt01
+fail ltp/socketpair01
+fail ltp/sockioctl01
+fail ltp/statmount07
+fail ltp/timer_gettime01
+fail ltp/umount02
+fail ltp/utimes01
+fail posix/interfaces/sched_rr_get_interval/speculative/5-1
+
+[timing]
+# Races with another thread, or measures time in a way that a busy host breaks.
+skip ltp/getrusage04
+flaky ltp/select02
+flaky posix/interfaces/aio_fsync/5-1
+flaky posix/interfaces/aio_suspend/{1-1,4-1}
+flaky posix/interfaces/pthread_cond_timedwait/2-5
+flaky posix/interfaces/pthread_rwlock_unlock/3-1
+
+[arch]
+# Only knows other processors.
+skip ltp/clone10
+skip ltp/prctl10
+skip ltp/signal06
+
+[test]
+# The test itself is wrong, or our port of it is.
+fail ltp/dup205
+skip ltp/fdatasync03
+skip ltp/fsync04
+fail ltp/futex_wait05
+fail ltp/kcmp03
+skip ltp/sync01
+skip ltp/sync_file_range02
+skip ltp/syncfs01
+fail posix/interfaces/sem_unlink/4-1
+
+[slow]
+# Takes more than a second, most of it asleep. Only runs with SLOW=1.
+slow libc-test/functional/{pthread_cancel,wordexp}
+slow ltp/alarm{05,06}
+slow ltp/clock_gettime01
+slow ltp/clock_nanosleep02
+slow ltp/clock_settime03
+slow ltp/copy_file_range{01,03}
+slow ltp/epoll_pwait{03,06}
+slow ltp/epoll_wait02
+slow ltp/fallocate{05,06}
+slow ltp/fcntl36
+slow ltp/futex_wait{01,03,05}
+slow ltp/futex_wait_bitset01
+slow ltp/futex_waitv{01,02}
+slow ltp/futex_wake{01,02}
+slow ltp/inotify09
+slow ltp/landlock04
+slow ltp/leapsec01
+slow ltp/mkdir09
+slow ltp/nanosleep01
+slow ltp/nice05
+slow ltp/open12
+slow ltp/poll02
+slow ltp/prctl09
+slow ltp/pselect01
+slow ltp/rt_sigsuspend01
+slow ltp/select02
+slow ltp/sendmsg03
+slow ltp/sigsuspend01
+slow ltp/timer_settime{01,03}
+slow ltp/timerfd01
+slow ltp/timerfd_settime02
+slow posix/interfaces/aio_cancel/{2-1,3-1,4-1,5-1,6-1,7-1}
+slow posix/interfaces/aio_error/2-1
+slow posix/interfaces/clock/1-1
+slow posix/interfaces/clock_gettime/3-1
+slow posix/interfaces/clock_nanosleep/2-1
+slow posix/interfaces/clock_settime/{4-1,5-1,5-2}
+slow posix/interfaces/clock_settime/speculative/4-4
+slow posix/interfaces/mq_notify/3-1
+slow posix/interfaces/mq_timedreceive/10-2
+slow posix/interfaces/mq_timedsend/20-1
+slow posix/interfaces/nanosleep/{10000-1,2-1}
+slow posix/interfaces/pthread_atfork/3-3
+slow posix/interfaces/pthread_barrier_init/4-1
+slow posix/interfaces/pthread_barrier_wait/{1-1,3-1,3-2}
+slow posix/interfaces/pthread_cancel/{2-2,2-3}
+slow posix/interfaces/pthread_cond_broadcast/{1-1,2-1,2-2,4-1,4-2}
+slow posix/interfaces/pthread_cond_destroy/speculative/4-1
+slow posix/interfaces/pthread_cond_signal/{1-1,2-1,2-2,4-2}
+slow posix/interfaces/pthread_cond_timedwait/{1-1,2-1,2-2,2-5,3-1,4-1,4-3}
+slow posix/interfaces/pthread_cond_wait/{1-1,2-1,3-1,4-1}
+slow posix/interfaces/pthread_create/11-1
+slow posix/interfaces/pthread_equal/2-1
+slow posix/interfaces/pthread_kill/8-1
+slow posix/interfaces/pthread_mutex_destroy/5-1
+slow posix/interfaces/pthread_mutex_init/{1-2,2-1,3-2}
+slow posix/interfaces/pthread_mutex_lock/{1-1,3-1}
+slow posix/interfaces/pthread_mutex_timedlock/{1-1,2-1}
+slow posix/interfaces/pthread_mutex_trylock/{1-1,4-3}
+slow posix/interfaces/pthread_mutex_unlock/2-1
+slow posix/interfaces/pthread_mutexattr_settype/2-1
+slow posix/interfaces/pthread_once/{2-1,6-1}
+slow posix/interfaces/pthread_rwlock_init/{1-1,2-1}
+slow posix/interfaces/pthread_rwlock_rdlock/{1-1,2-3,4-1}
+slow posix/interfaces/pthread_rwlock_timedrdlock/{1-1,2-1,3-1,5-1,6-1,6-2}
+slow posix/interfaces/pthread_rwlock_timedwrlock/{1-1,2-1,3-1,5-1,6-1,6-2}
+slow posix/interfaces/pthread_rwlock_tryrdlock/1-1
+slow posix/interfaces/pthread_rwlock_trywrlock/1-1
+slow posix/interfaces/pthread_rwlock_unlock/{1-1,2-1,3-1}
+slow posix/interfaces/pthread_rwlock_wrlock/{1-1,2-1,3-1}
+slow posix/interfaces/pthread_setschedparam/5-1
+slow posix/interfaces/pthread_sigmask/18-1
+slow posix/interfaces/pthread_spin_lock/{1-1,1-2,3-1}
+slow posix/interfaces/pthread_spin_unlock/{1-2,3-1}
+slow posix/interfaces/raise/2-1
+slow posix/interfaces/sem_getvalue/2-2
+slow posix/interfaces/sem_post/{5-1,6-1}
+slow posix/interfaces/sem_timedwait/3-1
+slow posix/interfaces/sem_unlink/{7-1,9-1}
+slow posix/interfaces/sem_wait/13-1
+slow posix/interfaces/sigtimedwait/{1-1,6-1}
+slow posix/interfaces/sigwait/{4-1,6-1,6-2}
+slow posix/interfaces/timer_create/{1-1,10-1,11-1,3-1,7-1,9-1}
+slow posix/interfaces/timer_create/speculative/5-1
+slow posix/interfaces/timer_delete/1-1
+slow posix/interfaces/timer_delete/speculative/5-2
+slow posix/interfaces/timer_getoverrun/{1-1,2-1,2-3}
+slow posix/interfaces/timer_gettime/{1-2,1-4,2-2}
+slow posix/interfaces/timer_settime/{1-1,1-2,2-1,3-1,3-2,3-3,5-1,5-3,6-1,8-2,8-3,9-1,9-2}
