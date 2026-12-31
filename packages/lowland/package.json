@@ -1,13 +1,16 @@
 {
   "name": "lowland",
   "version": "0.0.0",
-  "description": "Linux machines for JavaScript: the kernel, its virtio devices, and a guest agent with processes, files and networking.",
+  "description": "Linux machines for JavaScript: the kernel, its virtio devices, a guest agent with processes, files and networking, and a build system.",
   "homepage": "https://low.land/",
   "license": "MIT AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tombl/distro.git",
     "directory": "packages/lowland"
+  },
+  "bin": {
+    "lowland": "./src/cli/cli.ts"
   },
   "files": [
     "agent.cpio",
@@ -16,36 +19,66 @@
   ],
   "type": "module",
   "exports": {
-    "./machine": {
-      "types": "./dist/machine/index.d.ts",
-      "default": "./dist/machine/index.js"
+    "./machine": "./src/machine/index.ts",
+    "./machine/plugin": "./src/machine/plugin.ts",
+    "./guest": "./src/guest/index.ts",
+    "./network": "./src/network/index.ts",
+    "./build": "./src/build/index.ts",
+    "./pkgs": "./src/pkgs/index.ts",
+    "./erofs": "./src/erofs/index.ts",
+    "./browser": "./src/browser/fs.ts",
+    "./node": "./src/node/index.ts",
+    "./test": "./test/index.ts"
+  },
+  "publishConfig": {
+    "bin": {
+      "lowland": "./dist/cli/cli.js"
     },
-    "./machine/plugin": {
-      "types": "./dist/machine/plugin.d.ts",
-      "default": "./dist/machine/plugin.js"
-    },
-    "./guest": {
-      "types": "./dist/guest/index.d.ts",
-      "default": "./dist/guest/index.js"
-    },
-    "./network": {
-      "types": "./dist/network/index.d.ts",
-      "default": "./dist/network/index.js"
-    },
-    "./browser": {
-      "types": "./dist/browser/fs.d.ts",
-      "default": "./dist/browser/fs.js"
-    },
-    "./node": {
-      "types": "./dist/node/fs.d.ts",
-      "default": "./dist/node/fs.js"
+    "exports": {
+      "./machine": {
+        "types": "./dist/machine/index.d.ts",
+        "default": "./dist/machine/index.js"
+      },
+      "./machine/plugin": {
+        "types": "./dist/machine/plugin.d.ts",
+        "default": "./dist/machine/plugin.js"
+      },
+      "./guest": {
+        "types": "./dist/guest/index.d.ts",
+        "default": "./dist/guest/index.js"
+      },
+      "./network": {
+        "types": "./dist/network/index.d.ts",
+        "default": "./dist/network/index.js"
+      },
+      "./build": {
+        "types": "./dist/build/index.d.ts",
+        "default": "./dist/build/index.js"
+      },
+      "./pkgs": {
+        "types": "./dist/pkgs/index.d.ts",
+        "default": "./dist/pkgs/index.js"
+      },
+      "./erofs": {
+        "types": "./dist/erofs/index.d.ts",
+        "default": "./dist/erofs/index.js"
+      },
+      "./browser": {
+        "types": "./dist/browser/fs.d.ts",
+        "default": "./dist/browser/fs.js"
+      },
+      "./node": {
+        "types": "./dist/node/index.d.ts",
+        "default": "./dist/node/index.js"
+      }
     }
   },
   "scripts": {
-    "build": "pnpm wat && tsc",
-    "check": "pnpm wat && tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 \"src/**/*.test.ts\"",
-    "wat": "node wat.js"
+    "build": "tsc && node scripts/copy-patches.ts",
+    "prepack": "pnpm build",
+    "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
+    "test": "node --test --test-concurrency=1 --test-timeout=120000 \"src/*.test.ts\" \"src/!(pkgs)/**/*.test.ts\" \"test/*.test.ts\" \"test/pkgs/*.test.ts\" \"ci/*.test.ts\"",
+    "test:pkgs": "node --test --test-concurrency=2 \"src/pkgs/*/tests/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "catalog:",

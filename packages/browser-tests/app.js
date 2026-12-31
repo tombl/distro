@@ -10,7 +10,7 @@ import {
 } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
-import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
+import { STATUS_PORT, decide, readStatus } from "../../distro/build-support/vm-test/protocol.js";
 
 async function collectProcess(child) {
   const [status, stdout, stderr] = await Promise.all([
@@ -21,13 +21,16 @@ async function collectProcess(child) {
   return { status, stdout, stderr };
 }
 
-const rootfs = fetch("/rootfs.erofs").then(async (response) => {
-  if (!response.ok) throw new Error(`failed to load rootfs: ${response.status}`);
+async function fetchDisk(name) {
+  const response = await fetch(`/disks/${name}`);
+  if (!response.ok) throw new Error(`failed to load ${name}: ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
-});
+}
 
-async function rootDevice() {
-  const bytes = await rootfs;
+const rootfs = fetchDisk("rootfs");
+const initcpio = fetchDisk("boot_initramfs");
+
+function diskDevice(bytes) {
   return blockDevice({
     capacity: bytes.byteLength,
     read(offset, target) {
@@ -38,8 +41,11 @@ async function rootDevice() {
   });
 }
 
+const opfsDiskWorker = () =>
+  new Worker(new URL("../../apps/site/opfs-disk-worker.js", import.meta.url), { type: "module" });
+
 async function opfsDiskDevice(handle, capacity) {
-  const worker = new Worker("/opfs-disk-worker.js", { type: "module" });
+  const worker = opfsDiskWorker();
   const devicePromise = workerDevice(worker);
   worker.postMessage({
     handle,
@@ -58,7 +64,10 @@ async function opfsDiskDevice(handle, capacity) {
 // The root's disk is /dev/vda, so a scenario's own disks start at /dev/vdb.
 async function bootGuest({ cpus = 1, devices = [] } = {}) {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus, plugins: [agent, await rootDevice(), ...devices] });
+  const machine = await bootMachine({
+    cpus,
+    plugins: [agent, diskDevice(await rootfs), ...devices],
+  });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
   await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
@@ -162,8 +171,8 @@ globalThis.opfsWorkerDiskLocked = async () => {
     if (error.name !== "NotFoundError") throw error;
   });
   const handle = await directory.getFileHandle(name, { create: true });
-  const holder = new Worker("/opfs-disk-worker.js", { type: "module" });
-  const challenger = new Worker("/opfs-disk-worker.js", { type: "module" });
+  const holder = opfsDiskWorker();
+  const challenger = opfsDiskWorker();
   try {
     const held = workerDevice(holder);
     holder.postMessage({ handle, capacity: 1024 * 1024 });
@@ -326,24 +335,8 @@ globalThis.closeRemoteMemoryLifecycle = async () => {
   await machine.closed;
 };
 
-async function fetchBytes(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`failed to load ${path}: ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
-}
-
-const bootInitramfs = fetchBytes("/boot.cpio");
-
-async function runInstalledSystem(path, cpus) {
-  const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
-  const root = blockDevice({
-    capacity: disk.byteLength,
-    read(offset, target) {
-      const source = disk.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
+async function runInstalledSystem(name, cpus) {
+  const root = diskDevice(await fetchDisk(name));
 
   // vm-test.testDisk: test-init runs the test and reports its exit status
   // on STATUS_PORT before powering off, exactly as under run-test.js.
@@ -394,13 +387,13 @@ async function runInstalledSystem(path, cpus) {
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
 
-globalThis.schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);
+globalThis.schedulerHandoffStress = () => runInstalledSystem("scheduler_handoff", 2);
 
-globalThis.remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
+globalThis.remoteMemoryProtocol = () => runInstalledSystem("remote_memory", 2);
 
-globalThis.posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
+globalThis.posixSpawnHandoffStress = () => runInstalledSystem("posix_spawn_stress", 1);
 
-globalThis.growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
+globalThis.growWhileThreadsEnd = () => runInstalledSystem("grow_while_threads_end", 4);
 
 globalThis.opfsVirtioFileSystem = async () => {
   const storage = await navigator.storage.getDirectory();

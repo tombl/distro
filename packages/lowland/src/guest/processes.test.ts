@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent, SystemError } from "./index.ts";
-import { memory_accounting } from "../../test/assets.ts";
-import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
-import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
-import abi_unknown_import from "../../test/fixtures/abi-unknown-import.wat.ts";
-import abi from "../../test/fixtures/abi.wat.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { memory_accounting } from "../../test/disks.ts";
 import { boot_system, guest_test } from "../../test/guest.ts";
-import { assert_bytes, collect, pattern_bytes } from "../../test/helpers.ts";
+import { assert_bytes, collect, compile_wat, pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("processes", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -76,7 +73,7 @@ guest_test("processes", async (t, fixture) => {
 
     await t.test("counts the memory of processes and their children", async () => {
       const program = `${directory}/memory-accounting`;
-      await guest.fs.writeFile(program, memory_accounting);
+      await guest.fs.writeFile(program, await read_artifact(memory_accounting));
       await guest.fs.chmod(program, 0o755);
       const child = await guest.exec([program]);
       const [stdout, status] = await Promise.all([collect(child.stdout), child.status]);
@@ -113,12 +110,13 @@ guest_test("processes", async (t, fixture) => {
     });
 
     await t.test("runs only programs built for this kernel's ABI", async () => {
-      const run = async (program: Uint8Array) => {
-        await guest.fs.writeFile(`${directory}/abi`, program, { mode: 0o755 });
+      const run = async (name: string) => {
+        const source = new URL(`../../test/fixtures/${name}.wat`, import.meta.url);
+        await guest.fs.writeFile(`${directory}/abi`, compile_wat(source), { mode: 0o755 });
         return await guest.run([`${directory}/abi`]);
       };
-      assert.equal((await run(abi)).status.code, 7);
-      for (const program of [abi_64_bit, abi_unknown_import, abi_copy_siginfo]) {
+      assert.equal((await run("abi")).status.code, 7);
+      for (const program of ["abi-64-bit", "abi-unknown-import", "abi-copy-siginfo"]) {
         await assert.rejects(run(program), { name: "SystemError", message: "E8" }); // ENOEXEC
       }
     });

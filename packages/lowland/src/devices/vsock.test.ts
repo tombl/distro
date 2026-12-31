@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent } from "../guest/index.ts";
-import { network_test } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { network_test } from "../../test/disks.ts";
 import { boot_system } from "../../test/guest.ts";
 import type { VsockConnection } from "./vsock.ts";
 
@@ -12,7 +13,9 @@ test("a connection ends one direction at a time, or with its machine", async () 
   const { vsock } = agent;
   const { machine, guest } = await boot_system([], agent);
   try {
-    await guest.fs.writeFile("/tmp/network-test", network_test, { mode: 0o755 });
+    await guest.fs.writeFile("/tmp/network-test", await read_artifact(network_test), {
+      mode: 0o755,
+    });
 
     const accepted = Promise.withResolvers<VsockConnection>();
     const received = Promise.withResolvers<string>();

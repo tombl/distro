@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # The Rust toolchain for wasm32-unknown-linux-musl: rustc-wasm-linux, which
 # knows the target in-tree, with a from-source std sysroot for the wasm target.
 # Nightly is a hard requirement for now: std is built with -Zbuild-std.

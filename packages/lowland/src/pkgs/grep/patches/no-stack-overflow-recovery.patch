@@ -1,0 +1,87 @@
+Stack overflow can't be caught here: a wasm program has no signal for it, no
+alternate signal stack, and no mmap() or mincore() to find the stack with.
+
+--- a/lib/sigsegv.in.h
++++ b/lib/sigsegv.in.h
+@@ -72,7 +72,9 @@
+     || defined _AIX || defined __sgi || defined __sun \
+     || defined __CYGWIN__ || defined __HAIKU__
+ /* Linux, Hurd, GNU/kFreeBSD, FreeBSD, NetBSD, OpenBSD, macOS, AIX, IRIX, Solaris, Cygwin, Haiku */
+-# define HAVE_SIGSEGV_RECOVERY 1
++# ifndef __wasm__
++#  define HAVE_SIGSEGV_RECOVERY 1
++# endif
+ #endif
+ 
+ /* HAVE_STACK_OVERFLOW_RECOVERY
+@@ -85,7 +87,9 @@
+     || defined _AIX || defined __sgi || defined __sun \
+     || defined __CYGWIN__ || defined __HAIKU__
+ /* Linux, Hurd, GNU/kFreeBSD, FreeBSD, NetBSD, OpenBSD, macOS, AIX, IRIX, Solaris, Cygwin, Haiku */
+-# define HAVE_STACK_OVERFLOW_RECOVERY 1
++# ifndef __wasm__
++#  define HAVE_STACK_OVERFLOW_RECOVERY 1
++# endif
+ #endif
+ 
+ 
+--- a/lib/stackvma.c
++++ b/lib/stackvma.c
+@@ -47,7 +47,7 @@
+ 
+ /* =========================== stackvma-simple.c =========================== */
+ 
+-#if defined __linux__ || defined __ANDROID__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ \
+     || defined __FreeBSD_kernel__ || defined __FreeBSD__ || defined __DragonFly__ \
+     || defined __NetBSD__ \
+     || (defined __APPLE__ && defined __MACH__) \
+@@ -85,7 +85,7 @@
+ /* =========================== stackvma-rofile.c =========================== */
+ /* Buffered read-only streams.  */
+ 
+-#if defined __linux__ || defined __ANDROID__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ \
+     || defined __FreeBSD_kernel__ || defined __FreeBSD__ || defined __DragonFly__ \
+     || defined __NetBSD__ \
+     || defined __CYGWIN__
+@@ -331,7 +331,7 @@
+ /* This code is a simplified copy (no handling of protection flags) of the
+    code in gnulib's lib/vma-iter.c.  */
+ 
+-#if defined __linux__ || defined __ANDROID__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ \
+     || defined __FreeBSD_kernel__ || defined __FreeBSD__ || defined __DragonFly__ \
+     || defined __NetBSD__ \
+     || defined __CYGWIN__
+@@ -598,7 +598,7 @@
+    virtual memory ranges.  We try to work around this, but it may still be
+    slow.  */
+ 
+-#if defined __linux__ || defined __ANDROID__ \
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ \
+     || defined __FreeBSD_kernel__ || defined __FreeBSD__ || defined __DragonFly__ \
+     || defined __NetBSD__ /* || defined __OpenBSD__ */ \
+     /* || (defined __APPLE__ && defined __MACH__) */ \
+@@ -858,7 +858,7 @@
+ 
+ /* ---------------------------- stackvma-linux.c ---------------------------- */
+ 
+-#if defined __linux__ || defined __ANDROID__ /* Linux */
++#if (defined __linux__ && !defined __wasm__) || defined __ANDROID__ /* Linux */
+ 
+ struct callback_locals
+ {
+--- a/lib/stackvma.h
++++ b/lib/stackvma.h
+@@ -56,7 +56,9 @@
+     || (defined __APPLE__ && defined __MACH__) \
+     || defined _AIX || defined __sgi || defined __sun \
+     || defined __CYGWIN__ || defined __HAIKU__
+-# define HAVE_STACKVMA 1
++# ifndef __wasm__
++#  define HAVE_STACKVMA 1
++# endif
+ #endif
+ 
+ #endif /* _STACKVMA_H */

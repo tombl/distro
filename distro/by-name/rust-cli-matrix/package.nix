@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # Ten ordinary Rust package builds form the compatibility acceptance matrix.
 # Target selection and exact transitive crate ports belong to rustPlatform, so
 # this file contains only upstream sources and application-level patches.
@@ -6,7 +8,6 @@
   pkgs,
   rustPlatform,
   busybox,
-  ca-certificates,
   git,
   vm-test,
 }:
@@ -162,7 +163,6 @@ let
     init = ./guest-test.sh;
     contents = [
       busybox
-      ca-certificates
       git
     ]
     ++ lib.attrValues candidates

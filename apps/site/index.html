@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Linux</title>
+    <link rel="preload" href="/boot.json" as="fetch" crossorigin />
     <style>
-      @import url(vendor/xterm/xterm.css);
       :root {
         color-scheme: light dark;
         font-family: system-ui, sans-serif;
@@ -71,18 +71,11 @@
         localStorage.setItem("detailsOpen", details.open.toString());
       });
     </script>
-    <script type="importmap">
-      {
-        "imports": {
-          "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
-          "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
-          "lowland/network": "./static/__ASSET_DIRECTORY__/dist/network/index.js",
-          "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
-        }
-      }
-    </script>
     <script type="module">
-      import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
+      import "@xterm/xterm/css/xterm.css";
+      import { FitAddon } from "@xterm/addon-fit";
+      import { WebglAddon } from "@xterm/addon-webgl";
+      import { Terminal } from "@xterm/xterm";
       import { guestAgent, MountFlags } from "lowland/guest";
       import { createNetwork, guestFetchHandler, hostFetchNetwork } from "lowland/network";
       import {
@@ -95,14 +88,20 @@
         workerDevice,
       } from "lowland/machine";
       import { BrowserFS } from "lowland/browser";
-      import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
+      import { serveGuest } from "@lowland/bridge-site/client";
+      import rootfs from "./rootfs.erofs?url";
 
       // Firefox cannot currently run service workers in the COOP+COEP process
       // used by our module workers, and controlling those workers prevents them
       // from starting. Keep Firefox live-only until Mozilla fixes bug 1613912.
       // https://bugzilla.mozilla.org/show_bug.cgi?id=1613912
       const persistentInstallSupported = !navigator.userAgent.includes("Firefox/");
-      let bootMode = persistentInstallSupported ? "__BOOT_MODE__" : "live";
+      let bootMode = "live";
+      if (persistentInstallSupported) {
+        // An installed system has its own copy of this file.
+        const { installed } = await (await fetch("/boot.json")).json();
+        if (installed) bootMode = "installed";
+      }
       if ("serviceWorker" in navigator) {
         if (!persistentInstallSupported) {
           await (await navigator.serviceWorker.getRegistration("/"))?.unregister();
@@ -188,71 +187,18 @@
         },
       });
 
-      // EROFS requests small, scattered compressed blocks. Fetch larger
-      // immutable ranges around them and retain those chunks for the session,
-      // so boot starts before the complete image has transferred.
+      // The host sends the whole image whatever range a request asks for. Get it
+      // alongside the kernel, whose first read waits for it.
       async function openLiveDisk() {
-        const manifestResponse = await fetch("rootfs.erofs.json");
-        if (!manifestResponse.ok) {
-          throw new Error(`failed to fetch rootfs manifest: ${manifestResponse.status}`);
-        }
-        const { sha, size } = await manifestResponse.json();
-        const url = `rootfs-${sha}.erofs`;
-        const CHUNK = 256 * 1024;
-        const chunks = new Map();
-        let whole;
-
-        const loadChunk = (index) => {
-          if (!chunks.has(index)) {
-            chunks.set(
-              index,
-              (async () => {
-                const start = index * CHUNK;
-                const end = Math.min(start + CHUNK, size);
-                const response = await fetch(url, {
-                  headers: { Range: `bytes=${start}-${end - 1}` },
-                });
-                if (response.status === 200) {
-                  whole = new Uint8Array(await response.arrayBuffer());
-                  if (whole.byteLength !== size) throw new Error("rootfs has the wrong size");
-                  return whole.subarray(start, end);
-                }
-                if (response.status !== 206) {
-                  throw new Error(`failed to fetch rootfs range: ${response.status}`);
-                }
-                const data = new Uint8Array(await response.arrayBuffer());
-                if (data.byteLength !== end - start) throw new Error("short rootfs range response");
-                return data;
-              })(),
-            );
-          }
-          return chunks.get(index);
-        };
-
+        const response = await fetch(rootfs);
+        if (!response.ok) throw new Error(`failed to fetch rootfs: ${response.status}`);
+        const image = response.arrayBuffer().then((buffer) => new Uint8Array(buffer));
         return {
-          capacity: size,
+          capacity: Number(response.headers.get("Content-Length")) || (await image).byteLength,
           async read(offset, target) {
-            const length = target.byteLength;
-            if (offset < 0 || length < 0 || offset + length > size) {
-              throw new RangeError("rootfs read is outside the disk");
-            }
-            if (whole) {
-              target.set(whole.subarray(offset, offset + length));
-              return length;
-            }
-            const first = Math.floor(offset / CHUNK);
-            const last = Math.floor((offset + length - 1) / CHUNK);
-            const loaded = await Promise.all(
-              Array.from({ length: last - first + 1 }, (_, index) => loadChunk(first + index)),
-            );
-            for (let index = 0; index < loaded.length; index++) {
-              const chunkIndex = first + index;
-              const chunkStart = chunkIndex * CHUNK;
-              const from = Math.max(offset, chunkStart);
-              const to = Math.min(offset + length, chunkStart + loaded[index].byteLength);
-              target.set(loaded[index].subarray(from - chunkStart, to - chunkStart), from - offset);
-            }
-            return length;
+            const source = (await image).subarray(offset, offset + target.byteLength);
+            target.set(source);
+            return source.byteLength;
           },
         };
       }
@@ -270,7 +216,7 @@
         }
         if (!requireFilesystem && hasFilesystem) return undefined;
 
-        const worker = new Worker("./static/__ASSET_DIRECTORY__/opfs-disk-worker.js", {
+        const worker = new Worker(new URL("./opfs-disk-worker.js", import.meta.url), {
           type: "module",
         });
         const devicePromise = workerDevice(worker);

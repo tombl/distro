@@ -1,6 +1,7 @@
-# The wasm32 package scope. This attrset is the product: consumers import it,
-# build their own packages with `callPackage`, and replace or extend members
-# with `overrideScope`. Product-owned artifacts are nested under their owner;
+# CUTOVER: goes when the last package in it does.
+#
+# The wasm32 package scope: what recipes start from, the kernel, and their
+# tests. Packages are recipes, in packages/lowland/src/pkgs. Here,
 # `mkImage` is the one shared image constructor and `vm-test` the shared guest
 # test harness.
 #
@@ -11,15 +12,13 @@
 {
   pkgs,
   debug ? false,
-  sourceVersion ? "0",
 }:
 
 let
   inherit (pkgs) lib;
 
   # Every by-name/<name>/package.nix is the attribute <name>, called with the
-  # scope and no other arguments. A package directory holds everything only it
-  # uses and refers to nothing outside itself; the by-name check enforces that.
+  # scope and no other arguments.
   byName = lib.mapAttrs (name: _: ./by-name + "/${name}/package.nix") (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./by-name)
   );
@@ -30,33 +29,25 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   let
     inherit (self) callPackage;
     # The APK package, repository, and system-install machinery. It is private:
-    # images go through mkImage, and only the repositories and their tests
-    # index packages directly.
+    # images go through mkImage.
     apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
 
     packages = lib.mapAttrs (_: file: callPackage file { }) byName;
 
-    isPublished =
-      package:
-      lib.isDerivation package
-      && lib.meta.availableOn self.platform.system package
-      && (package.meta.hydraPlatforms or null) != [ ];
-
     # Everything that is not a package: the stdenv, the functions packages
-    # call, the repository, and the JavaScript packages and applications built
-    # from this repository's own source.
+    # call, and what is built from this repository's own source.
     scope = {
-      inherit debug sourceVersion;
+      inherit debug;
       platform = callPackage ./stdenv/platform.nix { };
 
-      # The host's apk-tools, on the guest package's source, so the indexes and
-      # images built here are exactly what the guest's apk reads.
-      apk-tools-src = self.apk-tools.src;
       apk-tools-host = pkgs.apk-tools.overrideAttrs (_old: {
         version = "3.0.5";
-        src = self.apk-tools-src;
+        src = pkgs.fetchzip {
+          url = "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/apk-tools-b5a31c0d865342ad80be10d68f1bb3d3ad9b0866.tar.gz";
+          hash = "sha256-iuJFgsn4yfQYqichMVhnOHFYj+5xPZYnXaCW0ZkKbRU=";
+        };
       });
 
       # The toolchain assembly. The compilers, libc, and runtimes it combines
@@ -83,7 +74,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
       # Early platform tests boot without the guest agent so a broken SDK
       # cannot hide whether the kernel and libc reached userspace correctly.
-      vm-test = callPackage ./build-support/vm-test { inherit (self.jsPackages.lowland) machine; };
+      vm-test = callPackage ./build-support/vm-test { };
 
       # The image constructor; see build-support/image/default.nix for its
       # arguments. It resolves package dependencies by name against this
@@ -93,56 +84,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         scope = self;
       };
 
-      # The distro's APK repository: every by-name package that runs on the
-      # guest, unless its metadata opts out. Build-machine tools are not
-      # available on the guest platform (`meta.badPlatforms`); test suites,
-      # libraries the stdenv links, and sources set `meta.hydraPlatforms = [ ]`.
-      # The site publishes it with its own boot files added.
-      repository =
-        apk.mkRepository {
-          name = "repository";
-          description = "Lowland packages";
-          packages = lib.filterAttrs (_: isPublished) (lib.mapAttrs (name: _: self.${name}) byName);
-        }
-        // {
-          tests = {
-            inherit
-              (callPackage ./build-support/apk/tests {
-                inherit apk;
-                publisher = ../apps/site/scripts/publish-apk-repo.sh;
-              })
-              install
-              publish
-              store-references
-              userland
-              ;
-            image-modes = (callPackage ./build-support/image/tests { }).modes;
-            image-resolver = (callPackage ./build-support/image/tests { }).resolver;
-          };
-        };
-
-      node-workspace = callPackage ./build-support/node/workspace.nix { };
-      playwright = callPackage ./build-support/node/playwright.nix { };
-
-      # The npm namespace: packages/<name>, built from this repository's own
-      # source. Recipes here see these names first, then the scope.
-      jsPackages = lib.makeScope self.newScope (js: {
-        lowland = js.callPackage ../packages/lowland/package.nix { };
-        runner = js.callPackage ../packages/runner/package.nix { };
-        browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
-        # The fixed layout of test assets that scripts/test-assets.ts reads.
-        test-assets = js.callPackage ./build-support/node/test-assets.nix {
-          inherit (self.apps) site;
-        };
-      });
-
-      # Deployables: apps/<name>, which see the JavaScript packages too.
-      apps = lib.makeScope self.jsPackages.newScope (apps: {
-        site = apps.callPackage ../apps/site/package.nix {
-          inherit (apk) mkRepository;
-        };
-        bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
-      });
+      agent = callPackage ../packages/lowland/agent/package.nix { };
+      machine = callPackage ../packages/lowland/machine.nix { };
     };
 
     # One name means one thing: a by-name directory is never redefined here.

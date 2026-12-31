@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # The build-platform toolchain with the wasm runtimes in clang's resource
 # directory. This is what gets cc-wrapped into the scope's stdenv, and what the
 # devshell exposes for compiling wasm by hand. Its target is always wasm, so

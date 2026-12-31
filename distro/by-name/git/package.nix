@@ -1,3 +1,4 @@
+# CUTOVER: goes when Rust programs are recipes.
 {
   pkgs,
   stdenv,
@@ -5,15 +6,10 @@
     url = "mirror://kernel/software/scm/git/git-2.55.0.tar.xz";
     hash = "sha256-aTL1jVJ8xz4CMocAzzHaEepLgUO/7OXTb/Ao0GR5AVQ=";
   },
-  busybox,
   zlib,
-  curl,
-  openssl,
-  ca-certificates,
-  vm-test,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "git";
   version = "2.55.0";
   inherit src;
@@ -41,25 +37,14 @@ stdenv.mkDerivation (finalAttrs: {
   # daemonize() (used by `gc --daemonize` and git-daemon) is compiled out by
   # NO_POSIX_GOODIES below, where it now fails loudly with ENOSYS rather than
   # backgrounding -- there is no fork to background with.
-  patches = [ ./run-command-posix-spawn.patch ];
+  patches = [ ../../../packages/lowland/src/pkgs/git/patches/run-command-posix-spawn.patch ];
 
   # Do not recursively patch source shebangs: that also rewrites installed
   # commands and hook templates to Nix interpreters which cannot exist in the
   # guest. NO_PERL excludes Git's Perl programs; PERL_PATH below remains an FHS
   # path because Git substitutes it into the installed sample hooks.
 
-  # POSIX timers work on the pinned kernel, including libcurl's progress timer;
-  # the remote VM check exercises the transport without tolerating warnings.
-
-  # zlib is mandatory: git deflates every object and pack with it. curl (built
-  # against OpenSSL + zlib) provides the http/https smart transport used by
-  # git-remote-http; OpenSSL supplies its TLS. All are static and picked up
-  # through the cc-wrapper's -I/-L.
-  buildInputs = [
-    zlib
-    curl
-    openssl
-  ];
+  buildInputs = [ zlib ];
 
   enableParallelBuilding = true;
 
@@ -69,19 +54,9 @@ stdenv.mkDerivation (finalAttrs: {
 
   # CC/AR come from the wasm toolchain the stdenv exports; git's Makefile hard
   # assigns `CC = cc`, so pass CC/AR on the command line (makeFlagsArray is
-  # expanded by the build shell) to win over that assignment. CURL_LDFLAGS pins
-  # the static libcurl link line: a static libcurl cannot resolve its own TLS
-  # and compression symbols, so its private deps (OpenSSL + zlib) must be named
-  # on the link line after -lcurl. Setting CURL_LDFLAGS makes git use exactly
-  # this line rather than deriving one from curl-config, keeping the static link
-  # deterministic. It has spaces, so it must go through makeFlagsArray rather
-  # than the makeFlags list (whose entries are split on whitespace); the -L
-  # search paths for those libs come from buildInputs via the cc-wrapper.
+  # expanded by the build shell) to win over that assignment.
   preBuild = ''
-    makeFlagsArray+=(
-      "CC=$CC" "AR=$AR"
-      "CURL_LDFLAGS=-lcurl -lssl -lcrypto -lz"
-    )
+    makeFlagsArray+=("CC=$CC" "AR=$AR")
   '';
 
   # uname_S=Linux: the build host is Linux, so config.mak.uname already selects
@@ -105,18 +80,9 @@ stdenv.mkDerivation (finalAttrs: {
   # NO_REGEX: musl's regex has no REG_STARTEND, which git requires (it matches
   #   over buffers that are not NUL-terminated). Build git's bundled regex
   #   (compat/regex/), which provides it.
-  # NO_OPENSSL: disables Git's direct OpenSSL users (imap-send TLS and optional
-  #   object-store hashes). HTTPS still uses OpenSSL through libcurl, whose
-  #   private static dependencies are supplied in CURL_LDFLAGS above. Git's own
-  #   SHA-1 (sha1dc/DC_SHA1) and SHA-256 (block) backends remain the defaults.
+  # NO_CURL, NO_OPENSSL: only the tests of Rust programs use this Git, on local
+  #   repositories. The packaged Git is a recipe in packages/lowland/src/pkgs.
   # NO_{PERL,TCLTK,PYTHON,GETTEXT}: out of scope for this port.
-  # curl is enabled (NO_CURL is *not* set): git-remote-http links libcurl for
-  #   the smart http/https transport. CURL_CFLAGS/CURL_LDFLAGS are supplied
-  #   explicitly (see preBuild) so the cross build never consults a host
-  #   curl-config for link flags; CURL_CONFIG still points at the wasm curl's
-  #   config script for git's version probe. NO_EXPAT: git-http-push (the dumb
-  #   push protocol) needs expat, which we do not ship; the smart transport
-  #   used by fetch/clone/ls-remote does not, so only http-push is dropped.
   # NO_INSTALL_HARDLINKS + INSTALL_SYMLINKS: install the ~100 git-<cmd> entries
   #   in libexec/git-core as symlinks to the git binary, not hardlinks. The
   #   initramfs builder copies contents with `cp -RP`, which turns each hardlink
@@ -128,6 +94,7 @@ stdenv.mkDerivation (finalAttrs: {
     "NO_MMAP=YesPlease"
     "NO_REGEX=YesPlease"
     "NO_POSIX_GOODIES=YesPlease"
+    "NO_CURL=YesPlease"
     "NO_OPENSSL=YesPlease"
     "NO_PERL=YesPlease"
     "NO_TCLTK=YesPlease"
@@ -135,8 +102,6 @@ stdenv.mkDerivation (finalAttrs: {
     "NO_GETTEXT=YesPlease"
     "NO_EXPAT=YesPlease"
     "PERL_PATH=/usr/bin/perl"
-    "CURL_CONFIG=${curl}/bin/curl-config"
-    "CURL_CFLAGS=-I${curl}/include"
     "NO_INSTALL_HARDLINKS=YesPlease"
     "INSTALL_SYMLINKS=YesPlease"
     # config.mak.uname's Linux block sets LINK_FUZZ_PROGRAMS, which pulls the
@@ -156,32 +121,5 @@ stdenv.mkDerivation (finalAttrs: {
   installTargets = [ "install" ];
   installFlags = [ "DESTDIR=${placeholder "out"}" ];
 
-  passthru.apk.depends = [
-    "busybox"
-    "ca-certificates"
-  ];
-
-  passthru.tests =
-    let
-      check =
-        name: init:
-        vm-test.installedTest {
-          name = "git-${name}";
-          inherit init;
-          # BusyBox supplies /bin/sh for Git's installed scripts and hooks,
-          # cat (the pager), and the coreutils the test drives.
-          contents = [
-            busybox
-            ca-certificates
-            finalAttrs.finalPackage
-          ];
-        };
-    in
-    {
-      workflow = check "workflow" ./workflow-test.sh;
-      packing = check "packing" ./packing-test.sh;
-      # Serve a real repository over guest loopback and fetch it through
-      # git-remote-http/libcurl.
-      remote = check "remote" ./remote-test.sh;
-    };
-})
+  passthru.apk.depends = [ "busybox" ];
+}

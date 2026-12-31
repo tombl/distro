@@ -1,3 +1,4 @@
+# CUTOVER: goes when the last Nix job in CI does.
 {
   description = "Packages for Linux on WebAssembly";
 
@@ -30,42 +31,16 @@
               formatter = self.formatter.${system};
             }
           );
-
-      # The scope with its namespaces flattened, for the CLI and CI: the
-      # distro's packages, the JavaScript packages, and the apps, each by its
-      # own name. A name may only mean one thing.
-      flatten =
-        wasmpkgs:
-        let
-          sets = [
-            wasmpkgs
-            wasmpkgs.jsPackages
-            wasmpkgs.apps
-          ];
-          names = lib.concatMap (set: builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) set)) sets;
-          duplicates = lib.filter (name: lib.count (other: other == name) names > 1) (lib.unique names);
-        in
-        assert lib.assertMsg (
-          duplicates == [ ]
-        ) "wasmpkgs, jsPackages and apps all define ${lib.concatStringsSep ", " duplicates}";
-        lib.foldl' (flat: set: flat // set) { } sets;
     in
     {
-      # The package scope is the product. It contains non-derivation helpers
-      # such as mkImage, hence legacyPackages rather than only the flat
-      # packages output.
+      # The scope contains helpers such as mkImage, hence legacyPackages rather
+      # than only packages.
       legacyPackages = eachSystem (
         { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
+        import ./distro { inherit pkgs; }
       );
 
-      # The flattened scope's derivations. Artifacts a package owns hang off
-      # it as passthru, so `nix build .#site` builds the site and
-      # `nix build .#site.rootfs` its image.
-      packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) (flatten wasmpkgs));
+      packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) wasmpkgs);
 
       checks = eachSystem (
         {
@@ -73,9 +48,10 @@
           wasmpkgs,
           formatter,
         }:
-        import ./checks.nix { inherit lib; } (flatten wasmpkgs)
+        import ./checks.nix { inherit lib; } wasmpkgs
         // {
-          by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
+          image-modes = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).modes;
+          image-resolver = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).resolver;
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
@@ -128,37 +104,11 @@
           # The porting shell: CC, CXX, CONFIG_SITE, and CMake/Meson cross
           # files target the guest, so ad-hoc builds need no wasm flags.
           sdk = wasmpkgs.sdk.devShell;
-
-          # The deploy shell: sign the apk repository and publish the site to
-          # Cloudflare. apk-tools-host is the repo's own apk, so the signed
-          # index matches what the wasm client expects.
-          ci = pkgs.mkShellNoCC {
-            packages = [
-              pkgs.jq
-              pkgs.rclone
-              wasmpkgs.apk-tools-host
-              pkgs.wrangler
-            ];
-          };
-
         }
       );
 
       apps = eachSystem (
         { pkgs, wasmpkgs, ... }:
-        let
-          siteDeploy = pkgs.writeShellScript "site-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w deploy 2>/dev/null || true
-            rm -rf deploy
-            cp -rL ${wasmpkgs.apps.site} deploy
-            chmod -R u+w deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/site/wrangler.toml
-          '';
-        in
         {
           artifacts = {
             type = "app";
@@ -172,32 +122,11 @@
                     exit 1
                   fi
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-                  install -Dm0644 ${wasmpkgs.jsPackages.lowland.agent.initramfs} packages/lowland/agent.cpio
+                  install -Dm0644 ${wasmpkgs.agent.initramfs} packages/lowland/agent.cpio
                 '';
               }
             );
           };
-
-          runner = {
-            type = "app";
-            program = lib.getExe wasmpkgs.jsPackages.runner;
-          };
-
-          wrangler-deploy = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-deploy" ''
-              exec ${siteDeploy} deploy "$@"
-            ''}";
-          };
-
-          wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-preview" ''
-              exec ${siteDeploy} versions upload "$@"
-            ''}";
-          };
-
-          default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;
         }
       );
 

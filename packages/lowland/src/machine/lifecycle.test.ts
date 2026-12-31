@@ -1,10 +1,22 @@
-import { bootConsole, bootMachine, consoleDevice, MachinePanicError } from "./index.ts";
+import {
+  blockDevice,
+  bootConsole,
+  bootMachine,
+  consoleDevice,
+  MachinePanicError,
+} from "./index.ts";
 import type { MachinePlugin } from "./plugin.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent } from "../guest/index.ts";
-import { lifecycle_assets } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { boot_initramfs, lifecycle_rootfs } from "../../test/disks.ts";
 import { closed_input } from "../../test/helpers.ts";
+import { memory_storage } from "../../test/storage.ts";
+
+const initcpio = await read_artifact(boot_initramfs);
+const rootfs = await read_artifact(lifecycle_rootfs);
+const root = () => blockDevice(memory_storage(rootfs));
 
 function output_sink(output: { text: string }) {
   const decoder = new TextDecoder();
@@ -25,10 +37,10 @@ async function run_machine(mode: string) {
     cpus: 1,
     plugins: [
       bootConsole(output_sink(output)),
-      lifecycle_assets.root(),
+      root(),
       consoleDevice(closed_input(), output_sink(output)),
     ],
-    initcpio: lifecycle_assets.initramfs,
+    initcpio,
   });
   return { machine, output };
 }
@@ -60,8 +72,8 @@ test("a booted hook failure closes the machine before bootMachine rejects", asyn
   await assert.rejects(
     bootMachine({
       cpus: 1,
-      initcpio: lifecycle_assets.initramfs,
-      plugins: [lifecycle_assets.root(), plugin],
+      initcpio,
+      plugins: [root(), plugin],
     }),
     (error) => error === failure,
   );

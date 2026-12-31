@@ -1,0 +1,28 @@
+{
+  "name": "@lowland/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "rootfs": "lowland build ./rootfs.ts -o rootfs.erofs",
+    "dev": "pnpm rootfs && vite",
+    "build": "pnpm rootfs && vite build",
+    "repository": "lowland build --jobs 2 ./repository.ts -o repository",
+    "check": "tsc && playwright test --list",
+    "test": "node --test",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@lowland/bridge-site": "workspace:*",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "lowland": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "wrangler": "^4.177.0"
+  }
+}

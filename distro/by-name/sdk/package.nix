@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # The porting SDK: the stdenv's compiler, flags, and autoconf answers packaged
 # for builds outside Nix. Plain `$CC hello.c`, `./configure && make`, CMake, and
 # Meson produce guest binaries without the porter knowing any wasm flags, so

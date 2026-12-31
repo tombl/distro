@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # clang and wasm-ld as guest programs: the same fork and version as the build
 # toolchain, built for wasm32-unknown-linux-musl with only the WebAssembly
 # backend. The guest gets a self-contained C/C++ toolchain under /usr: the
@@ -12,8 +14,6 @@
   llvm-toolchain-unwrapped,
   llvm-runtimes,
   sysroot,
-  busybox,
-  vm-test,
 }:
 
 let
@@ -130,17 +130,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Guest compiler benchmark fixtures; see bench/README.md.
   passthru.bench = callPackage ./bench { clang = finalAttrs.finalPackage; };
-
-  passthru.tests = {
-    hello = vm-test.installedTest {
-      name = "clang-hello";
-      init = ./clang-test.sh;
-      contents = [
-        busybox
-        finalAttrs.finalPackage
-      ];
-    };
-  };
 
   meta.description = "C/C++ compiler and WebAssembly linker for the guest";
 })

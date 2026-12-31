@@ -1,3 +1,4 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
 {
   pkgs,
   lib,
