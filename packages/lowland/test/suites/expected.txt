@@ -1,0 +1,67 @@
+# Expected guest results where they differ from native Linux, grouped by cause.
+
+[speed]
+flaky bash/run-ifs-posix
+
+[pages]
+fail busybox/du: du-k-works
+fail busybox/du: du-l-works
+
+[tools]
+fail busybox/hostname: hostname-s-works
+
+[long]
+skip busybox/od: od -I (little-endian)
+skip busybox/od: od -L (little-endian)
+skip busybox/od: od -l (little-endian)
+skip git/t4205-log-pretty-formats: 117 - log --pretty with overflowing wrapping directive
+skip git/t4205-log-pretty-formats: 118 - log --pretty with overflowing padding directive
+skip git/t5000-tar-tree: 82 - set up repository with huge blob
+skip git/t5000-tar-tree: 83 - generate tar with huge size
+
+[agent]
+fail busybox/pidof: pidof -o %PPID NOP
+fail busybox/pidof: pidof -s
+
+[groups]
+skip coreutils/tests/chgrp/basic.sh
+skip coreutils/tests/chgrp/default-no-deref.sh
+skip coreutils/tests/chgrp/no-x.sh
+skip coreutils/tests/chgrp/posix-H.sh
+skip coreutils/tests/chgrp/recurse.sh
+skip coreutils/tests/cp/existing-perm-race.sh
+
+[native]
+# These four checks only apply on Windows.
+skip git/t0001-init: 48 - .git hidden
+skip git/t0001-init: 49 - bare git dir not hidden
+skip git/t0001-init: 88 - core.hidedotfiles = false
+skip git/t0001-init: 89 - redirect std handles
+pass coreutils/tests/csplit/csplit-heap.sh
+pass coreutils/tests/cut/cut-huge-range.sh
+pass coreutils/tests/dd/no-allocate.sh
+pass coreutils/tests/printf/printf-surprise.sh
+pass coreutils/tests/touch/not-owner.sh
+pass git/t3302-notes-index-expensive: 3 - notes timing with /usr/bin/time
+pass make/misc/fopen-fail
+pass tar/220 xattrs: basic functionality
+pass tar/221 xattrs: change directory with -C option
+pass tar/223 xattrs: s/open/openat/ regression
+pass tar/224 xattrs: keywords with '=' and '%'
+pass tar/225 xattrs: exclude xattrs on create
+pass tar/226 xattrs: xattrs and --skip-old-files
+pass tar/227 xattrs: xattrs and read-only files
+
+[ramfs]
+skip coreutils/tests/df/total-verify.sh
+skip coreutils/tests/ls/readdir-mountpoint-inode.sh
+skip tar/174 storing sparse file using seek method
+
+[kernel]
+skip diffutils/brief-vs-stat-zero-kernel-lies
+
+[cast]
+fail gawk/intformat
+
+[stack]
+fail grep/stack-overflow
