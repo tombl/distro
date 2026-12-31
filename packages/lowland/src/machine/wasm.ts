@@ -179,7 +179,6 @@ export interface Imports {
     terminate_machine(reason: MachineTerminationReason): void;
     boot_console_write(msg: number, len: number): void;
     boot_console_close(): void;
-    return_address(_level: number): number;
     /** Unix time in nanoseconds, monotonically advancing during this session. */
     get_now_nsec(): bigint;
     /** The host's wall clock in milliseconds, which keeps going while it sleeps. */
@@ -335,10 +334,6 @@ export function kernel_imports({
       boot_console_write(new Uint8Array(memory.buffer, address, length).slice().buffer);
     },
     boot_console_close,
-
-    return_address: (_level) => {
-      return 0;
-    },
 
     get_now_nsec: () => {
       /*
