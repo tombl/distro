@@ -577,6 +577,34 @@ jobs:
           node --test --test-concurrency=2 --test-shard=${{ matrix.shard }}/4 \
             "src/pkgs/*/tests/*.test.ts"
 
+      # Restore the last successful guest filesystem hash for each program.
+      # The kernel, agent and Node runner are outside those filesystems.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/suites
+          key: suites-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: suites-${{ matrix.shard }}-
+      - name: Run upstream tests whose inputs changed
+        working-directory: packages/lowland
+        env:
+          SUITE_SHARD: ${{ matrix.shard }}
+          SUITE_CACHE: ${{ runner.temp }}/suites
+          SUITE_RUNTIME: >-
+            ${{ hashFiles(
+              'packages/lowland/vmlinux.wasm',
+              'packages/lowland/agent.cpio',
+              'packages/lowland/src/**/*.ts',
+              '!packages/lowland/src/**/*.test.ts',
+              '!packages/lowland/src/pkgs/**',
+              '!packages/lowland/src/cli/**',
+              '!packages/lowland/src/browser/**',
+              'packages/lowland/test/pkgs/guest.ts',
+              'packages/lowland/test/suites/programs.ts',
+              'packages/lowland/test/suites/run.ts',
+              'packages/lowland/test/suites/suites.test.ts',
+              'packages/lowland/test/suites/expected.txt') }}
+        run: node --test test/suites/suites.test.ts
+
   library-tests:
     name: Library and runner tests
     needs:
