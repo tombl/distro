@@ -98,7 +98,11 @@ cgo passes them unchanged. Calls switch to g0; callbacks
 from both Go-created and C-created pthreads attach to the scheduler and may
 grow/copy Go stacks.
 
-Remaining work is unusual-ABI validation
+The distro's `cgo-abi` program (build-support/go/tests/ecosystem) covers
+pointer-bearing aggregate values, aggregate results, returned and Go-selected C
+function pointers, errno, libc allocation, callbacks, pthread teardown, C
+thread-local storage and GC. The ecosystem check also compiles and runs real
+SQLite and zlib cgo dependencies. Remaining work is unusual-ABI validation
 (notably packed/bitfield aggregates, pointer-bearing unions, and C++
 unwinding) before static cgo can be called broadly production-ready. Dynamic
 loading remains a separate and unsupported platform feature.
@@ -117,6 +121,8 @@ The integration suite covers startup, arguments and environment, files,
 networking/netpoll, timers, signals, process spawn, native threads, atomics,
 memory growth, cooperative-preemption behavior, concurrent stack growth, and
 the 64-bit offset and time64 syscall ABI.
+The distro additionally runs selected upstream `x/sys`, `x/net`, `x/crypto`,
+and application tests in a two-core installed VM.
 
 An unmodified `go test std` is not yet a valid target suite: several upstream
 Linux runtime test support files assume mmap helpers and synchronous fault
