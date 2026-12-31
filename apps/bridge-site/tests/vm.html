@@ -1,24 +1,15 @@
 <!doctype html>
 <meta charset="utf-8" />
 <title>guest bridge test</title>
-<script type="importmap">
-  {
-    "imports": {
-      "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
-      "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
-      "lowland/network": "/node_modules/lowland/dist/network/index.js"
-    }
-  }
-</script>
 <p id="status">booting…</p>
 <pre id="log"></pre>
 <script type="module">
   import { guestAgent, MountFlags } from "lowland/guest";
   import { createNetwork, guestFetchHandler } from "lowland/network";
   import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
-  import { serveGuest } from "/client.js";
+  import { serveGuest } from "../client.js";
 
-  const hubOrigin = "__HUB_ORIGIN__";
+  const hubOrigin = HUB_ORIGIN;
   globalThis.bridgeOrigin = hubOrigin;
 
   const status = document.querySelector("#status");

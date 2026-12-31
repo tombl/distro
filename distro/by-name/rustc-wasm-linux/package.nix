@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # rustc built from source against the fork LLVM, with in-tree
 # wasm32-unknown-linux-musl and wasm64-unknown-linux-musl targets. The source
 # is the nightly dist tarball for the commit the fenix pin ships, plus the

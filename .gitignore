@@ -4,5 +4,7 @@
 !.github
 node_modules
 result*
-deploy/
+dist/
+test-results/
+*.erofs
 !.oxlintrc.json

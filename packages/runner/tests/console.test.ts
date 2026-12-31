@@ -1,11 +1,11 @@
 import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { memory_storage, read_artifact } from "lowland/test";
+import { boot_initramfs, console_rootfs } from "./disks.ts";
 
-const initramfs = await testAsset("boot.cpio");
-const disk_path = await testAsset("runner-console.erofs");
+const initcpio = await read_artifact(boot_initramfs);
+const root = blockDevice(memory_storage(await read_artifact(console_rootfs)));
 
 function output_sink(output: { text: string }) {
   const decoder = new TextDecoder();
@@ -20,15 +20,6 @@ function output_sink(output: { text: string }) {
 }
 
 test("console preserves input queued before boot", { timeout: 45_000 }, async (t) => {
-  const disk = await readFile(disk_path);
-  const root = blockDevice({
-    capacity: disk.byteLength,
-    read(offset, target) {
-      const source = disk.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
   const output = { text: "" };
   const input = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -39,7 +30,7 @@ test("console preserves input queued before boot", { timeout: 45_000 }, async (t
   const machine = await bootMachine({
     cpus: 1,
     plugins: [root, consoleDevice(input, output_sink(output))],
-    initcpio: readFile(initramfs),
+    initcpio,
   });
   t.after(() => machine.close());
 

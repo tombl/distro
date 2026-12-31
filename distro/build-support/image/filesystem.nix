@@ -1,3 +1,4 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
 # mkImage's builder: installs an apk.mkSystem into a tree and encodes it as
 # the image file.
 # Private to mkImage; arguments are validated and documented there.

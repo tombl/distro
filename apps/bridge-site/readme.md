@@ -41,19 +41,17 @@ No deploy needed: `*.bridge.localhost` resolves to 127.0.0.1 natively in
 Chrome and Firefox (not Safari).
 
 ```
-pnpm artifacts && pnpm -r build   # once, from the repository root
-node server.js
+pnpm artifacts   # once, from the repository root
+pnpm dev
 ```
 
-The server prints its dynamically allocated main and bridge ports. Open the
-printed `main.bridge.localhost` URL with `/vm.html` appended and, in another
-tab, replace `hub` in the printed bridge URL with a guest port. The VM page
-boots a real guest serving busybox httpd on 8080, so replacing `hub` with
-`8080` reaches it (boot log on the VM page). Other ports bind too, but nothing
-listens on them inside the guest. The main URL without `/vm.html` is the same
-wiring with a stub echo handler, keyed on the demanded port. `pnpm test` runs
-the whole flow headlessly. The guest root image comes from
-`$LOWLAND_TEST_ASSETS`, or from building `.#test-assets` when it is unset.
+Open `http://main.bridge.localhost:PORT/vm.html` with the port that Vite prints.
+That page boots a real guest serving busybox httpd on 8080 and says where the
+bridge is: `8080` in place of `<port>` reaches it. Other ports bind too, but
+nothing listens on them inside the guest. The same URL without `vm.html` is the
+same wiring with a stub echo handler, keyed on the demanded port. `pnpm test` runs
+the whole flow headlessly. The guest root image is built from recipes the first
+time.
 
 The VM page, the hub, and the guest origins must all be **same-site** — that is
 why the recipe uses `main.bridge.localhost`, not `127.0.0.1`: browsers partition
@@ -66,15 +64,15 @@ origin reports whether a VM page is currently relaying it.
 
 ## Building and hosting
 
-`nix build .#bridge-site` produces a provider-neutral static site. CI publishes
+`public` is a provider-neutral static site. CI publishes it from
 each `main` build with `publish.sh` to the `localhost.low.land` bucket on
 tombl.net's Garage, which serves `*.localhost.low.land`. The objects carry
 their own `Content-Type` and `Cache-Control: no-cache`; the host adds the rest.
-Serve the result at both `hub.localhost.low.land` and `*.localhost.low.land`.
+Serve it at both `hub.localhost.low.land` and `*.localhost.low.land`.
 The host must:
 
 - terminate TLS for the wildcard family;
-- serve files from the derivation at every hostname in that family;
+- serve these files at every hostname in that family;
 - fall back to `index.html` for paths which are not real files; and
 - add these headers to `/_bridge/bridge.html`, `/_bridge/bridge.js`,
   `/_bridge/provider.html`, and `/_bridge/requester.html`:
@@ -101,13 +99,13 @@ The host must:
 so bridge rollouts and service-worker update checks do not retain old protocol
 code. JavaScript responses must use a JavaScript MIME type.
 
-The VM page must remain same-site with the bridge family. Copy or bundle
-`apps/bridge-site/client.js` into that page and call `serveGuest` once its
+The VM page must remain same-site with the bridge family. Import
+`@lowland/bridge-site/client` in that page and call `serveGuest` once its
 guest network attachment is ready:
 
 ```js
 import { guestFetchHandler } from "lowland/network";
-import { serveGuest } from "./bridge-client.js";
+import { serveGuest } from "@lowland/bridge-site/client";
 
 serveGuest({
   hub: "https://hub.localhost.low.land",

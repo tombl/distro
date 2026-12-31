@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
+import { assert_bytes } from "../../test/helpers.ts";
 import { attach_devices } from "../../test/virtio.ts";
 import { serveDevice, workerDevice } from "../virtio/index.ts";
 import { blockDevice, type BlockStorage } from "./block.ts";
@@ -56,7 +57,7 @@ guest_test("a disk keeps what the guest writes", async (t, fixture) => {
     const { status, stdout } = await guest.run(["sh", "-c", script]);
     assert.equal(status.success, true);
     assert.deepEqual(stdout, expected, disk);
-    assert.deepEqual(bytes.subarray(MIB), await guest.fs.readFile("/tmp/data"), disk);
+    assert_bytes(bytes.subarray(MIB), await guest.fs.readFile("/tmp/data"), disk);
     assert.ok(bytes.subarray(0, MIB).every((byte) => byte === 0));
   }
 });

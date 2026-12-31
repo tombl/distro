@@ -1,0 +1,13 @@
+# The names under /static/ have a hash of their contents, so those files never
+# change. Everything else is checked again on each visit, so that a new deploy
+# is picked up at once.
+/static/*
+  Cache-Control: public, max-age=31556952, immutable
+
+/service-worker.js
+  Cache-Control: no-cache
+
+/*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: cross-origin

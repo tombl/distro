@@ -1,3 +1,5 @@
+# CUTOVER: goes when Rust programs are recipes.
+#
 # The nixpkgs-compatible Rust platform for wasm32 Linux. Consumers use the
 # ordinary buildRustPackage interface; the Cargo wrapper supplies the target
 # and the complete exact-version crates.io overlay implicitly.

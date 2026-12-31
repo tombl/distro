@@ -1,3 +1,7 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
 export function closed_input() {
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -24,6 +28,16 @@ export function pattern_bytes(length: number) {
     result[index] = index & 0xff;
   }
   return result;
+}
+
+/** `assert.deepEqual()` needs more than 4 GB to describe a difference in 256 KiB. */
+export function assert_bytes(actual: Uint8Array, expected: Uint8Array, name = "data") {
+  if (Buffer.compare(actual, expected) === 0) return;
+  const index = expected.findIndex((byte, index) => byte !== actual[index]);
+  const start = index === -1 ? expected.byteLength : index;
+  assert.fail(
+    `${name}: ${actual.byteLength} bytes instead of ${expected.byteLength}, different from byte ${start}`,
+  );
 }
 
 export async function connect_with_retry<T>(connect: () => Promise<T>) {
@@ -61,4 +75,10 @@ export async function read_with_retransmit<T>(
     if (result !== timed_out) return result;
   }
   throw new Error("guest did not echo the datagram");
+}
+
+/** Compiles a module's text form with wasm-tools, which the tests need installed. */
+export function compile_wat(source: string | URL) {
+  const input = typeof source === "string" ? source : readFileSync(source);
+  return new Uint8Array(execFileSync("wasm-tools", ["parse"], { input }));
 }

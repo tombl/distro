@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # The complete target sysroot: musl, kernel headers, compiler-rt, and libc++.
 {
   pkgs,

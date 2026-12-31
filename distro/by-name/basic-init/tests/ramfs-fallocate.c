@@ -71,9 +71,8 @@ int main(void)
 	if (size_of(fd) != 4096)
 		test_fail("a failed FALLOC_FL_KEEP_SIZE changed the size");
 	errno = 0;
-	if (fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, 0, 16) != -1 ||
-	    errno != EOPNOTSUPP)
-		test_fail("punching a hole did not fail with EOPNOTSUPP");
+	if (fallocate(fd, FALLOC_FL_ZERO_RANGE, 0, 16) != -1 || errno != EOPNOTSUPP)
+		test_fail("FALLOC_FL_ZERO_RANGE did not fail with EOPNOTSUPP");
 	close(fd);
 
 	/* RLIMIT_FSIZE applies, as it does to a write. */

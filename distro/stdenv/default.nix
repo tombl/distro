@@ -1,3 +1,5 @@
+# CUTOVER: goes when the seeds build from recipes.
+#
 # The wasm stdenv: nixpkgs' generic stdenv with our toolchain behind its
 # cc-wrapper and wasm32-unknown-linux-musl as the host platform. This mirrors
 # what pkgs/stdenv/cross does when nixpkgs itself cross-compiles, minus the

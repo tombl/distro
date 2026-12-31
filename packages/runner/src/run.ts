@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// This package. CUTOVER: goes when `lowland run` lands.
+
 import {
   bootConsole,
   bootMachine,

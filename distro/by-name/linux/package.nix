@@ -1,3 +1,5 @@
+# CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
+#
 # The kernel is a build-platform artifact: a wasm blob and headers. The
 # JavaScript host library is packages/lowland. This derivation uses explicit tools because kbuild drives its own
 # cross setup rather than the wasm stdenv.
@@ -7,11 +9,11 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-25";
+    passthru.commitDate = "2026-12-28";
     owner = "tombl";
     repo = "linux";
-    rev = "396bee589df8613625eb292552750afa99855f76";
-    hash = "sha256-VpPk/HiSOX4+CmuvPavMdbjZ92vXUPWN3/N9k8shL4Q=";
+    rev = "e8961958801c327c70abb2e79ac3e3facf9d1f8a";
+    hash = "sha256-UEzitORSgBIRFdjVMD/w0KyJAI3RI4pFmz6WYGfu1lQ=";
   },
 }:
 
@@ -43,6 +45,19 @@ let
 
     installPhase = "runHook preInstall; runHook postInstall";
   };
+
+  # nixpkgs has 133, whose wasm-opt deletes every memory barrier of the kernel.
+  # Use pkgs.binaryen again when it is 134 or later.
+  binaryen = pkgs.binaryen.overrideAttrs {
+    version = "134.a";
+    src = pkgs.fetchFromGitHub {
+      owner = "WebAssembly";
+      repo = "binaryen";
+      rev = "version_134.a";
+      hash = "sha256-ilO9KIoYZH95rt6CZeh2CVG7MTcseTwb29MkeuHsaQs=";
+    };
+    doCheck = false; # nixpkgs patches 133's tests, and the patch fails on 134
+  };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "linux";
@@ -70,6 +85,7 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
     pkgs.bc
+    binaryen
     pkgs.bison
     pkgs.findutils
     pkgs.flex
@@ -93,8 +109,18 @@ pkgs.stdenvNoCC.mkDerivation {
     # Optional features are chosen here, not in the kernel's defconfig.
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
     # INOTIFY_USER lets programs wait for changes to files.
-    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
+    # VT is for text on a display, HID_SUPPORT for devices such as Bluetooth
+    # keyboards, and the XZ_DEC filters for programs built for other CPUs.
+    # WASM_OPT makes the image almost a fifth smaller, and can't be set in debug builds.
+    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER \
+      --disable VT --disable HID_SUPPORT \
+      --disable XZ_DEC_X86 --disable XZ_DEC_POWERPC --disable XZ_DEC_ARM \
+      --disable XZ_DEC_ARMTHUMB --disable XZ_DEC_ARM64 --disable XZ_DEC_SPARC \
+      --disable XZ_DEC_RISCV ${lib.optionalString (!debug) "--enable WASM_OPT"}
     make olddefconfig
+    ${lib.optionalString (!debug) ''
+      grep -qx CONFIG_WASM_OPT=y .config || { echo "error: .config lacks CONFIG_WASM_OPT=y" >&2; exit 1; }
+    ''}
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
@@ -109,7 +135,4 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
 
   installPhase = "runHook preInstall; runHook postInstall";
-
-  # Delivered as vmlinux.wasm by lowland/machine and the site, not as an APK.
-  meta.hydraPlatforms = [ ];
 }

@@ -1,3 +1,4 @@
+# CUTOVER: goes when the last Nix job in CI does.
 { lib }:
 
 let
