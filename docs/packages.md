@@ -84,6 +84,41 @@ bytes. The files a build writes, in `/tmp` and everywhere else, can take about
 | `pkg.output` | The package alone |
 | `pkg.dev` | Its development files and what they need |
 
+## Package a Go program
+
+`lib.go()` gives a recipe its `src`, `root`, `env` and `build`:
+
+```ts
+import modules from "./modules.json" with { type: "json" };
+
+export default pkgs.lib.pkg(() => ({
+  name: "example",
+  version: pin.version,
+  description: "Print an example",
+  license: "MIT",
+  ...pkgs.lib.go(pkgs.lib.source(pin), modules, {
+    packages: ["./cmd/example"],
+    variables: { "main.version": pin.version },
+  }),
+}));
+```
+
+`modules.json` has the hash of each module's archive. In a checkout,
+`node scripts/go-modules.ts example ./cmd/example` in `packages/lowland` writes it
+from the recipe's `source.json`. The build checks the same archives against the
+source's own `go.sum`.
+
+Builds use pure Go with `CGO_ENABLED=0`. The build applies our linux/wasm32
+port of `golang.org/x/sys` after Go checks the original module. A newer
+version than the one in [ports.ts](../packages/lowland/src/pkgs/go/ports.ts)
+needs a new port.
+
+- Calls that require an MMU, including `Mmap`, `Mprotect` and `Mlock`, fail to
+  compile.
+- A loop that calls no function keeps its processor until it ends.
+- Of the attributes in `syscall.SysProcAttr`, only those for sessions, process
+  groups and terminals work. A program can't start another as a different user.
+
 ## Find out why a build fails
 
 The error ends with the last output of the step that failed. `--verbose` also
