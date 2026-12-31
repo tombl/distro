@@ -1,0 +1,129 @@
+Lowland has no page locking or protection. Leave the five public entry
+points out so users that require them fail to build. The allocator still
+checks both canaries and must wipe the allocation before freeing it.
+
+--- a/src/libsodium/include/sodium/utils.h
++++ b/src/libsodium/include/sodium/utils.h
+@@ -101,26 +101,6 @@
+     __attribute__((nonnull));
+ 
+-SODIUM_EXPORT
+-int sodium_mlock(void *const addr, const size_t len) __attribute__((nonnull));
+-
+-SODIUM_EXPORT
+-int sodium_munlock(void *const addr, const size_t len) __attribute__((nonnull));
+-
+-/* WARNING: sodium_malloc() and sodium_allocarray() are not general-purpose
+- * allocation functions.
+- *
+- * They return a pointer to a region filled with 0xd0 bytes, immediately
+- * followed by a guard page. As a result, accessing a single byte after the
+- * requested allocation size will intentionally trigger a segmentation fault.
+- *
+- * A canary and an additional guard page placed before the beginning of the
+- * region may also kill the process if a buffer underflow is detected.
+- *
+- * The memory layout is:
+- * [unprotected region size (read only)][guard page (no access)][unprotected pages
+- * (read/write)][guard page (no access)]
+- *
+- * The layout of the unprotected pages is:
+- * [optional padding][16-bytes canary][user region]
++/* Lowland has no guard pages. sodium_free() checks canaries and wipes
++ * the allocation, but cannot lock it in memory.
+  *
+  * Important limitations:
+@@ -151,13 +131,4 @@
+ 
+ SODIUM_EXPORT
+-int sodium_mprotect_noaccess(void *ptr) __attribute__((nonnull));
+-
+-SODIUM_EXPORT
+-int sodium_mprotect_readonly(void *ptr) __attribute__((nonnull));
+-
+-SODIUM_EXPORT
+-int sodium_mprotect_readwrite(void *ptr) __attribute__((nonnull));
+-
+-SODIUM_EXPORT
+ int sodium_pad(size_t *padded_buflen_p, unsigned char *buf, size_t unpadded_buflen,
+                size_t blocksize, size_t max_buflen) __attribute__((nonnull(2)));
+--- a/src/libsodium/sodium/utils.c
++++ b/src/libsodium/sodium/utils.c
+@@ -427,4 +427,5 @@
+ }
+ 
++#ifdef HAVE_MLOCK
+ int
+ sodium_mlock(void *const addr, const size_t len)
+@@ -460,4 +461,7 @@
+ }
+ 
++#endif
++
++#ifdef HAVE_PAGE_PROTECTION
+ static int
+ _mprotect_noaccess(void *ptr, size_t size)
+@@ -501,4 +505,6 @@
+ #endif
+ }
++
++#endif
+ 
+ #ifdef HAVE_ALIGNED_MALLOC
+@@ -614,10 +620,7 @@
+     }
+     unprotected_ptr = base_ptr + page_size * 2U;
+-    _mprotect_noaccess(base_ptr + page_size, page_size);
+ # ifndef HAVE_PAGE_PROTECTION
+     memcpy(unprotected_ptr + unprotected_size, canary, sizeof canary);
+ # endif
+-    _mprotect_noaccess(unprotected_ptr + unprotected_size, page_size);
+-    (void) sodium_mlock(unprotected_ptr, unprotected_size); /* not a hard error in the context of sodium_malloc() */
+     canary_ptr =
+         unprotected_ptr + _page_round(size_with_canary) - size_with_canary;
+@@ -625,5 +628,4 @@
+     memcpy(canary_ptr, canary, sizeof canary);
+     memcpy(base_ptr, &unprotected_size, sizeof unprotected_size);
+-    _mprotect_readonly(base_ptr, page_size);
+     assert(_unprotected_ptr_from_user_ptr(user_ptr) == unprotected_ptr);
+ 
+@@ -679,5 +681,4 @@
+     memcpy(&unprotected_size, base_ptr, sizeof unprotected_size);
+     total_size = page_size + page_size + unprotected_size + page_size;
+-    _mprotect_readwrite(base_ptr, total_size);
+     if (sodium_memcmp(canary_ptr, canary, sizeof canary) != 0) {
+         _out_of_bounds();
+@@ -689,19 +690,10 @@
+     }
+ # endif
+-    (void) sodium_munlock(unprotected_ptr, unprotected_size);
++    sodium_memzero(unprotected_ptr, unprotected_size);
+     _free_aligned(base_ptr, total_size);
+ }
+ #endif /* HAVE_ALIGNED_MALLOC */
+ 
+-#ifndef HAVE_PAGE_PROTECTION
+-static int
+-_sodium_mprotect(void *ptr, int (*cb)(void *ptr, size_t size))
+-{
+-    (void) ptr;
+-    (void) cb;
+-    errno = ENOSYS;
+-    return -1;
+-}
+-#else
++#ifdef HAVE_PAGE_PROTECTION
+ static int
+ _sodium_mprotect(void *ptr, int (*cb)(void *ptr, size_t size))
+@@ -717,5 +709,4 @@
+     return cb(unprotected_ptr, unprotected_size);
+ }
+-#endif
+ 
+ int
+@@ -736,4 +727,5 @@
+     return _sodium_mprotect(ptr, _mprotect_readwrite);
+ }
++#endif
+ 
+ int

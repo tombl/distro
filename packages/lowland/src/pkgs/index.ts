@@ -26,6 +26,7 @@ export { default as jansson } from "./jansson/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as libogg } from "./libogg/recipe.ts";
+export { default as libsodium } from "./libsodium/recipe.ts";
 export { default as libvorbis } from "./libvorbis/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
