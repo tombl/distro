@@ -157,6 +157,25 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m);
 });
 
+// Chromium gives a private window, as in these tests, less room on a computer
+// with less memory. So each test sets the quota.
+for (const [name, quota, disk] of [
+  ["a disk of 1 GiB", 4096, 1024],
+  ["a smaller disk when the browser has less room", 400, 256],
+]) {
+  test(`offers ${name}`, async ({ page, baseURL }) => {
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Storage.overrideQuotaForOrigin", {
+      origin: new URL(baseURL).origin,
+      quotaSize: quota * 1024 * 1024,
+    });
+    await page.goto("/?webgl=0");
+    const input = await waitForShell(page);
+    await run(input, `awk '$4 == "vdb" { print "disk-" $3 / 1024 }' /proc/partitions`);
+    await expectOutput(page, new RegExp(`^disk-${disk}$`, "m"));
+  });
+}
+
 test("boots without a disk to install to while another tab has it", async ({ page, context }) => {
   await page.goto("/?webgl=0");
   await waitForShell(page);
