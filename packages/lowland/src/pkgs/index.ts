@@ -28,6 +28,7 @@ export { default as less } from "./less/recipe.ts";
 export { default as libogg } from "./libogg/recipe.ts";
 export { default as libsodium } from "./libsodium/recipe.ts";
 export { default as libvorbis } from "./libvorbis/recipe.ts";
+export { default as lmdb } from "./lmdb/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
