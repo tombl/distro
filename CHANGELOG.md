@@ -152,6 +152,9 @@
   a guest has a `Content-Length`.
 - Safari before 27.3 no longer crashes the page when a program grows its memory
   while its threads end.
+- Safari no longer hangs a guest or the whole page when a guest's thread sleeps
+  in the middle of its own garbage collection. On iOS 27.0, a page no longer
+  runs out of memory after a few loads.
 - Fixed images losing the modes their `files` asked for: 0600 came out 0644,
   and a setuid mode failed the build. A directory in `files` now merges into
   one that a package installed, instead of landing inside it under its store
