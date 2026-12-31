@@ -41,7 +41,7 @@ index 34bf78e..e50895e 100644
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +))]
 +use crate::os::fd::AsRawFd;
 +#[cfg(all(
@@ -75,7 +75,7 @@ index 34bf78e..e50895e 100644
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +))]
 +struct CloneChild<'a> {
 +    command: *mut Command,
@@ -97,7 +97,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ))]
 +        let mut theirs = theirs;
 +
@@ -108,7 +108,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ))]
 +        let mut output = output;
 +
@@ -130,7 +130,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ))]
 +        let pid = {
 +            const CHILD_STACK_SIZE: usize = 64 * 1024;
@@ -178,7 +178,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        )))]
          let pid = unsafe { self.do_fork()? };
  
@@ -186,7 +186,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        )))]
          if pid == 0 {
              crate::panic::always_abort();
@@ -208,7 +208,7 @@ index 34bf78e..e50895e 100644
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    ))]
 +    extern "C" fn clone_child(argument: *mut libc::c_void) -> c_int {
 +        const CLOEXEC_MSG_FOOTER: [u8; 4] = *b"NOEX";
@@ -263,7 +263,7 @@ index 34bf78e..e50895e 100644
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ),
          target_os = "watchos",
          target_os = "tvos",

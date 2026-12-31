@@ -44,11 +44,13 @@ pkgs.symlinkJoin {
     # Clang looks for its resource directory relative to its real executable.
     # Keep only the driver local so it finds the guest builtins below.
     cp --remove-destination ${llvm-toolchain-unwrapped}/bin/clang-${llvmMajorVersion} $out/bin/
-    mkdir -p $out/lib/clang/${llvmMajorVersion}/lib
+    runtimes=$out/lib/clang/${llvmMajorVersion}/lib
+    mkdir -p "$runtimes"
+    cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/. "$runtimes/"
 
-    cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/${platform.targetTriple} $out/lib/clang/${llvmMajorVersion}/lib/
-    cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/wasm32 $out/lib/clang/${llvmMajorVersion}/lib/
-    cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/wasm32-unknown $out/lib/clang/${llvmMajorVersion}/lib/
+    # Cargo build scripts can pass TARGET straight to Clang. Both triples
+    # use the same C ABI, including the compiler-rt builtins.
+    ln -s ${platform.targetTriple} "$runtimes/${platform.system.rust.rustcTargetSpec}"
 
     ln -sf ${ld} $out/bin/ld
   '';

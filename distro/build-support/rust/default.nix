@@ -11,7 +11,7 @@
 }:
 
 let
-  inherit (platform) targetTriple;
+  targetTriple = platform.system.rust.rustcTargetSpec;
 
   patchConfig = lib.concatMapStringsSep "\n" (
     {

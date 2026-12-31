@@ -1,34 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Thomas Stokes <git@tombl.dev>
 Date: Sun, 25 Oct 2026 15:38:26 +0800
-Subject: [PATCH 2/2] Add wasm32- and wasm64-unknown-linux-musl targets
+Subject: [PATCH] Add wasm32- and wasm64-lowland-linux-musl targets
 
-Tier 3 targets for the tombl/linux NOMMU kernel port: musl libc, static
-executables linked through the clang driver for the same triple, wasm
-threads over an imported shared memory. They differ from
-wasm32-wali-linux-musl in ABI (ordinary ILP32/LP64 C ABI, syscalls
-through musl rather than host imports), which the "wali" vendor now
-distinguishes.
+Use the Lowland vendor so crates can distinguish the ILP32 userspace
+from WALI without modifying the existing WALI target. LLVM and Clang
+continue to use the C toolchain's wasm*-unknown-linux-musl triples.
 ---
- compiler/rustc_target/src/spec/base/mod.rs    |  1 +
- .../rustc_target/src/spec/base/wasm_linux.rs  | 82 +++++++++++++++++++
- compiler/rustc_target/src/spec/mod.rs         |  2 +
- .../spec/targets/wasm32_unknown_linux_musl.rs | 23 ++++++
- .../spec/targets/wasm64_unknown_linux_musl.rs | 25 ++++++
- src/doc/rustc/src/SUMMARY.md                  |  1 +
- src/doc/rustc/src/platform-support.md         |  2 +
- .../wasm-unknown-linux-musl.md                | 44 ++++++++++
- 8 files changed, 180 insertions(+)
- create mode 100644 compiler/rustc_target/src/spec/base/wasm_linux.rs
- create mode 100644 compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs
- create mode 100644 compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs
- create mode 100644 src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md
+ 8 files changed, 177 insertions(+)
 
 diff --git a/compiler/rustc_target/src/spec/base/mod.rs b/compiler/rustc_target/src/spec/base/mod.rs
-index 13f364f3..84e349b7 100644
+index 13f364f..84e349b 100644
 --- a/compiler/rustc_target/src/spec/base/mod.rs
 +++ b/compiler/rustc_target/src/spec/base/mod.rs
-@@ -36,6 +36,7 @@
+@@ -36,6 +36,7 @@ pub(crate) mod uefi_msvc;
  pub(crate) mod unikraft_linux_musl;
  pub(crate) mod vxworks;
  pub(crate) mod wasm;
@@ -38,12 +23,12 @@ index 13f364f3..84e349b7 100644
  pub(crate) mod windows_msvc;
 diff --git a/compiler/rustc_target/src/spec/base/wasm_linux.rs b/compiler/rustc_target/src/spec/base/wasm_linux.rs
 new file mode 100644
-index 00000000..7b27ff33
+index 0000000..abdb26a
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/base/wasm_linux.rs
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,78 @@
 +//! wasm32 and wasm64 Linux on the tombl/linux NOMMU kernel port: musl libc,
-+//! static executables linked through the clang driver for the same triple.
++//! static executables linked through Clang for `wasm*-unknown-linux-musl`.
 +//!
 +//! Unlike WALI (`linux_wasm`), which imports Linux syscalls from the host and
 +//! uses an LP64-style ABI on wasm32, these targets use the ordinary C ABI for
@@ -59,13 +44,8 @@ index 00000000..7b27ff33
 +        LinkerFlavor::WasmLld(Cc::Yes),
 +        &[
 +            clang_target,
-+            // The kernel instantiates every process against one shared memory
-+            // and calls through the function table for signal handlers and
-+            // clone callbacks.
-+            "-Wl,--import-memory",
-+            "-Wl,--shared-memory",
++            // The Clang driver supplies the Linux memory and table defaults.
 +            max_memory,
-+            "-Wl,--export-table",
 +            // wasm-ld's default 64 KiB shadow stack is too small for ordinary
 +            // programs; match the 8 MiB Linux convention.
 +            "-Wl,-z,stack-size=8388608",
@@ -77,6 +57,7 @@ index 00000000..7b27ff33
 +
 +    TargetOptions {
 +        os: Os::Linux,
++        vendor: "lowland".into(),
 +        env: Env::Musl,
 +        families: cvs!["wasm", "unix"],
 +        is_like_wasm: true,
@@ -125,24 +106,24 @@ index 00000000..7b27ff33
 +    }
 +}
 diff --git a/compiler/rustc_target/src/spec/mod.rs b/compiler/rustc_target/src/spec/mod.rs
-index a747b0ae..8ef77335 100644
+index a747b0a..9cd0696 100644
 --- a/compiler/rustc_target/src/spec/mod.rs
 +++ b/compiler/rustc_target/src/spec/mod.rs
-@@ -1651,7 +1651,9 @@ fn $module() {
+@@ -1651,7 +1651,9 @@ supported_targets! {
      ("wasm32-wasip3", wasm32_wasip3),
      ("wasm32-wasip1-threads", wasm32_wasip1_threads),
      ("wasm32-wali-linux-musl", wasm32_wali_linux_musl),
-+    ("wasm32-unknown-linux-musl", wasm32_unknown_linux_musl),
++    ("wasm32-lowland-linux-musl", wasm32_lowland_linux_musl),
      ("wasm64-unknown-unknown", wasm64_unknown_unknown),
-+    ("wasm64-unknown-linux-musl", wasm64_unknown_linux_musl),
++    ("wasm64-lowland-linux-musl", wasm64_lowland_linux_musl),
  
      ("thumbv6m-none-eabi", thumbv6m_none_eabi),
      ("thumbv7m-none-eabi", thumbv7m_none_eabi),
-diff --git a/compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs b/compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs
+diff --git a/compiler/rustc_target/src/spec/targets/wasm32_lowland_linux_musl.rs b/compiler/rustc_target/src/spec/targets/wasm32_lowland_linux_musl.rs
 new file mode 100644
-index 00000000..2d21ac6c
+index 0000000..2d21ac6
 --- /dev/null
-+++ b/compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs
++++ b/compiler/rustc_target/src/spec/targets/wasm32_lowland_linux_musl.rs
 @@ -0,0 +1,23 @@
 +//! wasm32 Linux on the tombl/linux kernel port with musl libc. See
 +//! `base::wasm_linux`.
@@ -167,11 +148,11 @@ index 00000000..2d21ac6c
 +        ),
 +    }
 +}
-diff --git a/compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs b/compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs
+diff --git a/compiler/rustc_target/src/spec/targets/wasm64_lowland_linux_musl.rs b/compiler/rustc_target/src/spec/targets/wasm64_lowland_linux_musl.rs
 new file mode 100644
-index 00000000..b2a8024c
+index 0000000..b2a8024
 --- /dev/null
-+++ b/compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs
++++ b/compiler/rustc_target/src/spec/targets/wasm64_lowland_linux_musl.rs
 @@ -0,0 +1,25 @@
 +//! wasm64 (memory64) Linux on the tombl/linux kernel port with musl libc. See
 +//! `base::wasm_linux`.
@@ -199,37 +180,24 @@ index 00000000..b2a8024c
 +    }
 +}
 diff --git a/src/doc/rustc/src/SUMMARY.md b/src/doc/rustc/src/SUMMARY.md
-index 3abeea4e..e422fc93 100644
+index 3abeea4..5d70027 100644
 --- a/src/doc/rustc/src/SUMMARY.md
 +++ b/src/doc/rustc/src/SUMMARY.md
 @@ -145,6 +145,7 @@
      - [wasm32-wasip2](platform-support/wasm32-wasip2.md)
      - [wasm32-wasip3](platform-support/wasm32-wasip3.md)
      - [wasm32-wali-linux-musl](platform-support/wasm32-wali-linux.md)
-+    - [wasm\*-unknown-linux-musl](platform-support/wasm-unknown-linux-musl.md)
++    - [wasm\*-lowland-linux-musl](platform-support/wasm-lowland-linux-musl.md)
      - [wasm32-unknown-emscripten](platform-support/wasm32-unknown-emscripten.md)
      - [wasm32-unknown-unknown](platform-support/wasm32-unknown-unknown.md)
      - [wasm32v1-none](platform-support/wasm32v1-none.md)
-diff --git a/src/doc/rustc/src/platform-support.md b/src/doc/rustc/src/platform-support.md
-index ce4d55c2..046f2a35 100644
---- a/src/doc/rustc/src/platform-support.md
-+++ b/src/doc/rustc/src/platform-support.md
-@@ -444,6 +444,8 @@ target | std | host | notes
- [`thumbv8m.main-nuttx-eabihf`](platform-support/nuttx.md) | ✓ |  | ARMv8M Mainline with NuttX, hardfloat
- [`wasm64-unknown-unknown`](platform-support/wasm64-unknown-unknown.md) | ? |  | WebAssembly
- [`wasm32-wali-linux-musl`](platform-support/wasm32-wali-linux.md) | ? |  | WebAssembly with [WALI](https://github.com/arjunr2/WALI)
-+[`wasm32-unknown-linux-musl`](platform-support/wasm-unknown-linux-musl.md) | ✓ |  | WebAssembly Linux (tombl/linux) with musl
-+[`wasm64-unknown-linux-musl`](platform-support/wasm-unknown-linux-musl.md) | ✓ |  | WebAssembly 64-bit Linux (tombl/linux) with musl
- [`wasm32-wasip3`](platform-support/wasm32-wasip3.md) | ✓ |  | WebAssembly with WASIp3
- [`x86_64-apple-tvos`](platform-support/apple-tvos.md) | ✓ |  | x86 64-bit tvOS
- [`x86_64-apple-watchos-sim`](platform-support/apple-watchos.md) | ✓ |  | x86 64-bit Apple WatchOS simulator
-diff --git a/src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md b/src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md
+diff --git a/src/doc/rustc/src/platform-support/wasm-lowland-linux-musl.md b/src/doc/rustc/src/platform-support/wasm-lowland-linux-musl.md
 new file mode 100644
-index 00000000..e5ad63cf
+index 0000000..d243f5b
 --- /dev/null
-+++ b/src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md
-@@ -0,0 +1,44 @@
-+# `wasm32-unknown-linux-musl` and `wasm64-unknown-linux-musl`
++++ b/src/doc/rustc/src/platform-support/wasm-lowland-linux-musl.md
+@@ -0,0 +1,45 @@
++# `wasm32-lowland-linux-musl` and `wasm64-lowland-linux-musl`
 +
 +**Tier: 3**
 +
@@ -240,13 +208,13 @@ index 00000000..e5ad63cf
 +rather than importing syscalls from the host as
 +[WALI](wasm32-wali-linux.md) does.
 +
-+`wasm32-unknown-linux-musl` is ILP32 (`c_long` is 32 bits). `wasm64` uses
-+memory64 and is LP64.
++`wasm32-lowland-linux-musl` is ILP32 (`c_long` is 32 bits). Use
++`cfg(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland"))`
++to distinguish it from WALI. The `wasm64` target uses memory64 and is LP64.
 +
 +## Target maintainers
 +
-+None upstream; maintained in the [tombl/rust](https://github.com/tombl/rust)
-+fork.
++These targets are maintained in [Lowland](https://github.com/tombl/distro).
 +
 +## Requirements
 +
@@ -259,17 +227,31 @@ index 00000000..e5ad63cf
 +
 +## Building the target
 +
-+Linking goes through a clang for the same triple with a musl sysroot, from
-+the tombl/llvm-project fork. The standard library is not shipped; build it
-+with `-Zbuild-std` or `x.py` with a C toolchain for the target configured.
++The vendor identifies Lowland in Rust. LLVM and the Clang linker driver use
++`wasm32-unknown-linux-musl` or `wasm64-unknown-linux-musl` with a musl sysroot.
++The Lowland SDK includes the wasm32 standard library. To build it from source,
++use `-Zbuild-std` or `x.py` with the corresponding C toolchain configured.
 +
 +## Building Rust programs
 +
 +```sh
-+cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-linux-musl
++cargo build --target wasm32-lowland-linux-musl
 +```
 +
 +## Testing
 +
 +There is no test runner in this repository; the
 +[distro](https://github.com/tombl/distro) runs smoke tests in the kernel.
+diff --git a/src/doc/rustc/src/platform-support.md b/src/doc/rustc/src/platform-support.md
+index ce4d55c..944841b 100644
+--- a/src/doc/rustc/src/platform-support.md
++++ b/src/doc/rustc/src/platform-support.md
+@@ -444,6 +444,8 @@ target | std | host | notes
+ [`thumbv8m.main-nuttx-eabihf`](platform-support/nuttx.md) | ✓ |  | ARMv8M Mainline with NuttX, hardfloat
+ [`wasm64-unknown-unknown`](platform-support/wasm64-unknown-unknown.md) | ? |  | WebAssembly
+ [`wasm32-wali-linux-musl`](platform-support/wasm32-wali-linux.md) | ? |  | WebAssembly with [WALI](https://github.com/arjunr2/WALI)
++[`wasm32-lowland-linux-musl`](platform-support/wasm-lowland-linux-musl.md) | ✓ |  | WebAssembly Linux (tombl/linux) with musl
++[`wasm64-lowland-linux-musl`](platform-support/wasm-lowland-linux-musl.md) | ✓ |  | WebAssembly 64-bit Linux (tombl/linux) with musl
+ [`wasm32-wasip3`](platform-support/wasm32-wasip3.md) | ✓ |  | WebAssembly with WASIp3
+ [`x86_64-apple-tvos`](platform-support/apple-tvos.md) | ✓ |  | x86 64-bit tvOS
+ [`x86_64-apple-watchos-sim`](platform-support/apple-watchos.md) | ✓ |  | x86 64-bit Apple WatchOS simulator

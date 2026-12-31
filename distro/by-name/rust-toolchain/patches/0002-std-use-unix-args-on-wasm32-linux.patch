@@ -1,0 +1,15 @@
+--- a/library/std/src/sys/args/mod.rs
++++ b/library/std/src/sys/args/mod.rs
+@@ -16,6 +16,12 @@
+ cfg_select! {
+     any(
+         all(target_family = "unix", not(any(all(target_family = "wasm", target_os = "linux"), target_os = "espidf", target_os = "vita"))),
++        all(
++            target_arch = "wasm32",
++            target_os = "linux",
++            target_env = "musl",
++            target_vendor = "lowland",
++        ),
+         target_os = "hermit",
+     ) => {
+         mod unix;

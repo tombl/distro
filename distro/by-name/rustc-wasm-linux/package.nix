@@ -1,5 +1,5 @@
 # rustc built from source against the fork LLVM, with in-tree
-# wasm32-unknown-linux-musl and wasm64-unknown-linux-musl targets. The source
+# wasm32-lowland-linux-musl and wasm64-lowland-linux-musl targets. The source
 # is the nightly dist tarball for the commit the fenix pin ships, plus the
 # compiler patches in patches/, which apply to that tarball.
 #
@@ -50,8 +50,7 @@ let
   };
 
   patches = [
-    ./patches/0001-Give-wasm32-wali-linux-musl-the-wali-vendor.patch
-    ./patches/0002-Add-wasm32-and-wasm64-unknown-linux-musl-targets.patch
+    ./patches/0001-Add-wasm32-and-wasm64-lowland-linux-musl-targets.patch
   ];
 
   config = (pkgs.formats.toml { }).generate "bootstrap.toml" {
