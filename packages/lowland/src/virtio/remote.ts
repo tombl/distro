@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { assert } from "../assert.ts";
+import { memory_buffer } from "../memory.ts";
 import { type Endpoint, platform } from "../platform.ts";
 import {
   claim_transport,
@@ -257,7 +258,11 @@ function connect_remote_device(
       endpoint.postMessage({ type: "features", features } satisfies DeviceMessage);
     },
     setup(config_irq, config_address, config_length) {
-      config_target = new Uint8Array(context.memory.buffer, config_address, config_length);
+      config_target = new Uint8Array(
+        memory_buffer(context.memory, config_address + config_length),
+        config_address,
+        config_length,
+      );
       config_target.set(transport.config);
       endpoint.postMessage({ type: "setup", config_irq, config_length } satisfies DeviceMessage);
     },

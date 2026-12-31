@@ -2,6 +2,7 @@
 
 import { platform } from "../platform.ts";
 import { assert } from "../assert.ts";
+import { memory_buffer } from "../memory.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,
@@ -180,7 +181,7 @@ function user_imports({
   // generic_perform_write() rely on a short copy to make progress.
   function user_extent(address: number, length: number): number {
     assert(context);
-    const size = context.memory.buffer.byteLength;
+    const size = memory_buffer(context.memory, address + length).byteLength;
     return address < size ? Math.min(length, size - address) : 0;
   }
 
@@ -190,7 +191,8 @@ function user_imports({
     if (!context) return null;
     const View = size === 1 ? Uint8Array : size === 2 ? Uint16Array : Uint32Array;
     try {
-      return new View(context.memory.buffer, uaddr >>> 0, 1);
+      const address = uaddr >>> 0;
+      return new View(memory_buffer(context.memory, address + size), address, 1);
     } catch {
       return null; // misaligned, or outside the memory
     }
@@ -291,7 +293,7 @@ function user_imports({
         const source = buf >>> 0;
         const destination = offset >>> 0;
         const length = size >>> 0;
-        const kernel_buffer = kernel_memory.buffer;
+        const kernel_buffer = memory_buffer(kernel_memory, source + length);
         if (
           !pending.bytes ||
           source > kernel_buffer.byteLength - length ||
@@ -513,7 +515,11 @@ function user_imports({
       get(value, from, size) {
         const user = user_value(from, size);
         if (!user) return -14; // bad address
-        new Uint32Array(kernel_memory.buffer, value >>> 0, 1)[0] = Atomics.load(user, 0);
+        const address = value >>> 0;
+        new Uint32Array(memory_buffer(kernel_memory, address + 4), address, 1)[0] = Atomics.load(
+          user,
+          0,
+        );
         return 0;
       },
       futex_atomic_op(oldval, uaddr, op, oparg) {
@@ -605,7 +611,8 @@ function report_spawn(
   status: number,
   instance?: Instance,
 ) {
-  const words = new Int32Array(memory.buffer, wait >>> 0, 2);
+  const address = wait >>> 0;
+  const words = new Int32Array(memory_buffer(memory, address + 8), address, 2);
   const irq = words[1]!;
   Atomics.store(words, 0, status);
   if (instance) instance.exports.trigger_irq(irq);

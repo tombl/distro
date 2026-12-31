@@ -2,6 +2,7 @@
 
 import { Struct, U16LE, U32LE, U64LE } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
+import { memory_buffer } from "../memory.ts";
 
 export const TransportFeatures = {
   VERSION_1: 1n << 32n,
@@ -56,13 +57,16 @@ export interface VirtqueueChain extends Iterable<VirtqueueBuffer> {
 /** The chains the guest has made available. Iterating takes them. */
 export interface Virtqueue extends Iterable<VirtqueueChain> {}
 
+const descriptor_at = (memory: WebAssembly.Memory, address: number) =>
+  VirtqDescriptor.get(new DataView(memory_buffer(memory, address + VirtqDescriptor.size)), address);
+
 // The flags make a descriptor visible to the other side, so they are written
 // with a release store after the rest of it and read with an acquire load
 // before the rest of it. Descriptors are 16-byte aligned, so the flags are a
 // naturally aligned 16-bit word.
 const FLAGS_OFFSET = 14;
 const flags_index = (memory: WebAssembly.Memory, descriptor_address: number) => {
-  const flags = new Uint16Array(memory.buffer);
+  const flags = new Uint16Array(memory_buffer(memory, descriptor_address + VirtqDescriptor.size));
   return [flags, (descriptor_address + FLAGS_OFFSET) >>> 1] as const;
 };
 
@@ -77,10 +81,7 @@ export function publish_virtqueue_completion(
   memory: WebAssembly.Memory,
   completion: VirtqueueCompletion,
 ) {
-  const descriptor = VirtqDescriptor.get(
-    new DataView(memory.buffer),
-    completion.descriptor_address,
-  );
+  const descriptor = descriptor_at(memory, completion.descriptor_address);
   descriptor.id = completion.id;
   descriptor.len = completion.written;
   Atomics.store(...flags_index(memory, completion.descriptor_address), completion.flags);
@@ -119,10 +120,7 @@ export class PackedVirtqueue implements Virtqueue {
   }
 
   #descriptor(index: number) {
-    const desc = VirtqDescriptor.get(
-      new DataView(this.#memory.buffer),
-      this.#desc_addr + VirtqDescriptor.size * index,
-    );
+    const desc = descriptor_at(this.#memory, this.#desc_addr + VirtqDescriptor.size * index);
     return {
       addr: desc.addr,
       len: desc.len,
@@ -134,10 +132,7 @@ export class PackedVirtqueue implements Virtqueue {
   #indirect_descriptors(address: number, count: number) {
     const descriptors: Descriptor[] = [];
     for (let i = 0; i < count; i++) {
-      const desc = VirtqDescriptor.get(
-        new DataView(this.#memory.buffer),
-        address + VirtqDescriptor.size * i,
-      );
+      const desc = descriptor_at(this.#memory, address + VirtqDescriptor.size * i);
       descriptors.push({
         addr: desc.addr,
         len: desc.len,
@@ -176,7 +171,11 @@ export class PackedVirtqueue implements Virtqueue {
     }
 
     const buffers = chain_desc.map(({ addr, len, flags }): VirtqueueBuffer => ({
-      array: new Uint8Array(this.#memory.buffer as unknown as SharedArrayBuffer, Number(addr), len),
+      array: new Uint8Array(
+        memory_buffer(this.#memory, Number(addr) + len) as unknown as SharedArrayBuffer,
+        Number(addr),
+        len,
+      ),
       writable: (flags & DescriptorFlags.WRITE) !== 0,
     }));
     const chain: VirtqueueChain = {
@@ -215,8 +214,8 @@ export class PackedVirtqueue implements Virtqueue {
   #release(id: number, skip: number, written: number) {
     if (!this.#valid || !this.#is_current()) return;
 
-    const desc = VirtqDescriptor.get(
-      new DataView(this.#memory.buffer),
+    const desc = descriptor_at(
+      this.#memory,
       this.#desc_addr + VirtqDescriptor.size * this.#used_idx,
     );
     const avail = (desc.flags & DescriptorFlags.AVAIL) !== 0;

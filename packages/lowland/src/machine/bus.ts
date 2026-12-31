@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { DeviceTreeNode } from "./devicetree.ts";
+import { memory_buffer } from "../memory.ts";
 import type { Imports } from "./wasm.ts";
 import { claim_transport, type VirtioDevice, type VirtioTransport } from "../virtio/index.ts";
 
@@ -71,7 +72,8 @@ export class VirtioBus {
           .catch(on_error)
           .finally(() => {
             if (!done) return;
-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
+            const address = done >>> 0;
+            const word = new Int32Array(memory_buffer(memory, address + 4), address, 1);
             Atomics.store(word, 0, 1);
             Atomics.notify(word, 0);
           });
