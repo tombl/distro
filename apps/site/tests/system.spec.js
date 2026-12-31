@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
@@ -51,19 +54,42 @@ async function waitForGuest(page) {
   return input;
 }
 
-test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
+test("boots and formats a blank persistent disk into the canonical system", async ({
+  page,
+}, testInfo) => {
   test.setTimeout(300_000);
   let rootfsRequests = 0;
   page.on("pageerror", (error) => console.log(`browser error: ${error.stack ?? error}`));
   page.on("request", (request) => {
     if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) rootfsRequests++;
   });
-  // Install the packages built with this site, not the published ones.
+  // Install the packages built with this site, not the published ones. Their
+  // index is signed like that one, by a key that only this system trusts.
+  const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+  const index = testInfo.outputPath("Packages.adb");
+  copyFileSync(file("repository/wasm32/Packages.adb"), index);
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  const signed = spawnSync(process.execPath, [file("sign.ts"), index], {
+    env: { ...process.env, APK_SIGNING_KEY: Buffer.from(privateKey).toString("base64") },
+    encoding: "utf8",
+  });
+  expect(signed.status, signed.stderr).toBe(0);
+  const install = async (input) => {
+    const key = Buffer.from(publicKey).toString("base64");
+    await run(input, `echo ${key} | base64 -d > /etc/apk/keys/test.rsa.pub`);
+    await run(input, "install-lowland || printf 'install-%s\\n' failed");
+  };
   let refused = "/lowland-boot-";
   await page.context().route("https://assets.low.land/apk/**", (route) => {
     const { pathname } = new URL(route.request().url());
     if (refused && pathname.includes(refused)) return route.fulfill({ status: 404 });
-    const path = fileURLToPath(new URL(`../repository${pathname.slice(4)}`, import.meta.url));
+    const path = pathname.endsWith("/Packages.adb")
+      ? index
+      : file(`repository${pathname.slice(4)}`);
     return route.fulfill({ path, headers: { "Access-Control-Allow-Origin": "*" } });
   });
 
@@ -89,13 +115,13 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await expectOutput(page, /^install-disk-blank$/m);
 
   // An installation that failed can be run again, even after a reload.
-  await run(input, "install-lowland || printf 'install-%s\\n' failed");
+  await install(input);
   await expectOutput(page, /^install-failed$/m, { timeout: 120_000 });
   refused = undefined;
   await page.reload();
   const secondInput = await waitForGuest(page);
   await expectOutput(page, /Run install-lowland to install this machine locally\./);
-  await run(secondInput, "install-lowland");
+  await install(secondInput);
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
   const liveRootfsRequests = rootfsRequests;
@@ -115,7 +141,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await run(
     installedInput,
-    "printf user-customized > /boot/index.html; apk --allow-untrusted fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
+    "printf user-customized > /boot/index.html; apk fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
   expect(rootfsRequests).toBe(liveRootfsRequests);

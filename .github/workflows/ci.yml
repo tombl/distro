@@ -676,6 +676,7 @@ jobs:
     name: Site tests
     needs:
       - bootstrap
+      - plan-packages
       - site
     if: "!cancelled() && needs.site.result == 'success'"
     runs-on: ubuntu-24.04
@@ -689,7 +690,8 @@ jobs:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/packages
         with:
-          main: ""
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
       - uses: actions/download-artifact@v4
         with:
           name: site
