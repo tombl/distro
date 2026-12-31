@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
-import { collect, connect_with_retry, pattern_bytes } from "../../test/helpers.ts";
+import { assert_bytes, collect, connect_with_retry, pattern_bytes } from "../../test/helpers.ts";
 import { lossy_network, type Fate, type Segment } from "../../test/lossy.ts";
 
 const decoder = new TextDecoder();
@@ -84,7 +84,7 @@ guest_test(
       let segments = 0;
       fate = () => (++segments % 10 === 0 ? "lost" : undefined);
       const data = pattern_bytes(64 * 1024);
-      assert.deepEqual(await echo(data), data);
+      assert_bytes(await echo(data), data);
     });
 
     await t.test("one of many segments on their way is lost", async () => {
@@ -104,7 +104,7 @@ guest_test(
           lost++;
           return "lost";
         };
-        assert.deepEqual(await echo(data), data);
+        assert_bytes(await echo(data), data);
         // The headers take 40 bytes.
         assert.deepEqual(largest, { to_guest: mtu - 40, to_host: mtu - 40 });
         assert.equal(lost, 1);
@@ -136,7 +136,7 @@ guest_test(
       await guest.exec(["/tmp/network-test", "listen", "tcp", "91", String(length)]);
       const from_guest = await connect_with_retry(() => guest.network.connect({ port: 91 }));
       await lose_news(true);
-      assert.deepEqual(await collect(from_guest.readable), pattern_bytes(length));
+      assert_bytes(await collect(from_guest.readable), pattern_bytes(length));
       from_guest.close();
 
       await run(guest, "echo 4096 8192 8192 > /proc/sys/net/ipv4/tcp_rmem");

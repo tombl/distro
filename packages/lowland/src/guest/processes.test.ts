@@ -7,7 +7,7 @@ import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
 import abi_unknown_import from "../../test/fixtures/abi-unknown-import.wat.ts";
 import abi from "../../test/fixtures/abi.wat.ts";
 import { boot_system, guest_test } from "../../test/guest.ts";
-import { collect, pattern_bytes } from "../../test/helpers.ts";
+import { assert_bytes, collect, pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("processes", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -49,7 +49,7 @@ guest_test("processes", async (t, fixture) => {
         }),
       );
       for (const [index, { output, error, status }] of collected.entries()) {
-        assert.deepEqual(await output, large.subarray(index * 32 * 1024, (index + 1) * 32 * 1024));
+        assert_bytes(await output, large.subarray(index * 32 * 1024, (index + 1) * 32 * 1024));
         assert.equal((await error).byteLength, 0);
         assert.deepEqual(await status, { success: true, code: 0, signal: null });
       }
