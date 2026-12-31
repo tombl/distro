@@ -114,6 +114,34 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
 
+  // An upgrade deletes the files of the build that is still running, and by
+  // then the site has a newer build too. Programs must keep starting, or
+  // whatever is not on the disk yet is lost.
+  await page
+    .context()
+    .route("**/static/**", (route) =>
+      route.request().serviceWorker() ? route.fulfill({ status: 404 }) : route.fallback(),
+    );
+  await run(installedInput, "echo unsaved > /root/unsaved");
+  await run(
+    installedInput,
+    "mv /boot/index.html.apk-new /boot/index.html && mkdir /tmp/next && cp -r /boot /tmp/next && cd /tmp/next/boot && old=$(ls static) && mv static/$old static/next && sed -i s/$old/next/g index.html && cd && apk mkpkg -I name:lowland-boot -I version:1 -F /tmp/next -o /tmp/next.apk && apk --allow-untrusted add /tmp/next.apk && printf 'upgraded-%s\\n' ok",
+  );
+  await expectOutput(page, /^upgraded-ok$/m, { timeout: 60_000 });
+
+  // The browser may stop the service worker whenever it is idle.
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("ServiceWorker.enable");
+  await devtools.send("ServiceWorker.stopAllWorkers");
+  await run(installedInput, "sync && ls /boot/static && printf 'synced-%s\\n' ok");
+  await expectOutput(page, /ok\nnext\nsynced-ok$/m);
+
+  await page.reload();
+  const upgradedInput = await waitForGuest(page);
+  expect(await page.locator("script[type=importmap]").textContent()).toContain("/static/next/");
+  await run(upgradedInput, "cat /root/unsaved");
+  await expectOutput(page, /^unsaved$/m);
+
   expect(rootfsRequests).toHaveLength(liveRootfsRequests);
   expect(rootfsRequests.some((headers) => headers.range?.startsWith("bytes="))).toBe(true);
 });
