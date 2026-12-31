@@ -14,11 +14,11 @@
 
 let
   # Installed tests boot through a tiny BusyBox initramfs that mounts the
-  # first disk as the root. The cpio constructor exists only for it.
+  # first disk as the root.
   mkInitramfs = import ./initramfs.nix { inherit lib pkgs; };
   bootInitramfs = import ./boot-initramfs.nix { inherit busybox mkInitramfs; };
 
-  runnerBase = pkgs.runCommand "vm-test-runner" { } ''
+  runner = pkgs.runCommand "vm-test-runner" { } ''
     mkdir $out
     cp ${./protocol.js} $out/protocol.js
     cp ${./run-test.js} $out/run-test.js
@@ -43,8 +43,8 @@ let
     '';
   };
 
-  runner = runnerBase // {
-    tests.protocol =
+  tests = {
+    vm-test-runner-check-protocol =
       pkgs.runCommand "vm-test-protocol-check"
         {
           nativeBuildInputs = [ pkgs.nodejs_26 ];
@@ -59,7 +59,7 @@ let
 
     # Boots one machine per outcome and checks that run-test.js tells them
     # apart by its exit status (see EXIT_STATUS in protocol.js).
-    tests.outcomes =
+    vm-test-runner-check-outcomes =
       let
         cases = {
           pass = {
@@ -96,12 +96,11 @@ let
               ${case.script}
             '';
             contents = [ busybox ];
-            format = "ext4";
           };
       in
       pkgs.runCommand "vm-test-outcomes-check"
         {
-          nativeBuildInputs = [ pkgs.nodejs ];
+          nativeBuildInputs = [ pkgs.nodejs_26 ];
           passthru.ci.heavy = true;
         }
         ''
@@ -110,7 +109,7 @@ let
               cp ${disk name case} ${name}.img
               chmod u+w ${name}.img
               set +e
-              node ${runnerBase}/run-test.js --timeout 20 \
+              node ${runner}/run-test.js --timeout 20 \
                 ${machine}/dist/machine/index.js ${bootInitramfs} ${name}.img >${name}.log 2>&1
               status=$?
               set -e
@@ -127,24 +126,19 @@ let
         '';
   };
 
-  # Low-level boot runner. It is deliberately private: callers construct an
-  # APK-installed root with installedTest/installedDisk instead of supplying
-  # an ad-hoc userspace image.
   bootInstalledSystem =
     {
       name,
       initramfs,
-      disk ? null,
       disks ? [ ],
       cpus ? 1,
       heavy ? false,
     }:
     let
-      allDisks = lib.optional (disk != null) disk ++ disks;
       diskCopies = lib.imap0 (index: source: {
         inherit index source;
         name = "disk-${toString index}.img";
-      }) allDisks;
+      }) disks;
     in
     pkgs.runCommand "vm-test-${name}"
       {
@@ -179,29 +173,32 @@ let
 
   # An mkImage root whose /init is the test program. The setup helper lets
   # init scripts recreate /dev/fd, which devtmpfs does not provide.
-  installedDisk =
+  testDisk =
     {
       name,
       init,
       contents ? [ ],
       files ? { },
-      format ? "erofs",
     }:
     let
       fixtureName = lib.replaceStrings [ "_" ] [ "-" ] name;
     in
-    assert lib.assertMsg (contents != [ ]) "installedDisk requires at least one package";
-    assert lib.assertMsg (!(files ? "/init")) "installedDisk files cannot define /init; use init";
+    assert lib.assertMsg (contents != [ ]) "testDisk requires at least one package";
+    assert lib.assertMsg (!(files ? "/init")) "testDisk files cannot define /init; use init";
     assert lib.assertMsg (
       !(files ? "/vm-test-setup-dev-fd")
-    ) "installedDisk files cannot override /vm-test-setup-dev-fd";
+    ) "testDisk files cannot override /vm-test-setup-dev-fd";
+    assert lib.assertMsg (!(files ? "/vm-test-init")) "testDisk files cannot override /vm-test-init";
     mkImage {
       name = "${fixtureName}-system";
       packages = contents;
-      inherit format;
       files = files // {
         "/init" = {
           source = init;
+          mode = "0755";
+        };
+        "/vm-test-init" = {
+          source = "${testInit}/bin/vm-test-init";
           mode = "0755";
         };
         "/vm-test-setup-dev-fd" = {
@@ -210,28 +207,6 @@ let
         };
       };
     };
-
-  # An installedDisk whose /init is the test. The boot initramfs starts
-  # test-init (at /vm-test-init) as PID 1 instead, which runs /init as its
-  # child and reports its exit status to the host. run-test.js and the browser
-  # tests decide a test by that status.
-  testDisk =
-    {
-      files ? { },
-      ...
-    }@args:
-    assert lib.assertMsg (!(files ? "/vm-test-init")) "testDisk files cannot override /vm-test-init";
-    installedDisk (
-      args
-      // {
-        files = files // {
-          "/vm-test-init" = {
-            source = "${testInit}/bin/vm-test-init";
-            mode = "0755";
-          };
-        };
-      }
-    );
 
   installedTest =
     {
@@ -244,33 +219,30 @@ let
       # aggregate builder can otherwise start enough guests concurrently to
       # starve unrelated tests and produce misleading failures.
       heavy ? true,
+      initramfs ? false,
       disks ? [ ],
     }:
     let
-      fixtureName = lib.replaceStrings [ "_" ] [ "-" ] name;
       rootDisk = testDisk {
-        name = "${fixtureName}-test";
+        name = "${name}-test";
         inherit contents files init;
-        # Package checks are disposable machines and commonly exercise writes
-        # to /etc, /root, and /var. Keep production image policy separate from
-        # this mutable test fixture.
-        format = "ext4";
       };
     in
     bootInstalledSystem {
       inherit cpus heavy name;
-      disks = [ rootDisk ] ++ disks;
-      initramfs = bootInitramfs;
+      disks = if initramfs then [ ] else [ rootDisk ] ++ disks;
+      initramfs =
+        if initramfs then
+          mkInitramfs {
+            inherit name init contents;
+            files = files // {
+              "/vm-test-init" = "${testInit}/bin/vm-test-init";
+            };
+          }
+        else
+          bootInitramfs;
     };
 in
 {
-  inherit
-    bootInitramfs
-    installedDisk
-    installedTest
-    runner
-    testDisk
-    testInit
-    ;
-  recurseForDerivations = true;
+  inherit installedTest tests;
 }

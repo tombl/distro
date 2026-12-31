@@ -258,12 +258,9 @@ let
 
   sources = libcSources // baseSources // matrixSources;
 in
-# Crate sources for rustPlatform, so never published.
-lib.addMetaAttrs { hydraPlatforms = [ ]; } (
-  pkgs.linkFarm "rust-crate-patches" (
-    lib.mapAttrsToList (name: path: { inherit name path; }) (
-      lib.mapAttrs (_: entry: entry.path) sources
-    )
+pkgs.linkFarm "rust-crate-patches" (
+  lib.mapAttrsToList (name: path: { inherit name path; }) (
+    lib.mapAttrs (_: entry: entry.path) sources
   )
 )
 // {

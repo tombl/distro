@@ -27,8 +27,6 @@ let
       ];
     };
     cargoLock.lockFile = ./Cargo.lock;
-    # The Rust toolchain's canary, not a program for users.
-    meta.hydraPlatforms = [ ];
 
     passthru.tests.threads = vm-test.installedTest {
       name = "rust-smoke-threads";

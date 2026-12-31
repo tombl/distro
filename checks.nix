@@ -27,10 +27,6 @@ let
       [ ]
     else if lib.isDerivation value then
       collectChecks path [ ] (value.tests or { })
-    else if builtins.isAttrs value && (value.recurseForDerivations or false) then
-      lib.concatMap (name: collectPackage (path ++ [ name ]) value.${name}) (
-        builtins.attrNames (removeAttrs value [ "recurseForDerivations" ])
-      )
     else
       [ ];
 in

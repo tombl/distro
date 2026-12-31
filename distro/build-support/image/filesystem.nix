@@ -1,30 +1,15 @@
 # CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
 # mkImage's builder: installs an apk.mkSystem into a tree and encodes it as
 # the image file.
-# Private to mkImage; arguments are validated and documented there.
 {
   pkgs,
-  lib,
 }:
 
 {
   name,
   system,
-  format,
-  label,
-  size,
-  passthru ? { },
 }:
 
-assert lib.assertMsg (builtins.elem format [
-  "erofs"
-  "ext4"
-]) "mkImage format must be erofs or ext4, got ${format}";
-assert lib.assertMsg (
-  builtins.isString label
-  && builtins.stringLength label <= 15
-  && builtins.match "[A-Za-z0-9._-]+" label != null
-) "mkImage label must contain 1 to 15 ASCII letters, digits, dots, underscores, or hyphens";
 let
   # One fakeroot session spans install and encode, so the encoder reads the
   # modes and ownership apk and `files` set rather than ones normalised by a
@@ -41,31 +26,17 @@ let
     chmod 01777 root/tmp
 
     chown -R 0:0 root
-    ${
-      if format == "ext4" then
-        ''
-          truncate -s ${lib.escapeShellArg (toString size)} "$out"
-          mke2fs -q -t ext4 -d root -F -L ${lib.escapeShellArg label} -m 0 "$out"
-        ''
-      else
-        ''
-          mkfs.erofs --all-root --all-time \
-            -T 0 -U 00000000-0000-0000-0000-000000000000 -L ${lib.escapeShellArg label} -x-1 "$out" root
-        ''
-    }
+    truncate -s 256M "$out"
+    mke2fs -q -t ext4 -d root -F -m 0 "$out"
   '';
 in
-pkgs.runCommand "${name}.${format}"
+pkgs.runCommand "${name}.ext4"
   {
     nativeBuildInputs = [
       pkgs.fakeroot
+      pkgs.e2fsprogs
     ]
-    ++ system.nativeBuildInputs
-    ++ lib.optionals (format == "ext4") [ pkgs.e2fsprogs ]
-    ++ lib.optionals (format == "erofs") [ pkgs.erofs-utils ];
-    passthru = passthru // {
-      inherit format label;
-    };
+    ++ system.nativeBuildInputs;
   }
   ''
     fakeroot bash -e ${script}

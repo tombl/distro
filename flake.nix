@@ -49,6 +49,7 @@
           formatter,
         }:
         import ./checks.nix { inherit lib; } wasmpkgs
+        // wasmpkgs.vm-test.tests
         // {
           image-modes = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).modes;
           image-resolver = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).resolver;

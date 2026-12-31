@@ -6,7 +6,6 @@
 # drivers, the resource directory with compiler-rt builtins, and the sysroot's
 # musl and libc++.
 {
-  callPackage,
   lib,
   pkgs,
   stdenv,
@@ -22,7 +21,7 @@ let
   native = llvm-toolchain-unwrapped;
 in
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "clang";
   inherit version;
   inherit (llvm-toolchain-unwrapped) src;
@@ -128,8 +127,5 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  # Guest compiler benchmark fixtures; see bench/README.md.
-  passthru.bench = callPackage ./bench { clang = finalAttrs.finalPackage; };
-
   meta.description = "C/C++ compiler and WebAssembly linker for the guest";
-})
+}

@@ -129,8 +129,10 @@ let
     printf 'end-of-payload' | dd of=$out/payload bs=1 seek=3145712 conv=notrunc status=none
   '';
 
-  initcpioCheck = installedCheck {
-    name = "initcpio";
+  initcpioCheck = vm-test.installedTest {
+    name = "basic-init-initcpio";
+    init = "${buildInitWith "basic-init-initcpio" "tests/initcpio.c" ""}/bin/init";
+    initramfs = true;
     contents = [ initcpioPayload ];
   };
 
