@@ -7,10 +7,12 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { type Built, type Executor, build as build_with } from "./build.ts";
 import { diskStore } from "../node/disk-store.ts";
+import { download } from "./platform.ts";
 import * as b from "./index.ts";
 import { derive } from "./value.ts";
 import { encode_index } from "./records.ts";
@@ -760,6 +762,70 @@ test("a download that breaks is tried again, and one that keeps failing says why
     assert.rejects(get("/broken"), /GET http.*\/broken: other side closed/),
   ]);
   assert.deepEqual(requests, { "/cut": 2, "/busy": 2, "/missing": 1, "/broken": 3 });
+});
+
+test("a server that limits requests gets longer to recover, unless the build is cancelled", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const url = new URL("https://example.invalid/limited");
+  let requests = 0;
+  const limited = async () => {
+    requests++;
+    return new Response("", { status: 429, statusText: "Too Many Requests" });
+  };
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  const failed = assert.rejects(download(url, undefined, limited), /429 Too Many Requests/);
+  for (const [i, delay] of [15_000, 30_000, 60_000].entries()) {
+    await settled();
+    t.mock.timers.tick(delay - 1);
+    await settled();
+    assert.equal(requests, i + 1);
+    t.mock.timers.tick(1);
+  }
+  await failed;
+  assert.equal(requests, 4);
+
+  const controller = new AbortController();
+  const cancelled = assert.rejects(download(url, controller.signal, limited), /enough/);
+  await settled();
+  controller.abort(new Error("enough"));
+  await cancelled;
+  assert.equal(requests, 5);
+});
+
+test("builds running at once share a download, even if the one that started it stops", async (t) => {
+  let requests = 0;
+  let answer = () => {};
+  const requested = Promise.withResolvers<void>();
+  const server = createServer((_, response) => {
+    requests++;
+    if (requests > 1) return void response.end("bytes");
+    answer = () => response.end("bytes");
+    requested.resolve();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = b.integrity(createHash("sha256").update("bytes").digest("hex"));
+  const get = (signal?: AbortSignal) =>
+    b.build(b.fetch(`http://127.0.0.1:${port}/`, integrity), { store: b.memoryStore(), signal });
+
+  const builds = [get(), get(), get()];
+  await requested.promise;
+  await sleep(50); // Time for the others to ask as well.
+  answer();
+  for (const { hash } of await Promise.all(builds)) assert.equal(b.integrity(hash!), integrity);
+  assert.equal(requests, 1);
+
+  requests = 0;
+  const controller = new AbortController();
+  const stopped = assert.rejects(get(controller.signal), /stop/);
+  while (!requests) await sleep(1);
+  const other = get();
+  await sleep(50);
+  controller.abort(new Error("stop"));
+  await stopped;
+  assert.equal(b.integrity((await other).hash!), integrity);
+  assert.equal(requests, 2);
 });
 
 test("a remote exec hit needs the seed's tree hash but never downloads its pack", async () => {

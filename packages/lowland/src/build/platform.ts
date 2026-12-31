@@ -32,20 +32,59 @@ export interface Platform {
 
 /** Milliseconds before each new attempt at a download. */
 const RETRY_DELAYS = [500, 3000];
+/** The same after a 429: a server that counts requests takes longer to forget them. */
+const LIMITED_DELAYS = [15_000, 30_000, 60_000];
 
 const BUSY = new Set([408, 429, 500, 502, 503, 504]);
 
+/** Resolves early if the signal aborts, without leaving a timer that keeps Node running. */
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done);
+  });
+}
+
+const under_way = new Map<string, { blob: Promise<Blob>; signal: AbortSignal | undefined }>();
+
 /**
  * Downloads a URL, trying again if the connection fails or the server is busy.
- * A server can also cut a response off, so this reads the whole body. The error
- * for an answer that isn't a download has its `status`.
+ * Callers that want the same URL at once share one download. The error for an
+ * answer that isn't a download has its `status`.
  */
 export async function download(url: URL, signal?: AbortSignal, request = fetch): Promise<Blob> {
+  for (;;) {
+    signal?.throwIfAborted();
+    let current = under_way.get(url.href);
+    if (!current) {
+      const blob = attempts(url, signal, request).finally(() => under_way.delete(url.href));
+      under_way.set(url.href, (current = { blob, signal }));
+    }
+    try {
+      return await current.blob;
+    } catch (error) {
+      // If only the caller that started it was cancelled, start again.
+      if (!current.signal?.aborted) throw error;
+    }
+  }
+}
+
+async function attempts(
+  url: URL,
+  signal: AbortSignal | undefined,
+  request: typeof fetch,
+): Promise<Blob> {
   for (let attempt = 0; ; attempt++) {
     let reason: string;
     let status: number | undefined;
     try {
       const response = await request(url, { signal });
+      // A server can cut a response off, so this reads the whole body.
       if (response.ok) return await response.blob();
       await response.body?.cancel();
       reason = `${response.status} ${response.statusText}`;
@@ -56,10 +95,10 @@ export async function download(url: URL, signal?: AbortSignal, request = fetch):
       const { cause, message } = error as Error;
       reason = cause instanceof Error ? cause.message || message : message;
     }
-    const delay = RETRY_DELAYS[attempt];
+    const delay = (status === 429 ? LIMITED_DELAYS : RETRY_DELAYS)[attempt];
     if (delay === undefined || (status !== undefined && !BUSY.has(status)))
       throw Object.assign(new Error(`GET ${url.href}: ${reason}`), { status });
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    await wait(delay, signal);
     signal?.throwIfAborted();
   }
 }
