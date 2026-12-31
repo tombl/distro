@@ -58,6 +58,7 @@ export const lifecycle_rootfs = lib.erofs(lifecycle_system);
 const programs = compile(host(new URL("fixtures/", import.meta.url)), [
   "getdents-inode",
   "memory-accounting",
+  "nameless-mount",
   "network-test",
   "tmpfs",
   "user-trap",
@@ -66,6 +67,8 @@ const programs = compile(host(new URL("fixtures/", import.meta.url)), [
 export const getdents_inode = select(programs, "/getdents-inode");
 /** Checks what the kernel says about its memory. */
 export const memory_accounting = select(programs, "/memory-accounting");
+/** Unmounts file systems that were mounted without a source. */
+export const nameless_mount = select(programs, "/nameless-mount");
 /** Exercises the guest's side of the network stack. */
 export const network_test = select(programs, "/network-test");
 /** Checks what files on tmpfs, and on disks, can do. */

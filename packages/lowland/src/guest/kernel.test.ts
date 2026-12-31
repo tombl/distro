@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { blockDevice } from "../machine/index.ts";
 import { read_artifact } from "../../test/artifact.ts";
-import { ext4_rootfs, tmpfs } from "../../test/disks.ts";
+import { ext4_rootfs, nameless_mount, tmpfs } from "../../test/disks.ts";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
 import { memory_storage } from "../../test/storage.ts";
 
@@ -40,4 +40,11 @@ guest_test("files in memory and on disks", async (t, fixture) => {
     await check("limit", "/tmp/small/file");
   });
   await t.test("tmpfs has immutable and append-only files", () => check("flags", "/tmp/flags"));
+});
+
+guest_test("unmounting a file system without a source", async (_, fixture) => {
+  const guest = await fixture.spawn();
+  const check = await install(guest, "/tmp/check", await read_artifact(nameless_mount));
+  await guest.fs.mkdir("/tmp/mount");
+  await check("/tmp/mount");
 });
