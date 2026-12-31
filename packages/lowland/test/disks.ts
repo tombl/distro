@@ -59,6 +59,7 @@ const programs = compile(host(new URL("fixtures/", import.meta.url)), [
   "getdents-inode",
   "memory-accounting",
   "network-test",
+  "tmpfs",
   "user-trap",
 ]);
 /** Compares inode numbers from raw getdents64 with those of held directories. */
@@ -67,5 +68,7 @@ export const getdents_inode = select(programs, "/getdents-inode");
 export const memory_accounting = select(programs, "/memory-accounting");
 /** Exercises the guest's side of the network stack. */
 export const network_test = select(programs, "/network-test");
+/** Checks what files on tmpfs, and on disks, can do. */
+export const tmpfs = select(programs, "/tmpfs");
 /** Executes Wasm's `unreachable` as soon as it starts. */
 export const user_trap = select(programs, "/user-trap");
