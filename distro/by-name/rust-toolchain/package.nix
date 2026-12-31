@@ -22,23 +22,23 @@ let
   libcReleases = {
     "0.2.177" = {
       hash = "sha256-KHSir0eiMlwgAabm+tmxalO4AhArUoFjiFFxz5KxWXY=";
-      patches = [ ./libc-0.2.177-compat.patch ];
+      patches = [ ./libc/0.2.177.patch ];
     };
     "0.2.180" = {
       hash = "sha256-vMNaOFRKiRpffIZaylSKmCzLO4ZQpbBtD9M6ECg8Vvw=";
-      patches = [ ./libc-0.2.180-compat.patch ];
+      patches = [ ./libc/0.2.180.patch ];
     };
     "0.2.182" = {
       hash = "sha256-aAC622yyCC/9e2pn5hJbs58YeC95NSDK7oy4hGvgYRI=";
-      patches = [ ./libc-0.2.182-compat.patch ];
+      patches = [ ./libc/0.2.182.patch ];
     };
     "0.2.186" = {
       hash = "sha256-aKuRAX/hbGIkhoQOTIPJo3r+/5eL0jm1KT1h7OWH3mY=";
-      patches = [ ./libc-0.2.186-compat.patch ];
+      patches = [ ./libc/0.2.186.patch ];
     };
     "0.2.189" = {
       hash = "sha256-Pq8+3j/ubbGkwu4JG/iotNzNxtF/ZW+weJbucoZ2EvI=";
-      patches = [ ./libc-0.2.189-compat.patch ];
+      patches = [ ./libc/0.2.189.patch ];
     };
   };
 
@@ -71,7 +71,8 @@ let
         ${lib.concatMapStrings (patch: ''
           patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${patch}
         '') patches}
-        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./libc-wasm32-linux.patch}
+        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./libc/wasm32-linux.patch}
+        install -Dm644 ${./libc/wasm32.rs} $out/src/unix/linux_like/linux/musl/b32/wasm32/mod.rs
       '';
 
   libcSrcs = lib.mapAttrs mkLibcSrc libcReleases;
