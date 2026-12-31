@@ -1,5 +1,4 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 0d8feb0..84a744f 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1,6 +1,9 @@
@@ -13,4 +12,3 @@ index 0d8feb0..84a744f 100644
          target_arch = "asmjs"
      ))] {
          mod wasm;
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
