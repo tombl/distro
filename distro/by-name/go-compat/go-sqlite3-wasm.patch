@@ -1,0 +1,57 @@
+diff --git a/callback.go b/callback.go
+index 94c58af..de27344 100644
+--- a/callback.go
++++ b/callback.go
+@@ -80,4 +80,4 @@ func updateHookTrampoline(handle unsafe.Pointer, op C.int, db *C.char, table *C.
+ //export authorizerTrampoline
+-func authorizerTrampoline(handle unsafe.Pointer, op C.int, arg1 *C.char, arg2 *C.char, arg3 *C.char) C.int {
++func authorizerTrampoline(handle unsafe.Pointer, op C.int, arg1 *C.char, arg2 *C.char, arg3 *C.char, _ *C.char) C.int {
+ 	callback := lookupHandle(handle).(func(int, string, string, string) int)
+ 	return C.int(callback(int(op), C.GoString(arg1), C.GoString(arg2), C.GoString(arg3)))
+diff --git a/sqlite3_load_extension.go b/sqlite3_load_extension.go
+--- a/sqlite3_load_extension.go
++++ b/sqlite3_load_extension.go
+@@ -3,8 +3,9 @@
+ // Use of this source code is governed by an MIT-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !sqlite_omit_load_extension
++//go:build !sqlite_omit_load_extension && !(linux && wasm32)
+ // +build !sqlite_omit_load_extension
++// +build !linux !wasm32
+ 
+ package sqlite3
+ 
+diff --git a/sqlite3_load_extension_test.go b/sqlite3_load_extension_test.go
+--- a/sqlite3_load_extension_test.go
++++ b/sqlite3_load_extension_test.go
+@@ -3,8 +3,9 @@
+ // Use of this source code is governed by an MIT-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !sqlite_omit_load_extension
++//go:build !sqlite_omit_load_extension && !(linux && wasm32)
+ // +build !sqlite_omit_load_extension
++// +build !linux !wasm32
+ 
+ package sqlite3
+ 
+diff --git a/sqlite3_load_extension_omit.go b/sqlite3_load_extension_omit.go
+--- a/sqlite3_load_extension_omit.go
++++ b/sqlite3_load_extension_omit.go
+@@ -3,12 +3,13 @@
+ // Use of this source code is governed by an MIT-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build sqlite_omit_load_extension
+-// +build sqlite_omit_load_extension
++//go:build sqlite_omit_load_extension || (linux && wasm32)
++// +build sqlite_omit_load_extension linux,wasm32
+ 
+ package sqlite3
+ 
+ /*
++#cgo linux,wasm32 CFLAGS: -DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0
+ #cgo CFLAGS: -DSQLITE_OMIT_LOAD_EXTENSION
+ */
+ import "C"
