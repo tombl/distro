@@ -74,13 +74,6 @@ static void test_maps(void)
 	CHECK(tunmap(a, SLOTS, 0) == 0);
 	CHECK(map(&one, 0, 0) == a);
 	CHECK(tunmap(a, 2 * SLOTS, 0) == 0);
-
-	/* A reservation keeps slots for later. */
-	a = tmap(0, 100, TMAP_RESERVE, -1, 0, 0, 0);
-	CHECK(a != TMAP_FAILED);
-	b = map(&two, 0, 0);
-	CHECK((uintptr_t)b >= (uintptr_t)a + 100);
-	CHECK(tunmap(a, 100, 0) == 0 && tunmap(b, SLOTS, 0) == 0);
 }
 
 static int map_file(const char *path, size_t size)
@@ -118,8 +111,6 @@ static void test_refuses(void)
 	/* The program's own slots. */
 	CHECK(map(0, (tmap_slot)3, TMAP_FIXED) == TMAP_FAILED &&
 	      errno == EINVAL);
-	CHECK(tmap(0, SLOTS, TMAP_RESERVE | TMAP_THREAD, -1, 0, 0, 0) ==
-		      TMAP_FAILED && errno == EINVAL);
 }
 
 /* What fails to load leaves its slots free, and the process alive. */
