@@ -25,6 +25,7 @@ export { default as grep } from "./grep/recipe.ts";
 export { default as jansson } from "./jansson/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
+export { default as libmaxminddb } from "./libmaxminddb/recipe.ts";
 export { default as libogg } from "./libogg/recipe.ts";
 export { default as libsodium } from "./libsodium/recipe.ts";
 export { default as libvorbis } from "./libvorbis/recipe.ts";
