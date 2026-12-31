@@ -72,3 +72,5 @@ export const network_test = select(programs, "/network-test");
 export const tmpfs = select(programs, "/tmpfs");
 /** Executes Wasm's `unreachable` as soon as it starts. */
 export const user_trap = select(programs, "/user-trap");
+/** Standard test suites, and the system they run in. */
+export { conformance } from "./conformance/suites.ts";

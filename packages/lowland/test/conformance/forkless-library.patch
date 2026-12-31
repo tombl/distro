@@ -2,7 +2,7 @@
 #
 # wasm has no fork()/vfork() and no MAP_SHARED memory. This ports every
 # such use the curated syscall tests actually reach (dead uses compile
-# via the force-included packages/ltp/wasm-compat.h and are dropped by
+# via the force-included wasm-compat.h and are dropped by
 # wasm-ld's dead-code elimination):
 #   * tst_test.c fork_testrun(): the one supervised test child becomes a
 #     copy-clone (clone without CLONE_VM); its result-counter deltas and abort
@@ -230,7 +230,7 @@
  static void fork_testrun(void)
  {
  	int status;
-+	const size_t child_stack_size = 256 * 1024;
++	const size_t child_stack_size = 8 * 1024 * 1024;
 +	char *child_stack;
 +	struct child_response response;
 +	ssize_t rd;

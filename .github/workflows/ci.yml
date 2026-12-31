@@ -262,6 +262,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    outputs:
+      conformance: ${{ steps.conformance.outputs.cache-primary-key }}
+      conformance-passed: ${{ steps.conformance.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -291,6 +294,26 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # Everything that the results of the conformance tests depend on.
+      - name: Check if the conformance tests passed with the same files
+        id: conformance
+        uses: actions/cache/restore@v4
+        with:
+          path: conformance-passed
+          key: >-
+            conformance-${{ hashFiles(
+              'packages/lowland/vmlinux.wasm',
+              'packages/lowland/agent.cpio',
+              'packages/lowland/src/**',
+              '!packages/lowland/src/**/*.test.ts',
+              '!packages/lowland/src/pkgs/*/**',
+              'packages/lowland/src/pkgs/lib/*',
+              'packages/lowland/src/pkgs/busybox/*',
+              'packages/lowland/test/*.ts',
+              '!packages/lowland/test/disks.ts',
+              '!packages/lowland/test/*.test.ts',
+              'packages/lowland/test/conformance/*') }}
+          lookup-only: true
       - name: Pack the npm package
         run: pnpm --filter=lowland pack --out "$PWD/npm-packages/lowland.tgz"
       - uses: actions/upload-artifact@v4
@@ -603,6 +626,32 @@ jobs:
             pnpm --filter=lowland test
       - run: pnpm --filter=@lowland/linux-runner test
 
+  conformance-tests:
+    name: Conformance tests
+    needs:
+      - bootstrap
+      - plan-packages
+      - collect-packages
+    if: >-
+      !cancelled() && needs.bootstrap.result == 'success' && needs.collect-packages.result == 'success' &&
+      needs.bootstrap.outputs.conformance-passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          main: ${{ needs.plan-packages.outputs.main }}
+          finished: true
+      - run: node --test packages/lowland/test/conformance/conformance.test.ts
+      - run: touch conformance-passed
+      - uses: actions/cache/save@v4
+        with:
+          path: conformance-passed
+          key: ${{ needs.bootstrap.outputs.conformance }}
+
   browser-tests:
     name: Browser tests / ${{ matrix.suite }} / ${{ matrix.project }}
     needs:
@@ -708,13 +757,14 @@ jobs:
       - plan-packages
       - package-tests
       - library-tests
+      - conformance-tests
       - browser-tests
       - site
       - site-tests
     # heavy-check is skipped when every heavy check is cached.
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
-      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && needs.browser-tests.result == 'success' &&
+      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && (needs.conformance-tests.result == 'success' || needs.conformance-tests.result == 'skipped') && needs.browser-tests.result == 'success' &&
       needs.site.result == 'success' && needs.site-tests.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
@@ -813,10 +863,11 @@ jobs:
       - bootstrap
       - package-tests
       - library-tests
+      - conformance-tests
       - browser-tests
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
-      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && needs.browser-tests.result == 'success' &&
+      needs.package-tests.result == 'success' && needs.library-tests.result == 'success' && (needs.conformance-tests.result == 'success' || needs.conformance-tests.result == 'skipped') && needs.browser-tests.result == 'success' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
     permissions:
