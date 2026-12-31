@@ -79,6 +79,9 @@ function attributes(stats: BigIntStats): FSAttributes {
   return {
     mode: Number(stats.mode),
     size: stats.size,
+    // Only a file can have several names. Another disk below the root may use
+    // the same inode number.
+    fileId: stats.isDirectory() ? undefined : `${stats.dev}:${stats.ino}`,
     blocks: stats.blocks,
     nlink: Number(stats.nlink),
     uid: Number(stats.uid),

@@ -115,6 +115,23 @@ guest_test("filesystem", async (t, fixture) => {
     );
   });
 
+  await t.test("removes a symlink, not what it points to", async () => {
+    await fs.mkdir(`${directory}/target`);
+    await fs.writeTextFile(`${directory}/target/kept`, "kept");
+    for (const link of [
+      `${directory}/to-target`,
+      `${directory}/to-target/`,
+      `${directory}/to-target//`,
+    ]) {
+      await fs.symlink("target", `${directory}/to-target`);
+      await fs.remove(link, { recursive: true });
+      await assert.rejects(fs.lstat(`${directory}/to-target`), { code: "ENOENT" });
+      assert.equal(await fs.readTextFile(`${directory}/target/kept`), "kept");
+    }
+    await fs.remove(`${directory}/target/`, { recursive: true });
+    await assert.rejects(fs.stat(`${directory}/target`), { code: "ENOENT" });
+  });
+
   // Open files are plain guest fds. More opens than the agent has workers
   // must coexist with other traffic.
   await t.test("keeps many file descriptors open", async () => {

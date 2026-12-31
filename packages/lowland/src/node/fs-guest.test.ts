@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { fileSystemDevice } from "../machine/index.ts";
 import { NodeFS } from "./fs.ts";
 import { guest_test } from "../../test/guest.ts";
@@ -33,6 +34,45 @@ guest_test("node virtio-fs adapter mounts in a guest", async (t, fixture) => {
   assert.equal(new TextDecoder().decode(stdout), "started\n");
 
   await guest.unmount("/tmp/shared");
+});
+
+guest_test("a file with two names in a share is one file to the guest", async (t, fixture) => {
+  const shared = await mkdtemp(path.join(tmpdir(), "linux-guest-node-link-"));
+  t.after(() => rm(shared, { recursive: true, force: true }));
+  const host = (name: string) => path.join(shared, name);
+  await writeFile(host("one"), "precious");
+  await link(host("one"), host("link"));
+  await writeFile(host("other"), "other");
+  const guest = await fixture.spawn([fileSystemDevice(new NodeFS(shared), { tag: "node-test" })]);
+  await guest.mount("node-test", "/mnt", { type: "virtiofs" });
+  const inode = async (name: string) => (await guest.fs.stat(`/mnt/${name}`)).ino;
+  const is_one_file = async (from: string, to: string) => {
+    await assert.rejects(guest.fs.copyFile(`/mnt/${from}`, `/mnt/${to}`), { code: "EINVAL" });
+    assert.equal(await readFile(host("one"), "utf8"), "precious");
+  };
+
+  await is_one_file("one", "link");
+  assert.notEqual(await inode("one"), await inode("other"));
+
+  // The guest remembers a name's number for a second, in which the host adds or removes another.
+  const number = await inode("other");
+  await rm(host("link"));
+  await link(host("one"), host("late"));
+  await is_one_file("one", "late");
+  await link(host("other"), host("other-late"));
+  assert.equal(await inode("other-late"), number);
+  await guest.fs.remove("/mnt/other");
+  assert.equal(await inode("other-late"), number);
+  const open = await guest.fs.open("/mnt/other-late");
+  assert.equal((await open.stat()).ino, number);
+  await open.close();
+
+  // Once the host puts another file in its place, the old one keeps its number.
+  await writeFile(host("new"), "new");
+  await rename(host("new"), host("one"));
+  await setTimeout(1100);
+  await guest.fs.copyFile("/mnt/one", "/mnt/late");
+  assert.equal(await readFile(host("late"), "utf8"), "new");
 });
 
 // The kernel asks for a lease back with SIGIO, which ends this program and so its lease.
