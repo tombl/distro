@@ -76,10 +76,12 @@ export async function download(url: URL, signal?: AbortSignal, request = fetch):
   }
 }
 
-async function attempts(
+/** The body of the answer to a request, which is made again if it fails or the server is busy. */
+export async function attempts(
   url: URL,
   signal: AbortSignal | undefined,
   request: typeof fetch,
+  method = "GET",
 ): Promise<Blob> {
   for (let attempt = 0; ; attempt++) {
     let reason: string;
@@ -99,7 +101,7 @@ async function attempts(
     }
     const delay = (status === 429 ? LIMITED_DELAYS : RETRY_DELAYS)[attempt];
     if (delay === undefined || (status !== undefined && !BUSY.has(status)))
-      throw Object.assign(new Error(`GET ${url.href}: ${reason}`), { status });
+      throw Object.assign(new Error(`${method} ${url.href}: ${reason}`), { status });
     await wait(delay, signal);
     signal?.throwIfAborted();
   }

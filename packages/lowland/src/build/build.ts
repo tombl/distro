@@ -16,6 +16,7 @@ import {
   encode_result,
   normalize_packs,
 } from "./records.ts";
+import { pusher } from "./push.ts";
 import type { Scratch } from "./scratch.ts";
 import { damaged, read_object, read_record, type Store } from "./store.ts";
 import {
@@ -109,6 +110,12 @@ export interface BuildOptions {
    * `diskScratch()` from `lowland/node`. Without it, they start out empty.
    */
   readonly scratch?: Scratch;
+  /**
+   * Stores that also get what this build makes or uses, such as `s3Store()`:
+   * each step's result as soon as it is there, and the sources. What they have
+   * already isn't sent again. The build fails if one can't be written to.
+   */
+  readonly push?: readonly Store[];
   /** How many steps may run at once. Defaults to 1. */
   readonly jobs?: number;
   /** Cancels the build and kills its machines. Use AbortSignal.timeout() for a deadline. */
@@ -507,6 +514,7 @@ async function build_once(
   const active: Trees = { read: (hash) => trees.read(hash, signal), write: trees.write };
   const limit = limiter(options.jobs ?? 1, failure);
   const downloads = limiter(DOWNLOADS, failure);
+  const push = pusher(store, options.push ?? [], failure, options.signal);
   const memo = new WeakMap<object, Promise<Built>>();
   const steps = new Map<Hash, Promise<Built>>();
   // One memo for both operations; its keys name the operation.
@@ -686,6 +694,8 @@ async function build_once(
         signal.throwIfAborted();
         await store.put(blob, source.hash);
       }
+      // Even a build that finds every step reads its sources, to know their size.
+      push.object(source.hash);
       return { kind: "file", hash: source.hash, size: blob.size, mode: source.mode, packs: [] };
     }
     const blob =
@@ -696,8 +706,12 @@ async function build_once(
     return { kind: "file", hash, size: blob.size, mode: source.mode, packs: [] };
   };
 
-  /** Reads an EROFS image into a tree whose files are read from it in place, once per store. */
-  const image = async (value: Artifact): Promise<Built> => {
+  /**
+   * Reads an EROFS image into a tree whose files are read from it in place, once
+   * per store. Nothing looks up the record of a step's own output, so that one
+   * stays here.
+   */
+  const image = async (value: Artifact, output = false): Promise<Built> => {
     // The seed is a pinned download. Its digest is enough to look up its
     // root without transferring the entire toolchain on a remote cache hit.
     const file = async () => {
@@ -712,11 +726,12 @@ async function build_once(
     const record = await read_record(store, key, decode_result, signal);
     signal.throwIfAborted();
     if (record) {
-      const { output, packs } = record;
-      if (output.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
-      const root = from_entry(output, packs);
+      const { output: entry, packs } = record.value;
+      if (entry.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
+      const root = from_entry(entry, packs);
       if (!verify || (await is_whole(store, active, root, signal))) {
         await record_tree(root);
+        if (!output) push.result(key, record.hash, false);
         return root;
       }
     }
@@ -786,7 +801,8 @@ async function build_once(
     const packs = [{ pack: built.hash, index: index_hash }];
     const root: Built = { kind: "tree", hash: hashes.get("/")!, packs };
     await record_tree(root);
-    await publish(key, encode_result({ output: to_entry("out", root), packs }));
+    const made = await publish(key, encode_result({ output: to_entry("out", root), packs }));
+    if (!output) push.result(key, made, true);
     return root;
   };
 
@@ -795,6 +811,7 @@ async function build_once(
     const hash = await store.put(new Blob([bytes]));
     signal.throwIfAborted();
     await store.putRef(key, hash);
+    return hash;
   };
 
   const record_tree = async (built: Built) => {
@@ -823,9 +840,10 @@ async function build_once(
         const started = performance.now();
         const cached = await read_record(store, key, decode_result, signal);
         signal.throwIfAborted();
-        const hit = cached && from_entry(cached.output, cached.packs);
+        const hit = cached && from_entry(cached.value.output, cached.value.packs);
         if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
           await record_tree(hit);
+          push.result(key, cached.hash, false);
           onProgress?.({
             type: "done",
             key,
@@ -855,7 +873,7 @@ async function build_once(
             scratch,
             trees: active,
             signal,
-            ingest: (pack) => image(file_artifact(pack)),
+            ingest: (pack) => image(file_artifact(pack), true),
             log(chunk) {
               if (!signal.aborted) onProgress?.({ type: "log", key, label: value.label, chunk });
             },
@@ -863,10 +881,11 @@ async function build_once(
           const output = await executor.run(step, context);
           signal.throwIfAborted();
           await record_tree(output);
-          await publish(
+          const made = await publish(
             key,
             encode_result({ output: to_entry("out", output), packs: output.packs }),
           );
+          push.result(key, made, true);
           signal.throwIfAborted();
           onProgress?.({
             type: "done",
@@ -894,7 +913,7 @@ async function build_once(
         return host(source.url);
       case "prebuilt": {
         const key = await locations_key(source.hash);
-        const packs = await read_record(store, key, decode_locations, signal);
+        const packs = (await read_record(store, key, decode_locations, signal))?.value;
         if (!packs)
           throw new Error(`the store doesn't know where the files of tree ${source.hash} are`);
         return { kind: "tree", hash: source.hash, packs };
@@ -1063,11 +1082,13 @@ async function build_once(
     return built;
   };
 
-  const built = await realize(artifact).catch((error) => {
-    // A cancelled sibling can finish unwinding before the original failure.
-    signal.throwIfAborted();
-    throw error;
-  });
+  const built = await realize(artifact)
+    .finally(() => push.finish())
+    .catch((error) => {
+      // A cancelled sibling can finish unwinding before the original failure.
+      signal.throwIfAborted();
+      throw error;
+    });
   signal.throwIfAborted();
   if (options.whole && !(await is_whole(store, active, built, signal)))
     throw new MissingObject("the store lacks some of the result");

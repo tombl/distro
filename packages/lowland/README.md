@@ -197,6 +197,8 @@ code you trust.
 Results are kept in `~/.cache/lowland/build`, which is a cache. The command
 deletes what no build has used for 30 days, and builds it again if you need it.
 It never deletes anything from a store that you name with `--store DIR`.
+Finished packages come from https://cache.low.land if our CI has built the same
+one. `--no-cache` leaves that out.
 
 ### Using the JavaScript API
 

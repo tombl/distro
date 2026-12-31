@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { after, before, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { integrity, memoryStore } from "../build/index.ts";
+import { s3_server } from "../../test/s3.ts";
 import { parse_build_args } from "./build.ts";
 import { UsageError } from "./usage.ts";
 
@@ -34,7 +35,8 @@ describe("lowland build arguments", () => {
         "--cache",
         "https://a.example/s",
         "--cache",
-        "http://b.example/",
+        "s3://b/dir",
+        "--no-cache",
         "--no-scratch",
         "--offline",
         "--plain",
@@ -45,7 +47,9 @@ describe("lowland build arguments", () => {
         output: "app.erofs",
         jobs: 4,
         store: "cache",
-        caches: [new URL("https://a.example/s"), new URL("http://b.example/")],
+        caches: [new URL("https://a.example/s"), new URL("s3://b/dir")],
+        published_cache: false,
+        push: [],
         scratch: false,
         offline: true,
         plain: true,
@@ -64,6 +68,8 @@ describe("lowland build arguments", () => {
       jobs: undefined,
       store: undefined,
       caches: [],
+      published_cache: true,
+      push: [],
       scratch: true,
       offline: false,
       plain: false,
@@ -83,7 +89,13 @@ describe("lowland build arguments", () => {
     [["m", "-o", ""], /^--output expects a path$/],
     [["m", "--store", ""], /^--store expects a path$/],
     [["m", "-j", "0"], /^--jobs expects a positive whole number, got 0$/],
-    [["m", "--cache", "./dir"], /^--cache expects an HTTP URL, got \.\/dir$/],
+    [["m", "--cache", "./dir"], /^--cache expects an https:\/\/ or s3:\/\/ URL, got \.\/dir$/],
+    [["m", "--push", "s3:"], /^--push expects an https:\/\/ or s3:\/\/ URL, got s3:$/],
+    [
+      ["m", "--push", "https://a.example"],
+      /^--push expects an s3:\/\/ URL, because .* can only be read$/,
+    ],
+    [["m", "--push", "s3://b", "--offline"], /^--offline and --push conflict$/],
     [["m", "-q", "-v"], /^--quiet and --verbose conflict$/],
     [["m", "-o", "-", "--json"], /both write to stdout$/],
     [["m", "--print-ref"], /Unknown option '--print-ref'/],
@@ -104,7 +116,7 @@ describe("lowland build", () => {
   const lowland = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(
       process.execPath,
-      [cli, "build", "--store", join(root, "store"), ...args],
+      [cli, "build", "--no-cache", "--store", join(root, "store"), ...args],
       { cwd: project },
     );
     return { status, stdout, stderr: stderr.toString() };
@@ -218,7 +230,7 @@ describe("lowland build", () => {
 
   it("cleans the default store, but not one with a name", async () => {
     const env = { ...process.env, XDG_CACHE_HOME: join(root, "cache") };
-    const args = [cli, "build", "./system.ts", "binary"];
+    const args = [cli, "build", "--no-cache", "./system.ts", "binary"];
     assert.equal(spawnSync(process.execPath, args, { cwd: project, env }).status, 0);
     assert.equal(lowland("./system.ts", "binary").status, 0);
     await fs.access(join(root, "cache/lowland/build/pruned"));
@@ -284,10 +296,13 @@ describe("lowland build", () => {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  const start = (...args: string[]) => run([cli, "build", ...args]);
+  const start = (...args: string[]) => run([cli, "build", "--no-cache", ...args]);
 
-  function run(args: string[]) {
-    const child = spawn(process.execPath, args, { cwd: project });
+  function run(args: string[], env = {}) {
+    const child = spawn(process.execPath, args, {
+      cwd: project,
+      env: { ...process.env, ...env },
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
@@ -320,6 +335,82 @@ describe("lowland build", () => {
     assert.equal((await start(...args, ...cache).done).stdout, "remote");
     assert.deepEqual(requests, [`/store/objects/${hash}`]);
     assert.equal((await start(...args, "--offline").done).stdout, "remote");
+  });
+
+  it("looks in the published cache, and goes on without it if it can't be reached", async (t) => {
+    const requests: string[] = [];
+    let status = 404;
+    const url = await serve(t, (request, response) => {
+      requests.push(request.url!);
+      response.writeHead(status).end();
+    });
+    const redirect = `
+      const { fetch } = globalThis;
+      globalThis.fetch = (url, init) =>
+        fetch(String(url).replace("https://cache.low.land", ${JSON.stringify(url)}), init);
+    `;
+    const preload = `data:text/javascript,${encodeURIComponent(redirect)}`;
+    const sources = ["one", "two"].map((name) => `${url}/${name}`);
+    await fs.writeFile(
+      join(project, "sources.ts"),
+      `import { fetch, tree } from ${library};
+      export default tree({
+        "/1": fetch("${sources[0]}", "${integrity("a".repeat(64))}"),
+        "/2": fetch("${sources[1]}", "${integrity("b".repeat(64))}"),
+      });`,
+    );
+    const build = async (...args: string[]) => {
+      requests.length = 0;
+      const store = join(root, "published-store");
+      const command = [cli, "build", "./sources.ts", "--store", store, ...args];
+      const { stderr } = await run(["--import", preload, ...command]).done;
+      return { stderr, asked: requests.filter((path) => path.startsWith("/objects/")).length };
+    };
+    const reached = await build();
+    assert.equal(reached.asked, 2);
+    assert.doesNotMatch(reached.stderr, /shared cache/);
+    assert.equal((await build("--no-cache")).asked, 0);
+    assert.equal((await build("--offline")).asked, 0);
+    status = 403;
+    const { stderr } = await build();
+    const warnings = stderr.match(/going on without the shared cache: .*/g);
+    assert.equal(warnings?.length, 1, stderr);
+    assert.match(warnings[0]!, /403/);
+  });
+
+  it("copies results to --push, which needs its key before anything is built", async (t) => {
+    const server = await s3_server(t);
+    await fs.writeFile(
+      join(project, "pushed.ts"),
+      `import { fetch } from ${library};
+      console.error("imported");
+      export default fetch("data:,pushed", "${integrity(await memoryStore().put(new Blob(["pushed"])))}");`,
+    );
+    const args = [cli, "build", "--no-cache", "./pushed.ts", "--push", "s3://bucket/dir"];
+    const store = ["--store", join(root, "push-store")];
+    const without = await run([...args, ...store], { AWS_SECRET_ACCESS_KEY: "" }).done;
+    assert.equal(without.status, 125);
+    assert.match(
+      without.stderr,
+      /^lowland build: set AWS_ACCESS_KEY_ID, .* to use s3:\/\/bucket\n$/,
+    );
+
+    // The second build has nothing left to send.
+    for (const sent of [["HEAD", "PUT"], ["HEAD"]]) {
+      server.requests.length = 0;
+      const { status, stderr } = await run([...args, ...store], server.env).done;
+      assert.equal(status, 0, stderr);
+      assert.deepEqual(
+        server.requests.map((request) => request.split(" ")[0]),
+        sent,
+      );
+    }
+
+    const cache = ["--cache", "s3://bucket/dir", "--store", join(root, "pull-store"), "-o", "-"];
+    server.requests.length = 0;
+    const pulled = await run([...args.slice(0, 4), ...cache], server.env).done;
+    assert.equal(pulled.stdout, "pushed", pulled.stderr);
+    assert.match(server.requests.join(), /^GET \/bucket\/dir\/objects\/[0-9a-f]{64}$/);
   });
 
   it("stops at a signal and exits with its status", async (t) => {

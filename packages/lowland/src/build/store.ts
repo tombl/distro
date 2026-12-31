@@ -114,13 +114,29 @@ export function memoryStore(): Store {
 export function httpStore(url: string | URL): Store {
   const base = new URL(url);
   if (!base.pathname.endsWith("/")) base.pathname += "/";
-  const request = (path: string, signal?: AbortSignal) =>
-    download(new URL(path, base), signal).catch((error) => {
-      if (error.status === 404) return undefined;
-      throw error;
-    });
   return {
     writable: false,
+    ...http_reader(base),
+    put: () => read_only(base.href),
+    putRef: () => read_only(base.href),
+  };
+}
+
+/** What a request resolves to, or `undefined` if the server has no such file. */
+export async function if_found<T>(answer: Promise<T>): Promise<T | undefined> {
+  try {
+    return await answer;
+  } catch (error) {
+    if ((error as { status?: number }).status === 404) return undefined;
+    throw error;
+  }
+}
+
+/** Reads the layout that {@link httpStore} describes, below a URL that ends in a slash. */
+export function http_reader(base: URL, fetch?: typeof globalThis.fetch) {
+  const request = (path: string, signal?: AbortSignal) =>
+    if_found(download(new URL(path, base), signal, fetch));
+  return {
     async get(hash, signal) {
       check_hash(hash);
       const blob = await request(`objects/${hash}`, signal);
@@ -130,39 +146,38 @@ export function httpStore(url: string | URL): Store {
       check_hash(key, "key");
       return parse_ref((await (await request(`refs/${key}`, signal))?.text()) ?? "");
     },
-    put: () => read_only(base.href),
-    putRef: () => read_only(base.href),
-  };
+  } satisfies Partial<Store>;
 }
 
 const layers = new WeakMap<Store, readonly Store[]>();
 
 /**
- * Look up a ref and its decoded record together. A dangling ref in one
- * layer mustn't mask a usable result in another. Only read the record here,
- * leaving trees, indexes and packs for the first consumer of their bytes.
+ * Look up a ref and its record: the record's hash, and what it decodes to. A
+ * dangling ref in one layer mustn't mask a usable result in another. Only read
+ * the record here, leaving trees, indexes and packs for the first consumer of
+ * their bytes.
  */
 export async function read_record<T>(
   store: Store,
   key: Hash,
   decode: (bytes: Uint8Array) => T,
   signal: AbortSignal,
-): Promise<T | undefined> {
+): Promise<{ readonly hash: Hash; readonly value: T } | undefined> {
   for (const layer of layers.get(store) ?? [store]) {
     signal.throwIfAborted();
     const hash = await layer.getRef(key, signal);
     if (hash === undefined) continue;
     const bytes = await read_object(store, hash, signal);
-    if (bytes) return decode(bytes);
+    if (bytes) return { hash, value: decode(bytes) };
   }
   return undefined;
 }
 
 /**
  * Reads try each store in turn. Objects are copied on demand into the first
- * writable store. Refs stay in the store that supplied them: reading a result
- * record alone doesn't make its files available offline. Writes go to the
- * first writable store.
+ * writable store, unless they are in local files already. Refs stay in the
+ * store that supplied them: reading a result record alone doesn't make its
+ * files available offline. Writes go to the first writable store.
  * With no writable store, builds that miss every store fail, which suits a
  * browser that only substitutes.
  */
@@ -176,7 +191,7 @@ export function overlayStore(...stores: Store[]): Store {
         signal?.throwIfAborted();
         const blob = await store.get(hash, signal);
         if (!blob) continue;
-        if (local && store !== local) {
+        if (local && store !== local && !(await store.file?.(hash))) {
           await local.put(blob, hash);
           return (await local.get(hash, signal)) ?? blob;
         }
@@ -200,10 +215,14 @@ export function overlayStore(...stores: Store[]): Store {
       return local.putRef(key, hash);
     },
     async file(hash) {
-      return local?.file?.(hash);
+      for (const store of stores) {
+        const url = await store.file?.(hash);
+        if (url) return url;
+      }
+      return undefined;
     },
     async discard(hash) {
-      await local?.discard?.(hash);
+      for (const store of stores) await store.discard?.(hash);
     },
   };
   layers.set(

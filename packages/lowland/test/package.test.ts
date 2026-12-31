@@ -3,7 +3,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,6 +31,11 @@ test("the npm package boots a machine and has the same recipes", async (t) => {
   await mkdir(modules);
   run("tar", ["-xf", archive, "-C", modules]);
   await rename(join(modules, "package"), join(modules, "lowland"));
+
+  await symlink(
+    await realpath(join(import.meta.dirname, "../node_modules/aws4fetch")),
+    join(modules, "aws4fetch"),
+  );
 
   const manifest = JSON.parse(await readFile(join(modules, "lowland/package.json"), "utf8"));
   await writeFile(
@@ -44,7 +58,7 @@ test("the npm package boots a machine and has the same recipes", async (t) => {
     join(project, "hello.mjs"),
     `import { file } from "lowland/build"; export default file("hello\\n");`,
   );
-  const args = ["build", "./hello.mjs", "--store", "store", "-o", "-"];
+  const args = ["build", "--no-cache", "./hello.mjs", "--store", "store", "-o", "-"];
   assert.equal(run(process.execPath, [cli, ...args]), "hello\n");
 
   // Its patches are there, and nothing was lost when its recipes were compiled.
