@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { network_test } from "../../test/assets.ts";
+import { read_artifact } from "../../test/artifact.ts";
+import { network_test } from "../../test/disks.ts";
 import { boot_system } from "../../test/guest.ts";
 import { collect } from "../../test/helpers.ts";
 import { guestAgent } from "../guest/index.ts";
@@ -23,7 +24,7 @@ async function run_all<Name extends string>(resolver: DnsResolver, commands: Rec
   const agent = guestAgent();
   const { machine, guest } = await boot_system([network.attach(agent)], agent);
   try {
-    await guest.fs.writeFile("/tmp/network-test", network_test);
+    await guest.fs.writeFile("/tmp/network-test", await read_artifact(network_test));
     await guest.fs.chmod("/tmp/network-test", 0o755);
     const results = Object.entries<string>(commands).map(async ([name, command]) => {
       const { stdout } = await guest.run(["sh", "-c", `cd /tmp; ${command} 2>&1`]);
