@@ -81,6 +81,9 @@ export class GuestSession {
   #device: VsockDevice;
   #session: VsockConnection;
   #dead: Error | null = null;
+  readonly #ended = new AbortController();
+  /** Aborts when the session ends, for what waits on something other than the guest. */
+  readonly ended = this.#ended.signal;
 
   #free: VsockLane[] = [];
   #lane_count = 0;
@@ -131,6 +134,7 @@ export class GuestSession {
   #die(error: Error): void {
     if (this.#dead) return;
     this.#dead = error;
+    this.#ended.abort(error);
     const waiters = this.#waiters;
     this.#waiters = [];
     for (const waiter of waiters) waiter.reject(error);

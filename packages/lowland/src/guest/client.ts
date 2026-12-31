@@ -2,6 +2,7 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
+import { finishes_before } from "../abort.ts";
 import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import {
@@ -50,6 +51,7 @@ export interface ExecOptions {
   env?: Readonly<Record<string, string>>;
   /**
    * Aborting kills the process, and `status` rejects with the abort reason.
+   * If the process has not started yet, it never does, and the call rejects.
    *
    * @example Give a command a time budget
    * ```ts
@@ -352,32 +354,30 @@ class GuestClient {
     if (options.append) flags |= O.APPEND;
     else flags |= O.TRUNC;
     const fd = await openat(session, path, flags, options.mode ?? 0o666);
+    // The data may never come, so waiting for it ends with the session too.
+    const signal = options.signal
+      ? AbortSignal.any([session.ended, options.signal])
+      : session.ended;
     await closing(fd, async () => {
       const reader = byte_stream(data).getReader();
-      let remove_abort = () => {};
+      const abort = () => void reader.cancel(signal.reason).catch(() => {});
+      signal.addEventListener("abort", abort, { once: true });
       try {
-        if (options.signal) {
-          const abort = () => {
-            void reader.cancel(options.signal?.reason).catch(() => {});
-          };
-          options.signal.addEventListener("abort", abort, { once: true });
-          remove_abort = () => options.signal?.removeEventListener("abort", abort);
-          if (options.signal.aborted) abort();
-        }
+        if (signal.aborted) abort();
         for (;;) {
-          options.signal?.throwIfAborted();
+          signal.throwIfAborted();
           const { value, done } = await reader.read();
           if (done) break;
-          await write_all(fd, value, options.signal);
+          await write_all(fd, value, signal);
         }
         // A cancelled reader resolves `done`; ensure abort still rejects.
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
       } catch (error) {
         await reader.cancel(error).catch(() => {});
-        options.signal?.throwIfAborted();
+        signal.throwIfAborted();
         throw error;
       } finally {
-        remove_abort();
+        signal.removeEventListener("abort", abort);
         reader.releaseLock();
       }
     });
@@ -572,7 +572,12 @@ class GuestClient {
       ...options.env,
     };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot();
+    const slot = this.#acquire_process_slot();
+    if (options.signal && !(await finishes_before(options.signal, slot))) {
+      void slot.then((release) => release());
+      throw options.signal.reason;
+    }
+    const release = await slot;
     try {
       const spawned = await spawn(session, argv, options.cwd ?? "/", env);
       return new ChildProcess({
