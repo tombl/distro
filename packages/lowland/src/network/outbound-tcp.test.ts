@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { createServer as create_http_server, type Server as HttpServer } from "node:http";
+import http from "node:http";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import { guest_test, type OutboundSession, type TestFixture } from "../../test/guest.ts";
@@ -9,7 +9,7 @@ import { collect, pattern_bytes } from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
 
-async function listen<T extends Server | HttpServer>(server: T) {
+async function listen<T extends Server | http.Server>(server: T) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return (server.address() as AddressInfo).port;
@@ -48,7 +48,7 @@ guest_test("outbound TCP", async (t, fixture) => {
   // away: the case where an early reset would cut the guest off.
   async function serve(body: Uint8Array, fn: (url: string, port: number) => Promise<void>) {
     const sockets: Socket[] = [];
-    const server = create_http_server((_request, response) => {
+    const server = http.createServer((_request, response) => {
       response.setHeader("connection", "close");
       response.setHeader("content-length", body.byteLength);
       response.end(body);

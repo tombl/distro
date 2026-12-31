@@ -9,12 +9,12 @@ if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
 }
 
 const changelog = readFileSync("CHANGELOG.md", "utf8");
-const escapedVersion = version.replaceAll(".", "\\.");
-const heading = new RegExp(`^## \\[${escapedVersion}\\] - \\d{4}-\\d{2}-\\d{2}\\s*$`, "m").exec(changelog);
+const escaped_version = version.replaceAll(".", "\\.");
+const heading = new RegExp(`^## \\[${escaped_version}\\] - \\d{4}-\\d{2}-\\d{2}\\s*$`, "m").exec(changelog);
 if (!heading) throw new Error(`CHANGELOG.md has no release section for ${version}`);
 
 const rest = changelog.slice(heading.index + heading[0].length);
-const nextHeading = rest.search(/^## \[/m);
-const notes = (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+const next_heading = rest.search(/^## \[/m);
+const notes = (next_heading === -1 ? rest : rest.slice(0, next_heading)).trim();
 if (!notes) throw new Error(`CHANGELOG.md release section for ${version} is empty`);
 process.stdout.write(`${notes}\n`);

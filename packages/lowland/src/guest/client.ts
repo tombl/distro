@@ -291,7 +291,7 @@ function* prefixes(path: string): Generator<string> {
   }
 }
 
-class GuestClient {
+class GuestClient implements FileSystem {
   readonly #session: GuestSession;
   #processes = 0;
   #process_waiters: (() => void)[] = [];

@@ -558,7 +558,9 @@ class VsockDriver implements VirtioDriver {
   // guest that is up doesn't mean that it is gone.
   connect(
     port: number,
-    { timeoutMs = this.#guest_answered ? undefined : 5000 }: { timeoutMs?: number } = {},
+    {
+      timeoutMs = this.#guest_answered ? undefined : 5000,
+    }: Parameters<VsockDevice["connect"]>[1] = {},
   ) {
     if (this.#lifetime.aborted) {
       return Promise.reject(new Error("vsock device is closed"));

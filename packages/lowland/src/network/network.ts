@@ -252,7 +252,7 @@ export function network_on(
   const ports = new Map<string, AbortSignal>();
   const host = ipv4_host(
     {
-      addPort: (receive) =>
+      add_port: (receive) =>
         ethernet.addPort((frame) => {
           const port = ports.get(frame.subarray(6, 12).join());
           if (port) receive(frame, port);
@@ -261,7 +261,7 @@ export function network_on(
     {
       ip: ipv4_number(GATEWAY_ADDRESS),
       mac_address: GATEWAY_MAC,
-      connectTcp(session) {
+      handle_outbound(session) {
         const { hostname, port } = session.target;
         if (hostname !== GATEWAY_ADDRESS) return connectTcp(session);
         return connectTcp({ ...session, target: { hostname: "127.0.0.1", port } });

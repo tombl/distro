@@ -85,7 +85,7 @@ function parse_ip(frame: Uint8Array): ParsedIpFragment | undefined {
 /** A switch that also says which of its ports sent a frame. */
 interface Ipv4Link {
   /** `port` is the same for every frame from one port, and aborts when that closes. */
-  addPort(receive: (frame: Uint8Array, port: AbortSignal) => void): EthernetPort;
+  add_port(receive: (frame: Uint8Array, port: AbortSignal) => void): EthernetPort;
 }
 
 interface Ipv4HostOptions {
@@ -95,14 +95,14 @@ interface Ipv4HostOptions {
    * Handles every TCP connection that a guest opens through the host, or to
    * the host itself.
    */
-  connectTcp(session: TcpSession): void | PromiseLike<void>;
+  handle_outbound(session: TcpSession): void | PromiseLike<void>;
 }
 
 /**
  * An IPv4 host on a switch. It answers pings, talks TCP and UDP to others on
  * the switch, and is the gateway for their TCP connections to everyone else.
  */
-export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4HostOptions) {
+export function ipv4_host(link: Ipv4Link, { ip, mac_address, handle_outbound }: Ipv4HostOptions) {
   const { receive_arp, resolve, forget_peers } = arp_endpoint({
     ip,
     mac_address,
@@ -113,7 +113,7 @@ export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4H
     allocate_port,
     resolve,
     send_ip,
-    connectTcp,
+    handle_outbound,
   });
   const { receive_udp, bind_udp, connect_udp } = udp_endpoint({
     ip,
@@ -337,7 +337,7 @@ export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4H
     }
   }
 
-  const switch_port = link.addPort((frame, port) => {
+  const switch_port = link.add_port((frame, port) => {
     if (!known_ports.has(port)) {
       known_ports.add(port);
       port.addEventListener("abort", () => forget_port(port), { once: true });

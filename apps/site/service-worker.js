@@ -14,7 +14,7 @@ const types = {
 // Nothing here can see that message, so give it time. In tests on an overloaded computer, 5 ms was
 // still too short once in 1,495 loads, and 20 ms never was. The wait can go once the browsers we
 // support have the fix for https://bugs.webkit.org/show_bug.cgi?id=325840.
-const pageDelay = 20;
+const page_delay = 20;
 
 // Existing Firefox installations may still start this worker after the page
 // becomes live-only. Retire their registration during the normal update cycle;
@@ -24,12 +24,12 @@ if (navigator.userAgent.includes("Firefox/")) {
   self.addEventListener("activate", (event) => event.waitUntil(self.registration.unregister()));
 }
 
-function contentType(name) {
+function content_type(name) {
   const extension = name.split(".").at(-1)?.toLowerCase();
   return types[extension] ?? "application/octet-stream";
 }
 
-async function bootFile(pathname) {
+async function boot_file(pathname) {
   const path = pathname.endsWith("/") ? `${pathname}index.html` : pathname;
   const parts = path.slice(1).split("/");
   if (parts.some((part) => !part || part === "." || part === "..")) return undefined;
@@ -42,7 +42,7 @@ async function bootFile(pathname) {
   return await (await directory.getFileHandle(parts.at(-1))).getFile();
 }
 
-async function liveRequest(event, url) {
+async function live_request(event, url) {
   if (url.searchParams.get("live") === "1") return true;
   if (!event.clientId) return false;
   const client = await self.clients.get(event.clientId);
@@ -56,23 +56,23 @@ async function serve(event) {
     url.origin !== location.origin ||
     !["GET", "HEAD"].includes(request.method) ||
     url.pathname === "/service-worker.js" ||
-    (await liveRequest(event, url))
+    (await live_request(event, url))
   ) {
     return fetch(request);
   }
 
   try {
-    const file = await bootFile(url.pathname);
+    const file = await boot_file(url.pathname);
     if (!file) return fetch(request);
     let body = file;
     if (request.destination === "document") {
-      await new Promise((resolve) => setTimeout(resolve, pageDelay));
+      await new Promise((resolve) => setTimeout(resolve, page_delay));
       // WebKit can also lose a file on its way to the new process, so send its contents.
       body = await file.arrayBuffer();
     }
     return new Response(request.method === "HEAD" ? null : body, {
       headers: {
-        "Content-Type": contentType(file.name),
+        "Content-Type": content_type(file.name),
         "Cross-Origin-Embedder-Policy": "require-corp",
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-origin",

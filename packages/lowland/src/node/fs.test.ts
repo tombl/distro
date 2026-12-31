@@ -25,7 +25,7 @@ const linux_open = {
   create: 0x40,
   exclusive: 0x80,
   truncate: 0x200,
-  closeOnExec: 0x80000,
+  close_on_exec: 0x80000,
   path: 0x200000,
 } as const;
 
@@ -164,7 +164,7 @@ test("node virtio-fs adapter enforces read-only shares in the backend", async ()
   const filesystem = new NodeFS(shared, { readOnly: true });
   const node = await filesystem.lookup(filesystem.root, name);
   assert(node);
-  const handle = await filesystem.open!(node, linux_open.readonly | linux_open.closeOnExec);
+  const handle = await filesystem.open!(node, linux_open.readonly | linux_open.close_on_exec);
   assert.equal(new TextDecoder().decode(await filesystem.read!(node, handle, 0n, 8)), "readable");
 
   for (const operation of [

@@ -1,24 +1,24 @@
 /** @type {MessagePort | null} */
-let bridgePort = null;
+let bridge_port = null;
 /** @type {Promise<MessagePort | null> | null} shared in-flight port acquisition */
 let acquiring = null;
 /** @type {(() => void) | null} wakes the current acquisition when a port lands */
-let onPort = null;
+let on_port = null;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("message", ({ data, ports }) => {
   if (data?.type !== "bridge:port") return;
-  bridgePort = ports[0];
-  onPort?.();
+  bridge_port = ports[0];
+  on_port?.();
 });
 
 self.addEventListener("fetch", (event) => {
   const { pathname } = new URL(event.request.url);
   // The connecting page only needs to know when it can reload into guest content.
   if (pathname === "/_bridge/status") {
-    event.respondWith(Response.json({ connected: bridgePort !== null }));
+    event.respondWith(Response.json({ connected: bridge_port !== null }));
     return;
   }
   // Everything belongs to the guest site except the bridge's own namespace
@@ -41,8 +41,8 @@ async function unavailable() {
  * callers onto one attempt so a burst of requests doesn't each ask.
  * @returns {Promise<MessagePort | null>}
  */
-function acquirePort() {
-  if (bridgePort) return Promise.resolve(bridgePort);
+function acquire_port() {
+  if (bridge_port) return Promise.resolve(bridge_port);
   if (!acquiring) {
     acquiring = (async () => {
       const clients = await self.clients.matchAll({ includeUncontrolled: true });
@@ -51,19 +51,19 @@ function acquirePort() {
       const bound = clients.some(({ url }) => new URL(url).pathname === "/_bridge/bridge.html");
       for (const client of clients) client.postMessage({ type: "bridge:need-port" });
       await new Promise((resolve) => {
-        onPort = resolve;
+        on_port = resolve;
         setTimeout(resolve, bound ? 15_000 : 1000);
       });
-      onPort = null;
+      on_port = null;
       acquiring = null;
-      return bridgePort;
+      return bridge_port;
     })();
   }
   return acquiring;
 }
 
 async function proxy(request) {
-  const port = await acquirePort();
+  const port = await acquire_port();
   if (!port) return unavailable();
 
   const buffer = await request.arrayBuffer();
@@ -86,9 +86,9 @@ async function proxy(request) {
     // Timed out: the port is presumed dead (its VM page stopped answering
     // mid-connection). Drop it only if it's still the current one — a newer port
     // may have arrived while this older request was timing out.
-    if (bridgePort === port) {
+    if (bridge_port === port) {
       port.close();
-      bridgePort = null;
+      bridge_port = null;
     }
     return unavailable();
   }

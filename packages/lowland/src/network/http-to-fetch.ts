@@ -59,7 +59,7 @@ async function exchange(
 ) {
   // This is a gateway request boundary: reject lone-LF syntax rather than
   // allowing different HTTP parsers to disagree about message boundaries.
-  const reader = new ByteReader(session.readable, { strictCrlf: true });
+  const reader = new ByteReader(session.readable, { strict_crlf: true });
   const writer = session.writable.getWriter();
   const abort = new AbortController();
   const stop = () => abort.abort(session.signal.reason);

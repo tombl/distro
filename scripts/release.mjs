@@ -24,7 +24,7 @@ function fail(message) {
   process.exit(1);
 }
 
-function nextVersion(version, kind) {
+function next_version(version, kind) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) fail(`unsupported version ${JSON.stringify(version)}`);
   let [, major, minor, patch] = match.map(Number);
@@ -43,8 +43,8 @@ if (output("git", ["rev-parse", "HEAD"]) !== output("git", ["rev-parse", "origin
 }
 
 const workspace = readFileSync("pnpm-workspace.yaml", "utf8");
-const packageDirectories = [...workspace.matchAll(/^\s*-\s+([^#\s]+)\s*$/gm)].map((match) => match[1]);
-const packages = packageDirectories
+const package_directories = [...workspace.matchAll(/^\s*-\s+([^#\s]+)\s*$/gm)].map((match) => match[1]);
+const packages = package_directories
   .map((directory) => {
     const path = resolve(directory, "package.json");
     return { path, manifest: JSON.parse(readFileSync(path, "utf8")) };
@@ -53,25 +53,25 @@ const packages = packageDirectories
 
 const versions = new Set(packages.map(({ manifest }) => manifest.version));
 if (versions.size !== 1) fail(`workspace packages are not in lockstep: ${[...versions].join(", ")}`);
-const version = nextVersion([...versions][0], bump);
+const version = next_version([...versions][0], bump);
 const tag = `v${version}`;
 
 if (spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/tags/${tag}`]).status === 0) {
   fail(`tag ${tag} already exists`);
 }
 
-const changelogPath = resolve("CHANGELOG.md");
-const changelog = readFileSync(changelogPath, "utf8");
+const changelog_path = resolve("CHANGELOG.md");
+const changelog = readFileSync(changelog_path, "utf8");
 const heading = "## [Unreleased]";
-const headingIndex = changelog.indexOf(heading);
-if (headingIndex === -1) fail("CHANGELOG.md has no [Unreleased] heading");
-if (changelog.indexOf(heading, headingIndex + heading.length) !== -1) {
+const heading_index = changelog.indexOf(heading);
+if (heading_index === -1) fail("CHANGELOG.md has no [Unreleased] heading");
+if (changelog.indexOf(heading, heading_index + heading.length) !== -1) {
   fail("CHANGELOG.md has more than one [Unreleased] heading");
 }
-const sectionStart = headingIndex + heading.length;
-const nextHeading = changelog.slice(sectionStart).search(/^## \[/m);
-const sectionEnd = nextHeading === -1 ? changelog.length : sectionStart + nextHeading;
-if (!changelog.slice(sectionStart, sectionEnd).trim()) fail("CHANGELOG.md [Unreleased] section is empty");
+const section_start = heading_index + heading.length;
+const next_heading = changelog.slice(section_start).search(/^## \[/m);
+const section_end = next_heading === -1 ? changelog.length : section_start + next_heading;
+if (!changelog.slice(section_start, section_end).trim()) fail("CHANGELOG.md [Unreleased] section is empty");
 
 for (const pkg of packages) {
   pkg.manifest.version = version;
@@ -79,10 +79,10 @@ for (const pkg of packages) {
 }
 
 const date = new Date().toISOString().slice(0, 10);
-writeFileSync(changelogPath, changelog.replace(heading, `${heading}\n\n## [${version}] - ${date}`));
+writeFileSync(changelog_path, changelog.replace(heading, `${heading}\n\n## [${version}] - ${date}`));
 
-const changedFiles = ["CHANGELOG.md", ...packages.map(({ path }) => path)];
-run("git", ["add", "--", ...changedFiles]);
+const changed_files = ["CHANGELOG.md", ...packages.map(({ path }) => path)];
+run("git", ["add", "--", ...changed_files]);
 run("git", ["diff", "--cached", "--check"]);
 run("git", ["commit", "-m", `Release ${tag}`]);
 run("git", ["tag", "--annotate", tag, "--message", `Release ${tag}`]);

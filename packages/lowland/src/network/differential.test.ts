@@ -177,7 +177,7 @@ interface OursParse {
   body?: Uint8Array;
   credentials?: string;
   redirect?: string;
-  referrerPolicy?: string;
+  referrer_policy?: string;
 }
 
 /** Runs the adapter's exchange over in-process streams, capturing what it forwards. */
@@ -220,7 +220,7 @@ async function ours_parse(bytes: Uint8Array): Promise<OursParse> {
       body: captured.body,
       credentials: captured.request.credentials,
       redirect: captured.request.redirect,
-      referrerPolicy: captured.request.referrerPolicy,
+      referrer_policy: captured.request.referrerPolicy,
     };
   }
   return { forwarded: false, response };
@@ -360,7 +360,7 @@ test(`adapter agrees with node:http on the generated corpus (seed ${SEED}, scale
           assert_request_fields(entry, node, ours);
           assert.equal(ours.credentials, "omit");
           assert.equal(ours.redirect, "manual");
-          assert.equal(ours.referrerPolicy, "no-referrer");
+          assert.equal(ours.referrer_policy, "no-referrer");
           if (expects_continue(entry.bytes)) {
             stats.interim++;
             assert.match(

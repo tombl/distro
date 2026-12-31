@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 let directory: Promise<string> | undefined;
 
-export function testAssets(): Promise<string> {
+export function test_assets(): Promise<string> {
   const configured = process.env.LOWLAND_TEST_ASSETS;
   if (configured) return Promise.resolve(configured);
   directory ??= promisify(execFile)(
@@ -27,6 +27,6 @@ export function testAssets(): Promise<string> {
   return directory;
 }
 
-export async function testAsset(name: string): Promise<string> {
-  return join(await testAssets(), name);
+export async function test_asset(name: string): Promise<string> {
+  return join(await test_assets(), name);
 }

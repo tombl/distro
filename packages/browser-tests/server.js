@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { testAsset, testAssets } from "../../scripts/test-assets.ts";
+import { test_asset, test_assets } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const types = {
@@ -39,7 +39,7 @@ const assets = new Set([
 // requests to the candidate repository, and still fetches other assets
 // from assets.low.land directly.
 async function siteServiceWorker() {
-  const source = await readFile(await testAsset("site/service-worker.js"), "utf8");
+  const source = await readFile(await test_asset("site/service-worker.js"), "utf8");
   const patched = source
     .replace("  const { request } = event;", "  let { request } = event;")
     .replace(
@@ -63,12 +63,12 @@ async function siteServiceWorker() {
 async function resolve(relative) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
-    const directory = await testAssets();
+    const directory = await test_assets();
     return relative.startsWith("apk/")
       ? join(directory, relative)
       : join(directory, "site", relative);
   }
-  if (assets.has(relative)) return testAsset(relative);
+  if (assets.has(relative)) return test_asset(relative);
   if (relative === "service-worker.js") return join(here, "../../apps/site/service-worker.js");
   if (relative === "vm-test-protocol.js") {
     return join(here, "../../distro/build-support/vm-test/protocol.js");
