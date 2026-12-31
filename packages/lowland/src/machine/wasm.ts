@@ -27,10 +27,16 @@ export function pick_modules(
   return modules;
 }
 
-/** What the threads of a process share. */
+/** What a worker's user code runs in. The threads of a process share the memory. */
 export interface UserContext {
-  /** What the kernel fills each thread's function table with. */
+  /**
+   * What fills this worker's function table. The kernel tells each thread's
+   * worker on its own what to map, so this is not shared. Threads and forks
+   * made here start with a copy.
+   */
   modules: Modules;
+  /** Those that only this thread has mapped. Forks made here copy them too, threads do not. */
+  own_modules: Modules;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
   maximum_pages: number;
@@ -121,6 +127,8 @@ export const OfferKind = {
   Memory: 1,
   /** The thread's function table. */
   Table: 2,
+  /** A global that holds a number. */
+  Number: 3,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
@@ -188,7 +196,18 @@ export interface Imports {
     /** Drops what an exec that failed made, and ends its successor. */
     space_drop(): void;
     /** Fills the function table, offering the module a list of struct wasm_offer. */
-    instantiate(handle: number, table_size: number, offers: number, count: number): number;
+    instantiate(
+      handle: number,
+      table_size: number,
+      offers: number,
+      count: number,
+      /** Whether only this thread maps the module. */
+      own: number,
+    ): number;
+    /** Empties slots of the function table. */
+    clear(slot: number, slots: number): void;
+    /** Lets go of a module that filled slots. */
+    module_drop(handle: number): void;
     /**
      * Starts the successor spawned for an exec, then ends this worker without
      * returning.
@@ -367,7 +386,8 @@ export function kernel_imports({
           const context = get_user_context();
           if (!context) return -22; // invalid argument
           if (user_memory !== UserMemory.Copy) {
-            return spawn_worker(fn, arg, name, user_memory, context, null);
+            const shared = { ...context, own_modules: new Map() };
+            return spawn_worker(fn, arg, name, user_memory, shared, null);
           }
           if (!wait) return -22; // invalid argument
           return spawn_worker(fn, arg, name, user_memory, context, wait >>> 0);
