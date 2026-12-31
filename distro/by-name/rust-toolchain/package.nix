@@ -8,6 +8,7 @@
 # WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
 # musl. The std patches are small enough to live in patches/.
 {
+  callPackage,
   fetchCrateSource,
   lib,
   pkgs,
@@ -169,4 +170,5 @@ lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } std
     cargo
     ;
   inherit libcSrc libcSrcs;
+  tests.libc = callPackage ./libc/check.nix { };
 }
