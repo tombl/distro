@@ -1,0 +1,507 @@
+Start child processes with clone() on WebAssembly, which has no fork().
+
+Nano runs commands, the spell checker, the linter and the formatter in child
+processes. What each one does moves to a function, so that one helper can start
+them with either call.
+
+diff --git a/src/definitions.h b/src/definitions.h
+index eb83230..951b703 100644
+--- a/src/definitions.h
++++ b/src/definitions.h
+@@ -50,6 +50,11 @@
+ #include <limits.h>
+ #endif
+ 
++/* A child process can be started with fork() or, on WebAssembly, clone(). */
++#if defined(HAVE_FORK) || defined(__wasm__)
++#define CAN_SPAWN  1
++#endif
++
+ /* Set a default value for PATH_MAX if there isn't one. */
+ #ifndef PATH_MAX
+ #define PATH_MAX  4096
+diff --git a/src/files.c b/src/files.c
+index 9302834..41e5826 100644
+--- a/src/files.c
++++ b/src/files.c
+@@ -947,10 +947,72 @@ void send_data(const linestruct *line, int fd)
+ 	fclose(tube);
+ }
+ 
++#if defined(CAN_SPAWN) && defined(HAVE_PIPE) && defined(HAVE_WAITPID)
++typedef struct {
++	const char *command;
++		/* The command to run, as the user typed it. */
++	bool capture_output;
++		/* Whether the command's output goes to nano instead of the terminal. */
++	int *from_fd, *to_fd;
++		/* The pipes through which text will be read and written. */
++} commandstruct;
++
++typedef struct {
++	const linestruct *line;
++		/* The first line to send. */
++	int fd;
++		/* The file descriptor to send it to. */
++} textstruct;
++
++/* In a child process: run a command in a shell. */
++static int run_the_command(void *data)
++{
++	const commandstruct *cs = data;
++	const char *theshell = getenv("SHELL");
++
++	if (theshell == NULL)
++		theshell = (char *)"/bin/sh";
++
++	/* Close the unused read end of the output pipe. */
++	close(cs->from_fd[0]);
++
++	/* Connect the write end of the output pipe to the process' output streams. */
++	if (cs->capture_output && dup2(cs->from_fd[1], STDOUT_FILENO) < 0)
++		exit(3);
++	if (dup2(cs->from_fd[1], STDERR_FILENO) < 0)
++		exit(4);
++
++	/* If the parent sends text, connect the read end of the
++	 * feeding pipe to the child's input stream. */
++	if (should_pipe) {
++		if (dup2(cs->to_fd[0], STDIN_FILENO) < 0)
++			exit(5);
++		close(cs->from_fd[1]);
++		close(cs->to_fd[1]);
++	}
++
++	/* Run the given command inside the preferred shell. */
++	execl(theshell, tail(theshell), "-c", should_pipe ? cs->capture_output ?
++						&cs->command[1] : &cs->command[2] : cs->command, NULL);
++
++	/* If the exec call returns, there was an error. */
++	exit(6);
++}
++
++/* In a child process: pipe text to the command. */
++static int send_the_text(void *data)
++{
++	const textstruct *text = data;
++
++	send_data(text->line, text->fd);
++	exit(0);
++}
++#endif
++
+ /* Execute the given command in a shell. */
+ void execute_command(const char *command)
+ {
+-#if defined(HAVE_FORK) && defined(HAVE_PIPE) && defined(HAVE_WAITPID)
++#if defined(CAN_SPAWN) && defined(HAVE_PIPE) && defined(HAVE_WAITPID)
+ 	int from_fd[2], to_fd[2];
+ 		/* The pipes through which text will be written and read. */
+ 	struct sigaction oldaction, newaction = {{0}};
+@@ -973,38 +1035,9 @@ void execute_command(const char *command)
+ 		return;
+ 	}
+ 
+-	/* Fork a child process to run the command in. */
+-	if ((pid_of_command = fork()) == 0) {
+-		const char *theshell = getenv("SHELL");
+-
+-		if (theshell == NULL)
+-			theshell = (char *)"/bin/sh";
+-
+-		/* Child: close the unused read end of the output pipe. */
+-		close(from_fd[0]);
+-
+-		/* Connect the write end of the output pipe to the process' output streams. */
+-		if (capture_output && dup2(from_fd[1], STDOUT_FILENO) < 0)
+-			exit(3);
+-		if (dup2(from_fd[1], STDERR_FILENO) < 0)
+-			exit(4);
+-
+-		/* If the parent sends text, connect the read end of the
+-		 * feeding pipe to the child's input stream. */
+-		if (should_pipe) {
+-			if (dup2(to_fd[0], STDIN_FILENO) < 0)
+-				exit(5);
+-			close(from_fd[1]);
+-			close(to_fd[1]);
+-		}
+-
+-		/* Run the given command inside the preferred shell. */
+-		execl(theshell, tail(theshell), "-c", should_pipe ? capture_output ?
+-										&command[1] : &command[2] : command, NULL);
+-
+-		/* If the exec call returns, there was an error. */
+-		exit(6);
+-	}
++	/* Start a child process to run the command in. */
++	pid_of_command = run_in_child(run_the_command,
++						&(commandstruct){command, capture_output, from_fd, to_fd});
+ 
+ 	/* Parent: close the unused write end of the pipe. */
+ 	close(from_fd[1]);
+@@ -1048,10 +1081,8 @@ void execute_command(const char *command)
+ 		}
+ 
+ 		/* Create a separate process for piping the data to the command. */
+-		if ((pid_of_sender = fork()) == 0) {
+-			send_data(whole_buffer ? openfile->filetop : cutbuffer, to_fd[1]);
+-			exit(0);
+-		}
++		pid_of_sender = run_in_child(send_the_text,
++						&(textstruct){whole_buffer ? openfile->filetop : cutbuffer, to_fd[1]});
+ 
+ 		if (pid_of_sender < 0)
+ 			statusline(ALERT, _("Could not fork: %s"), strerror(errno));
+diff --git a/src/prototypes.h b/src/prototypes.h
+index 7b6896a..7cf89a4 100644
+--- a/src/prototypes.h
++++ b/src/prototypes.h
+@@ -559,6 +559,9 @@ void complete_a_word(void);
+ #endif
+ 
+ /* All functions in utils.c. */
++#ifdef CAN_SPAWN
++pid_t run_in_child(int (*function)(void *), void *data);
++#endif
+ void get_homedir(void);
+ const char *tail(const char *path);
+ char *concatenate(const char *path, const char *name);
+diff --git a/src/text.c b/src/text.c
+index 06f3434..3d8bc7a 100644
+--- a/src/text.c
++++ b/src/text.c
+@@ -2106,10 +2106,21 @@ bool replace_buffer(const char *filename, undo_type action, const char *operatio
+ 	return TRUE;
+ }
+ 
++#if defined(CAN_SPAWN) && defined(HAVE_WAIT)
++/* In a child process: run the program with the given arguments. */
++static int run_the_program(void *arguments)
++{
++	execvp(((char **)arguments)[0], arguments);
++
++	/* Terminate the child if the program is not found. */
++	exit(9);
++}
++#endif
++
+ /* Execute the given program, with the given temp file as last argument. */
+ void treat(char *tempfile_name, char *theprogram, bool spelling)
+ {
+-#if defined(HAVE_FORK) && defined(HAVE_WAIT)
++#if defined(CAN_SPAWN) && defined(HAVE_WAIT)
+ 	ssize_t was_lineno = openfile->current->lineno;
+ 	size_t was_pww = openfile->placewewant;
+ 	size_t was_x = openfile->current_x;
+@@ -2147,13 +2158,8 @@ void treat(char *tempfile_name, char *theprogram, bool spelling)
+ 
+ 	construct_argument_list(&arguments, theprogram, tempfile_name);
+ 
+-	/* Fork a child process and run the given program in it. */
+-	if ((thepid = fork()) == 0) {
+-		execvp(arguments[0], arguments);
+-
+-		/* Terminate the child if the program is not found. */
+-		exit(9);
+-	} else if (thepid > 0) {
++	/* Start a child process and run the given program in it. */
++	if ((thepid = run_in_child(run_the_program, arguments)) > 0) {
+ 		/* Block SIGWINCHes while waiting for the forked program to end,
+ 		 * so nano doesn't get pushed past the wait(). */
+ 		block_sigwinch(TRUE);
+@@ -2345,17 +2351,99 @@ bool fix_spello(const char *word)
+ 	return proceed;
+ }
+ 
++#if defined(CAN_SPAWN) && defined(HAVE_WAITPID)
++typedef struct {
++	const char *tempfile_name;
++		/* The file that holds the text to be checked. */
++	int *spell_fd, *sort_fd, *uniq_fd;
++		/* The pipes that take the output of each program. */
++} pipesstruct;
++
++/* In a child process: list the misspelled words. */
++static int run_spell(void *data)
++{
++	const pipesstruct *pipes = data;
++	int tempfile_fd = open(pipes->tempfile_name, O_RDONLY);
++
++	if (tempfile_fd < 0)
++		exit(6);
++
++	/* Connect standard input to the temporary file. */
++	if (dup2(tempfile_fd, STDIN_FILENO) < 0)
++		exit(7);
++
++	/* Connect standard output to the write end of the first pipe. */
++	if (dup2(pipes->spell_fd[1], STDOUT_FILENO) < 0)
++		exit(8);
++
++	close(tempfile_fd);
++	close(pipes->spell_fd[0]);
++	close(pipes->spell_fd[1]);
++
++	/* Try to run 'hunspell'; if that fails, fall back to 'spell'. */
++	execlp("hunspell", "hunspell", "-l", NULL);
++	execlp("spell", "spell", NULL);
++
++	/* Indicate failure when neither speller was found. */
++	exit(9);
++}
++
++/* In a child process: sort the misspelled words. */
++static int run_sort(void *data)
++{
++	const pipesstruct *pipes = data;
++
++	/* Connect standard input to the read end of the first pipe. */
++	if (dup2(pipes->spell_fd[0], STDIN_FILENO) < 0)
++		exit(7);
++
++	/* Connect standard output to the write end of the second pipe. */
++	if (dup2(pipes->sort_fd[1], STDOUT_FILENO) < 0)
++		exit(8);
++
++	close(pipes->spell_fd[0]);
++	close(pipes->sort_fd[0]);
++	close(pipes->sort_fd[1]);
++
++	/* Now run the sort program.  Use -f to mix upper and lower case. */
++	execlp("sort", "sort", "-f", NULL);
++
++	exit(9);
++}
++
++/* In a child process: leave out the double words. */
++static int run_uniq(void *data)
++{
++	const pipesstruct *pipes = data;
++
++	if (dup2(pipes->sort_fd[0], STDIN_FILENO) < 0)
++		exit(7);
++
++	if (dup2(pipes->uniq_fd[1], STDOUT_FILENO) < 0)
++		exit(8);
++
++	close(pipes->sort_fd[0]);
++	close(pipes->uniq_fd[0]);
++	close(pipes->uniq_fd[1]);
++
++	execlp("uniq", "uniq", NULL);
++
++	exit(9);
++}
++#endif
++
+ /* Use 'spell' to get a list of misspelled words, feed them through 'sort'
+  * and 'uniq', then offer them one by one to the user for correction. */
+ void spell_check(const char *tempfile_name)
+ {
+-#if defined(HAVE_FORK) && defined(HAVE_WAITPID)
++#if defined(CAN_SPAWN) && defined(HAVE_WAITPID)
+ 	char *misspellings, *pointer, *oneword;
+ 	long pipesize;
+ 	size_t buffersize, totalread;
+ 	ssize_t bytesread;
+ 	int errornumber;
+-	int spell_fd[2], sort_fd[2], uniq_fd[2], tempfile_fd = -1;
++	int spell_fd[2], sort_fd[2], uniq_fd[2];
++	pipesstruct pipes = {tempfile_name, spell_fd, sort_fd, uniq_fd};
+ 	pid_t pid_spell, pid_sort, pid_uniq;
+ 	int spell_status, sort_status, uniq_status;
+ 	unsigned stash[sizeof(flags) / sizeof(flags[0])];
+@@ -2368,74 +2456,20 @@ void spell_check(const char *tempfile_name)
+ 
+ 	statusbar(_("Invoking spell checker..."));
+ 
+-	/* Fork a process to run spell in. */
+-	if ((pid_spell = fork()) == 0) {
+-		/* Child: open the temporary file that holds the text to be checked. */
+-		if ((tempfile_fd = open(tempfile_name, O_RDONLY)) < 0)
+-			exit(6);
+-
+-		/* Connect standard input to the temporary file. */
+-		if (dup2(tempfile_fd, STDIN_FILENO) < 0)
+-			exit(7);
+-
+-		/* Connect standard output to the write end of the first pipe. */
+-		if (dup2(spell_fd[1], STDOUT_FILENO) < 0)
+-			exit(8);
+-
+-		close(tempfile_fd);
+-		close(spell_fd[0]);
+-		close(spell_fd[1]);
+-
+-		/* Try to run 'hunspell'; if that fails, fall back to 'spell'. */
+-		execlp("hunspell", "hunspell", "-l", NULL);
+-		execlp("spell", "spell", NULL);
+-
+-		/* Indicate failure when neither speller was found. */
+-		exit(9);
+-	}
++	/* Start a process to run spell in. */
++	pid_spell = run_in_child(run_spell, &pipes);
+ 
+ 	/* Parent: close the unused write end of the first pipe. */
+ 	close(spell_fd[1]);
+ 
+-	/* Fork a process to run sort in. */
+-	if ((pid_sort = fork()) == 0) {
+-		/* Connect standard input to the read end of the first pipe. */
+-		if (dup2(spell_fd[0], STDIN_FILENO) < 0)
+-			exit(7);
+-
+-		/* Connect standard output to the write end of the second pipe. */
+-		if (dup2(sort_fd[1], STDOUT_FILENO) < 0)
+-			exit(8);
+-
+-		close(spell_fd[0]);
+-		close(sort_fd[0]);
+-		close(sort_fd[1]);
+-
+-		/* Now run the sort program.  Use -f to mix upper and lower case. */
+-		execlp("sort", "sort", "-f", NULL);
+-
+-		exit(9);
+-	}
++	/* Start a process to run sort in. */
++	pid_sort = run_in_child(run_sort, &pipes);
+ 
+ 	close(spell_fd[0]);
+ 	close(sort_fd[1]);
+ 
+-	/* Fork a process to run uniq in. */
+-	if ((pid_uniq = fork()) == 0) {
+-		if (dup2(sort_fd[0], STDIN_FILENO) < 0)
+-			exit(7);
+-
+-		if (dup2(uniq_fd[1], STDOUT_FILENO) < 0)
+-			exit(8);
+-
+-		close(sort_fd[0]);
+-		close(uniq_fd[0]);
+-		close(uniq_fd[1]);
+-
+-		execlp("uniq", "uniq", NULL);
+-
+-		exit(9);
+-	}
++	/* Start a process to run uniq in. */
++	pid_uniq = run_in_child(run_uniq, &pipes);
+ 
+ 	close(sort_fd[0]);
+ 	close(uniq_fd[1]);
+@@ -2602,10 +2636,36 @@ lintstruct* free_one_lint(lintstruct *thisone)
+ 	return nextone;
+ }
+ 
++#if defined(CAN_SPAWN) && defined(HAVE_WAITPID)
++/* In a child process: run the linter, with its output going into the pipe. */
++static int run_linter(void *data)
++{
++	int *lint_fd = data;
++	char **lintargs = NULL;
++
++	/* Redirect standard output and standard error into the pipe. */
++	if (dup2(lint_fd[1], STDOUT_FILENO) < 0)
++		exit(7);
++	if (dup2(lint_fd[1], STDERR_FILENO) < 0)
++		exit(8);
++
++	close(lint_fd[0]);
++	close(lint_fd[1]);
++
++	construct_argument_list(&lintargs, openfile->syntax->linter, openfile->filename);
++
++	/* Start the linter program; we are using $PATH. */
++	execvp(lintargs[0], lintargs);
++
++	/* This is only reached when the linter is not found. */
++	exit(9);
++}
++#endif
++
+ /* Run a linting program on the current buffer. */
+ void do_linter(void)
+ {
+-#if defined(HAVE_FORK) && defined(HAVE_WAITPID)
++#if defined(CAN_SPAWN) && defined(HAVE_WAITPID)
+ 	char *lintings, *pointer, *onelint;
+ 	size_t buffersize, totalread;
+ 	ssize_t bytesread;
+@@ -2654,27 +2714,8 @@ void do_linter(void)
+ 	currmenu = MLINTER;
+ 	statusbar(_("Invoking linter..."));
+ 
+-	/* Fork a process to run the linter in. */
+-	if ((thepid = fork()) == 0) {
+-		char **lintargs = NULL;
+-
+-		/* Redirect standard output and standard error into the pipe. */
+-		if (dup2(lint_fd[1], STDOUT_FILENO) < 0)
+-			exit(7);
+-		if (dup2(lint_fd[1], STDERR_FILENO) < 0)
+-			exit(8);
+-
+-		close(lint_fd[0]);
+-		close(lint_fd[1]);
+-
+-		construct_argument_list(&lintargs, openfile->syntax->linter, openfile->filename);
+-
+-		/* Start the linter program; we are using $PATH. */
+-		execvp(lintargs[0], lintargs);
+-
+-		/* This is only reached when the linter is not found. */
+-		exit(9);
+-	}
++	/* Start a process to run the linter in. */
++	thepid = run_in_child(run_linter, lint_fd);
+ 
+ 	/* Parent continues here. */
+ 	close(lint_fd[1]);
+diff --git a/src/utils.c b/src/utils.c
+index 0fb7e46..a23ff53 100644
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -25,9 +25,39 @@
+ #ifdef HAVE_PWD_H
+ #include <pwd.h>
+ #endif
++#ifdef __wasm__
++#include <sched.h>
++#include <signal.h>
++#endif
+ #include <string.h>
+ #include <unistd.h>
+ 
++#ifdef CAN_SPAWN
++/* Call the given function in a new process, which has a copy of everything in
++ * memory.  The function must not return.  Return the PID, or -1 on failure. */
++pid_t run_in_child(int (*function)(void *), void *data)
++{
++#ifdef HAVE_FORK
++	pid_t pid = fork();
++
++	if (pid == 0)
++		exit(function(data));
++
++	return pid;
++#else
++	/* A program can't copy its own call stack here, so give the child a new one. */
++	const size_t stack_size = 256 * 1024;
++	char *stack = nmalloc(stack_size);
++	pid_t pid = clone(function, stack + stack_size, SIGCHLD, data);
++
++	/* The child uses its own copy. */
++	free(stack);
++
++	return pid;
++#endif
++}
++#endif
++
+ /* Set global variable `homedir` to the user's home directory.  First try
+  * $HOME, otherwise consult the password database for the current UID. */
+ void get_homedir(void)
