@@ -21,7 +21,7 @@ index 27abeb3..9b928b2 100644
  misc-utils/enosys.c: syscalls.h errnos.h
 diff --git a/misc-utils/test_fd_events.c b/misc-utils/test_fd_events.c
 new file mode 100644
-index 0000000..f1dba9e
+index 0000000..18817b7
 --- /dev/null
 +++ b/misc-utils/test_fd_events.c
 @@ -0,0 +1,83 @@
@@ -60,6 +60,8 @@ index 0000000..f1dba9e
 +	tfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
 +	if (tfd < 0)
 +		return 1;
++	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
++		return 5;
 +	if (timerfd_settime(tfd, 0, &timer, NULL) != 0)
 +		return 2;
 +	efd = epoll_create1(0);
@@ -69,8 +71,6 @@ index 0000000..f1dba9e
 +	ev.data.fd = tfd;
 +	if (epoll_ctl(efd, EPOLL_CTL_ADD, tfd, &ev) != 0)
 +		return 4;
-+	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
-+		return 5;
 +	if (epoll_wait(efd, &ev, 1, 2000) != 1)
 +		return 6;
 +	if (clock_gettime(CLOCK_MONOTONIC, &then) != 0)
