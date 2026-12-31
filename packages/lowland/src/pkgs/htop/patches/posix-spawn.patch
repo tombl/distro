@@ -1,0 +1,264 @@
+WebAssembly has no fork(). Use posix_spawnp() to run the programs htop
+reads from and report spawn failures before waiting for a child.
+
+--- a/OpenFilesScreen.c
++++ b/OpenFilesScreen.c
+@@ -108,32 +108,16 @@
+       return pdata;
+    }
+ 
+-   pid_t child = fork();
++   char buffer[32] = {0};
++   xSnprintf(buffer, sizeof(buffer), "%d", pid);
++   pid_t child = xSpawn((const char* const[]){"lsof", "-P", "-o", "-p", buffer, "-F", NULL}, fdpair, false);
+    if (child < 0) {
++      pdata->error = errno == ENOENT ? 127 : 1;
+       close(fdpair[1]);
+       close(fdpair[0]);
+-      pdata->error = 1;
+-      return pdata;
+-   }
+-
+-   if (child == 0) {
+-      close(fdpair[0]);
+-      dup2(fdpair[1], STDOUT_FILENO);
+-      close(fdpair[1]);
+-      int fdnull = open("/dev/null", O_WRONLY);
+-      if (fdnull < 0) {
+-         _exit(1);
+-      }
+-
+-      dup2(fdnull, STDERR_FILENO);
+-      close(fdnull);
+-      char buffer[32] = {0};
+-      xSnprintf(buffer, sizeof(buffer), "%d", pid);
+-      // Use of NULL in variadic functions must have a pointer cast.
+-      // The NULL constant is not required by standard to have a pointer type.
+-      execlp("lsof", "lsof", "-P", "-o", "-p", buffer, "-F", (char*)NULL);
+-      _exit(127);
+-   }
++      return pdata;
++   }
++
+    close(fdpair[1]);
+ 
+    OpenFiles_Data* item = &(pdata->data);
+--- a/TraceScreen.c
++++ b/TraceScreen.c
+@@ -76,41 +76,22 @@
+    if (fcntl(fdpair[1], F_SETFL, O_NONBLOCK) < 0)
+       goto err;
+ 
+-   pid_t child = fork();
++   char buffer[32] = {0};
++   xSnprintf(buffer, sizeof(buffer), "%d", Process_getPid(this->super.process));
++
++   #if defined(HTOP_FREEBSD) || defined(HTOP_OPENBSD) || defined(HTOP_NETBSD) || defined(HTOP_DRAGONFLYBSD) || defined(HTOP_SOLARIS)
++      const char* const argv[] = {"truss", "-s", "512", "-p", buffer, NULL};
++   #elif defined(HTOP_LINUX)
++      const char* const argv[] = {"strace", "-T", "-tt", "-s", "512", "-p", buffer, NULL};
++   #else
++      const char* const argv[] = {NULL};
++      errno = ENOTSUP;
++      goto err;
++   #endif
++
++   pid_t child = xSpawn(argv, fdpair, true);
+    if (child < 0)
+       goto err;
+-
+-   if (child == 0) {
+-      close(fdpair[0]);
+-
+-      dup2(fdpair[1], STDOUT_FILENO);
+-      dup2(fdpair[1], STDERR_FILENO);
+-      close(fdpair[1]);
+-
+-      char buffer[32] = {0};
+-      xSnprintf(buffer, sizeof(buffer), "%d", Process_getPid(this->super.process));
+-
+-      #if defined(HTOP_FREEBSD) || defined(HTOP_OPENBSD) || defined(HTOP_NETBSD) || defined(HTOP_DRAGONFLYBSD) || defined(HTOP_SOLARIS)
+-         // Use of NULL in variadic functions must have a pointer cast.
+-         // The NULL constant is not required by standard to have a pointer type.
+-         execlp("truss", "truss", "-s", "512", "-p", buffer, (void*)NULL);
+-
+-         // Should never reach here, unless execlp fails ...
+-         const char* message = "Could not execute 'truss'. Please make sure it is available in your $PATH.";
+-         (void)! write(STDERR_FILENO, message, strlen(message));
+-      #elif defined(HTOP_LINUX)
+-         execlp("strace", "strace", "-T", "-tt", "-s", "512", "-p", buffer, (void*)NULL);
+-
+-         // Should never reach here, unless execlp fails ...
+-         const char* message = "Could not execute 'strace'. Please make sure it is available in your $PATH.";
+-         (void)! write(STDERR_FILENO, message, strlen(message));
+-      #else // HTOP_DARWIN, HTOP_PCP == HTOP_UNSUPPORTED
+-         const char* message = "Tracing unavailable on not supported system.";
+-         (void)! write(STDERR_FILENO, message, strlen(message));
+-      #endif
+-
+-      _exit(127);
+-   }
+ 
+    this->child = child;
+ 
+--- a/XUtils.c
++++ b/XUtils.c
+@@ -14,6 +14,7 @@
+ #include <fcntl.h>
+ #include <limits.h>
+ #include <math.h>
++#include <spawn.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+@@ -341,6 +342,33 @@
+    return ret;
+ }
+ 
++pid_t xSpawn(const char* const argv[], const int fdpair[2], bool withErrors) {
++   extern char** environ;
++   posix_spawn_file_actions_t actions;
++   pid_t child;
++
++   int error = posix_spawn_file_actions_init(&actions);
++   if (!error) {
++      error = posix_spawn_file_actions_addclose(&actions, fdpair[0]);
++      if (!error)
++         error = posix_spawn_file_actions_adddup2(&actions, fdpair[1], STDOUT_FILENO);
++      if (!error)
++         error = withErrors
++            ? posix_spawn_file_actions_adddup2(&actions, fdpair[1], STDERR_FILENO)
++            : posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
++      if (!error)
++         error = posix_spawn_file_actions_addclose(&actions, fdpair[1]);
++      if (!error)
++         error = posix_spawnp(&child, argv[0], &actions, NULL, (char* const*)argv, environ);
++      posix_spawn_file_actions_destroy(&actions);
++   }
++   if (error) {
++      errno = error;
++      return -1;
++   }
++   return child;
++}
++
+ ssize_t full_write(int fd, const void* buf, size_t count) {
+    ssize_t written = 0;
+ 
+--- a/XUtils.h
++++ b/XUtils.h
+@@ -126,6 +126,9 @@
+ 
+ pid_t xWaitpid(pid_t pid, int* wstatus, int options, bool wait_for_exit);
+ 
++/* Starts a program found in $PATH, writing to the pipe. Its errors go there too, or to /dev/null. */
++pid_t xSpawn(const char* const argv[], const int fdpair[2], bool withErrors);
++
+ ATTR_NONNULL ATTR_ACCESS3_R(2, 3)
+ ssize_t full_write(int fd, const void* buf, size_t count);
+ 
+--- a/linux/OpenRCMeter.c
++++ b/linux/OpenRCMeter.c
+@@ -54,37 +54,23 @@
+    if (pipe(fdpair) < 0)
+       return -1;
+ 
+-   pid_t child = fork();
++   const char* argv[8] = {"rc-status", "-C"};
++   int n = 2;
++   if (user)
++      argv[n++] = "--user";
++   if (full) {
++      argv[n++] = "-f";
++      argv[n++] = "ini";
++      argv[n++] = "-a";
++   } else {
++      argv[n++] = "-r";
++   }
++
++   pid_t child = xSpawn(argv, fdpair, false);
+    if (child < 0) {
+       close(fdpair[1]);
+       close(fdpair[0]);
+       return -1;
+-   }
+-
+-   if (child == 0) {
+-      close(fdpair[0]);
+-      dup2(fdpair[1], STDOUT_FILENO);
+-      close(fdpair[1]);
+-      int fdnull = open("/dev/null", O_WRONLY);
+-      if (fdnull < 0)
+-         _exit(1);
+-      dup2(fdnull, STDERR_FILENO);
+-      close(fdnull);
+-
+-      if (user) {
+-         if (full) {
+-            execlp("rc-status", "rc-status", "-C", "--user", "-f", "ini", "-a", (char*)NULL);
+-         } else {
+-            execlp("rc-status", "rc-status", "-C", "--user", "-r", (char*)NULL);
+-         }
+-      } else {
+-         if (full) {
+-            execlp("rc-status", "rc-status", "-C", "-f", "ini", "-a", (char*)NULL);
+-         } else {
+-            execlp("rc-status", "rc-status", "-C", "-r", (char*)NULL);
+-         }
+-      }
+-      _exit(127);
+    }
+ 
+    *childPid = child;
+--- a/linux/SystemdMeter.c
++++ b/linux/SystemdMeter.c
+@@ -221,37 +221,24 @@
+    if (pipe(fdpair) < 0)
+       return;
+ 
+-   pid_t child = fork();
++   const char* const argv[] = {
++      "systemctl",
++      "show",
++      user ? "--user" : "--system",
++      "--property=SystemState",
++      "--property=NFailedUnits",
++      "--property=NNames",
++      "--property=NJobs",
++      "--property=NInstalledJobs",
++      NULL
++   };
++   pid_t child = xSpawn(argv, fdpair, false);
+    if (child < 0) {
+       close(fdpair[1]);
+       close(fdpair[0]);
+       return;
+    }
+ 
+-   if (child == 0) {
+-      close(fdpair[0]);
+-      dup2(fdpair[1], STDOUT_FILENO);
+-      close(fdpair[1]);
+-      int fdnull = open("/dev/null", O_WRONLY);
+-      if (fdnull < 0)
+-         _exit(1);
+-      dup2(fdnull, STDERR_FILENO);
+-      close(fdnull);
+-      // Use of NULL in variadic functions must have a pointer cast.
+-      // The NULL constant is not required by standard to have a pointer type.
+-      execlp(
+-         "systemctl",
+-         "systemctl",
+-         "show",
+-         user ? "--user" : "--system",
+-         "--property=SystemState",
+-         "--property=NFailedUnits",
+-         "--property=NNames",
+-         "--property=NJobs",
+-         "--property=NInstalledJobs",
+-         (char*)NULL);
+-      _exit(127);
+-   }
+    close(fdpair[1]);
+ 
+    int wstatus;
