@@ -1,0 +1,595 @@
+Use musl's allocator and thread ABI on wasm32 Linux. There is no fork or
+mmap. Move the child side of spawn into a function that clone can call,
+and use the kernel's time64 system calls with their own argument layouts.
+
+diff --git a/lib/std/Io/Threaded.zig b/lib/std/Io/Threaded.zig
+index 5df6c2f..f71c0f4 100644
+--- a/lib/std/Io/Threaded.zig
++++ b/lib/std/Io/Threaded.zig
+@@ -5,4 +5,5 @@ const native_os = builtin.os.tag;
+ const is_windows = native_os == .windows;
+ const is_darwin = native_os.isDarwin();
++const is_wasm_linux = native_os == .linux and builtin.cpu.arch.isWasm();
+ const is_debug = builtin.mode == .debug;
+ 
+@@ -957,5 +958,5 @@ const Thread = struct {
+                 } } else .none,
+             );
+-        } else if (builtin.cpu.arch.isWasm()) {
++        } else if (builtin.cpu.arch.isWasm() and !is_wasm_linux) {
+             comptime assert(builtin.cpu.has(.wasm, .atomics));
+             // TODO implement cancelation for WASM futex waits by signaling the futex
+@@ -985,5 +986,9 @@ const Thread = struct {
+                 var ts_buffer: linux.timespec = undefined;
+                 const ts: ?*linux.timespec = if (timeout_ns) |ns| ts: {
+-                    ts_buffer = timestampToPosix(ns);
++                    // On wasm32, Linux takes two i64s here but musl has a c_long tv_nsec.
++                    ts_buffer = if (is_wasm_linux) .{
++                        .sec = @intCast(ns / std.time.ns_per_s),
++                        .nsec = @intCast(ns % std.time.ns_per_s),
++                    } else timestampToPosix(ns);
+                     break :ts &ts_buffer;
+                 } else null;
+@@ -1142,5 +1147,5 @@ const Thread = struct {
+         if (use_parking_futex) {
+             return parking_futex.wake(ptr, max_waiters);
+-        } else if (builtin.cpu.arch.isWasm()) {
++        } else if (builtin.cpu.arch.isWasm() and !is_wasm_linux) {
+             comptime assert(builtin.cpu.has(.wasm, .atomics));
+             const woken_count = asm volatile (
+@@ -2055,4 +2060,5 @@ const have_wait4 = switch (native_os) {
+ 
+ const have_mmap = switch (native_os) {
++    .linux => !is_wasm_linux,
+     .wasi, .windows => false,
+     else => true,
+@@ -15460,6 +15466,31 @@ fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Sp
+     const PATH = t.environ.string.PATH orelse default_PATH;
+ 
++    const child: SpawnChild = .{
++        .options = options,
++        .argv = argv_buf.ptr,
++        .env_block = env_block,
++        .path = PATH,
++        .stdin_pipe = stdin_pipe,
++        .stdout_pipe = stdout_pipe,
++        .stderr_pipe = stderr_pipe,
++        .dev_null_fd = dev_null_fd,
++        .prog_pipe = prog_pipe,
++        .err_pipe = err_pipe,
++    };
++
+     const pid_result: posix.pid_t = fork: {
+-        const rc = posix.system.fork();
++        const rc = if (is_wasm_linux) clone: {
++            // A function cannot return twice. The child borrows this memory
++            // and thread until it executes the program, as in posix_spawn().
++            if (options.start_suspended) return error.OperationUnsupported;
++            const stack = try arena.alignedAlloc(u8, .@"16", 256 * 1024);
++            const flags = std.os.linux.CLONE.VM | std.os.linux.CLONE.VFORK | @backingInt(posix.SIG.CHLD);
++            const thread = Thread.current;
++            const cancel_protection = if (thread) |this| this.cancel_protection else .unblocked;
++            defer if (thread) |this| {
++                this.cancel_protection = cancel_protection;
++            };
++            break :clone std.os.linux.clone(SpawnChild.entry, @intFromPtr(stack.ptr + stack.len), flags, @intFromPtr(&child), null, 0, null);
++        } else posix.system.fork();
+         switch (posix.errno(rc)) {
+             .SUCCESS => break :fork @intCast(rc),
+@@ -15471,8 +15502,58 @@ fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Sp
+     };
+ 
+-    if (pid_result == 0) {
+-        defer comptime unreachable; // We are the child.
++    if (pid_result == 0) child.run();
++
++    const pid: posix.pid_t = @intCast(pid_result); // We are the parent.
++    errdefer comptime unreachable; // The child is forked; we must not error from now on
++
++    closeFd(err_pipe[1]); // make sure only the child holds the write end open
++
++    if (options.stdin == .pipe) closeFd(stdin_pipe[0]);
++    if (options.stdout == .pipe) closeFd(stdout_pipe[1]);
++    if (options.stderr == .pipe) closeFd(stderr_pipe[1]);
++
++    if (prog_pipe[1] != -1) closeFd(prog_pipe[1]);
++    options.progress_node.setIpcFile(t, .{ .handle = prog_pipe[0], .flags = .{ .nonblocking = true } });
++
++    return .{
++        .pid = pid,
++        .err_fd = err_pipe[0],
++        .stdin = switch (options.stdin) {
++            .pipe => .{ .handle = stdin_pipe[1], .flags = .{ .nonblocking = false } },
++            else => null,
++        },
++        .stdout = switch (options.stdout) {
++            .pipe => .{ .handle = stdout_pipe[0], .flags = .{ .nonblocking = false } },
++            else => null,
++        },
++        .stderr = switch (options.stderr) {
++            .pipe => .{ .handle = stderr_pipe[0], .flags = .{ .nonblocking = false } },
++            else => null,
++        },
++    };
++}
++
++/// Everything the child of `spawnPosix` needs to become the new program.
++const SpawnChild = struct {
++    options: process.SpawnOptions,
++    argv: [*:null]?[*:0]const u8,
++    env_block: process.Environ.PosixBlock,
++    path: []const u8,
++    stdin_pipe: [2]posix.fd_t,
++    stdout_pipe: [2]posix.fd_t,
++    stderr_pipe: [2]posix.fd_t,
++    dev_null_fd: posix.fd_t,
++    prog_pipe: [2]posix.fd_t,
++    err_pipe: [2]posix.fd_t,
++
++    fn run(child: *const SpawnChild) noreturn {
++        const options = child.options;
++        const stdin_pipe = child.stdin_pipe;
++        const stdout_pipe = child.stdout_pipe;
++        const stderr_pipe = child.stderr_pipe;
++        const prog_pipe = child.prog_pipe;
++        const dev_null_fd = child.dev_null_fd;
+         if (Thread.current) |current_thread| current_thread.cancel_protection = .blocked;
+-        const ep1 = err_pipe[1];
++        const ep1 = child.err_pipe[1];
+ 
+         // Must happen before clobbering fds below.
+@@ -15551,37 +15632,13 @@ fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Sp
+         }
+ 
+-        const err = posixExec(options.exe, argv_buf.ptr, options.expand_arg0, env_block, PATH);
++        const err = posixExec(options.exe, child.argv, options.expand_arg0, child.env_block, child.path);
+         forkBail(ep1, err);
+     }
+ 
+-    const pid: posix.pid_t = @intCast(pid_result); // We are the parent.
+-    errdefer comptime unreachable; // The child is forked; we must not error from now on
+-
+-    closeFd(err_pipe[1]); // make sure only the child holds the write end open
+-
+-    if (options.stdin == .pipe) closeFd(stdin_pipe[0]);
+-    if (options.stdout == .pipe) closeFd(stdout_pipe[1]);
+-    if (options.stderr == .pipe) closeFd(stderr_pipe[1]);
+-
+-    if (prog_pipe[1] != -1) closeFd(prog_pipe[1]);
+-    options.progress_node.setIpcFile(t, .{ .handle = prog_pipe[0], .flags = .{ .nonblocking = true } });
+-
+-    return .{
+-        .pid = pid,
+-        .err_fd = err_pipe[0],
+-        .stdin = switch (options.stdin) {
+-            .pipe => .{ .handle = stdin_pipe[1], .flags = .{ .nonblocking = false } },
+-            else => null,
+-        },
+-        .stdout = switch (options.stdout) {
+-            .pipe => .{ .handle = stdout_pipe[0], .flags = .{ .nonblocking = false } },
+-            else => null,
+-        },
+-        .stderr = switch (options.stderr) {
+-            .pipe => .{ .handle = stderr_pipe[0], .flags = .{ .nonblocking = false } },
+-            else => null,
+-        },
+-    };
+-}
++    fn entry(arg: usize) callconv(.c) u8 {
++        const child: *const SpawnChild = @ptrFromInt(arg);
++        child.run();
++    }
++};
+ 
+ fn getDevNullFd(t: *Threaded) !posix.fd_t {
+@@ -17418,5 +17475,5 @@ pub fn posixExecveat(
+     dir: posix.fd_t,
+     path: ?[*:0]const u8,
+-    argv: [*:null]const ?[*:0]const u8,
++    argv: [*:null]?[*:0]const u8,
+     env_block: process.Environ.PosixBlock,
+ ) process.ReplaceError {
+@@ -19367,4 +19424,5 @@ fn fileMemoryMapDestroy(userdata: ?*anyopaque, mm: *File.MemoryMap) void {
+         .wasi => unreachable,
+         else => {
++            if (!have_mmap) unreachable;
+             if (memory.len == 0) return;
+             switch (posix.errno(posix.system.munmap(memory.ptr, memory.len))) {
+@@ -19403,4 +19461,5 @@ fn fileMemoryMapSetLength(
+             .wasi => unreachable,
+             .linux => {
++                if (!have_mmap) unreachable;
+                 const flags: posix.MREMAP = .{ .MAYMOVE = true };
+                 const addr_hint: ?[*]const u8 = null;
+diff --git a/lib/std/Target.zig b/lib/std/Target.zig
+index 1ad1043..f6ec717 100644
+--- a/lib/std/Target.zig
++++ b/lib/std/Target.zig
+@@ -105,5 +105,5 @@ pub const Os = struct {
+                 .plan9 => arch.plan9Ext(),
+                 else => switch (arch) {
+-                    .wasm32, .wasm64 => ".wasm",
++                    .wasm32, .wasm64 => if (tag == .linux) "" else ".wasm",
+                     .spork8 => ".bin",
+                     else => "",
+diff --git a/lib/std/Thread.zig b/lib/std/Thread.zig
+index 66a3662..9d987fd 100644
+--- a/lib/std/Thread.zig
++++ b/lib/std/Thread.zig
+@@ -305,5 +305,9 @@ pub const SpawnConfig = struct {
+     allocator: ?std.mem.Allocator = null,
+ 
+-    pub const default_stack_size = 16 * 1024 * 1024;
++    // Match the main stack on wasm32 Linux. Threads share its bounded linear memory.
++    pub const default_stack_size = if (target.cpu.arch == .wasm32 and native_os == .linux)
++        8 * 1024 * 1024
++    else
++        16 * 1024 * 1024;
+ };
+ 
+@@ -1748,4 +1752,5 @@ pub fn maybeAttachSignalStack() void {
+         // some target-specific inline assembly to swap the stack pointer.
+         .windows => return,
++        .linux => if (target.cpu.arch.isWasm()) return,
+         .wasi => return,
+         else => {},
+diff --git a/lib/std/c.zig b/lib/std/c.zig
+index 3f2fde4..3c25e0c 100644
+--- a/lib/std/c.zig
++++ b/lib/std/c.zig
+@@ -3,4 +3,5 @@ const native_abi = builtin.abi;
+ const native_arch = builtin.cpu.arch;
+ const native_os = builtin.os.tag;
++const is_wasm_linux = native_os == .linux and native_arch == .wasm32 and builtin.target.isMuslLibC();
+ const native_endian = builtin.cpu.arch.endian();
+ 
+@@ -106,5 +107,8 @@ pub const UTIME = switch (native_os) {
+         pub const OMIT: timespec = .{ .sec = 0, .nsec = 1000000001 };
+     },
+-    .linux => linux.UTIME,
++    .linux => if (timespec == linux.timespec) linux.UTIME else struct {
++        pub const NOW: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.NOW.nsec) };
++        pub const OMIT: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.OMIT.nsec) };
++    },
+     .netbsd => struct {
+         pub const NOW: timespec = .{ .sec = 0, .nsec = 0x3fffffff };
+@@ -119,5 +123,9 @@ pub const UTIME = switch (native_os) {
+ 
+ pub const timespec = switch (native_os) {
+-    .linux => linux.timespec,
++    .linux => if (is_wasm_linux) extern struct {
++        sec: time_t,
++        nsec: c_long,
++        _pad: c_int = 0,
++    } else linux.timespec,
+     .emscripten => emscripten.timespec,
+     // lib/libc/include/wasm-wasi-musl/__struct_timespec.h
+@@ -4274,5 +4282,8 @@ pub const in6_pktinfo = switch (native_os) {
+ };
+ pub const itimerspec = switch (native_os) {
+-    .linux => linux.itimerspec,
++    .linux => if (is_wasm_linux) extern struct {
++        it_interval: timespec,
++        it_value: timespec,
++    } else linux.itimerspec,
+     .dragonfly, .freebsd, .netbsd, .openbsd, .haiku, .illumos, .windows, .wasi => extern struct {
+         interval: timespec,
+@@ -4685,5 +4696,28 @@ pub const rlimit_resource = switch (native_os) {
+ };
+ pub const rusage = switch (native_os) {
+-    .linux => linux.rusage,
++    // musl expands both kernel timevals to 64-bit seconds and microseconds.
++    .linux => if (is_wasm_linux) extern struct {
++        utime: timeval,
++        stime: timeval,
++        maxrss: c_long,
++        ixrss: c_long,
++        idrss: c_long,
++        isrss: c_long,
++        minflt: c_long,
++        majflt: c_long,
++        nswap: c_long,
++        inblock: c_long,
++        oublock: c_long,
++        msgsnd: c_long,
++        msgrcv: c_long,
++        nsignals: c_long,
++        nvcsw: c_long,
++        nivcsw: c_long,
++        __reserved: [16]c_long = @splat(0),
++
++        pub const SELF = linux.rusage.SELF;
++        pub const CHILDREN = linux.rusage.CHILDREN;
++        pub const THREAD = linux.rusage.THREAD;
++    } else linux.rusage,
+     .emscripten => emscripten.rusage,
+     .driverkit, .ios, .maccatalyst, .macos, .tvos, .visionos, .watchos => extern struct {
+@@ -7273,5 +7307,8 @@ pub const suseconds_t = switch (native_os) {
+ 
+ pub const timeval = switch (native_os) {
+-    .linux => linux.timeval,
++    .linux => if (is_wasm_linux) extern struct {
++        sec: i64,
++        usec: i64,
++    } else linux.timeval,
+     .emscripten => emscripten.timeval,
+     .windows => extern struct {
+@@ -8350,5 +8387,7 @@ pub const pthread_rwlock_t = switch (native_os) {
+ 
+ pub const pthread_attr_t = switch (native_os) {
+-    .linux, .emscripten, .dragonfly => extern struct {
++    .linux, .emscripten, .dragonfly => if (is_wasm_linux) extern struct {
++        data: [9]c_uint,
++    } else extern struct {
+         __size: [56]u8,
+         __align: c_long,
+@@ -11302,5 +11341,7 @@ pub const caddr_t = ?[*]u8;
+ 
+ pub const ptrace = switch (native_os) {
+-    .linux, .serenity => private.ptrace,
++    .linux, .serenity => if (is_wasm_linux) struct {
++        extern "c" fn ptrace(request: c_int, ...) c_long;
++    }.ptrace else private.ptrace,
+     .driverkit, .ios, .maccatalyst, .macos, .tvos, .visionos, .watchos => darwin.ptrace,
+     .dragonfly => dragonfly.ptrace,
+diff --git a/lib/std/debug.zig b/lib/std/debug.zig
+index 7a28f5e..3adc54e 100644
+--- a/lib/std/debug.zig
++++ b/lib/std/debug.zig
+@@ -1511,5 +1511,7 @@ pub fn getDebugInfoAllocator() Allocator {
+ 
+ /// Whether or not the current target can print useful debug information when a segfault occurs.
+-pub const have_segfault_handling_support = switch (native_os) {
++pub const have_segfault_handling_support = if (native_os == .linux and native_arch.isWasm())
++    false
++else switch (native_os) {
+     .haiku,
+     .linux,
+diff --git a/lib/std/heap.zig b/lib/std/heap.zig
+index 12a7f0a..2b221cd 100644
+--- a/lib/std/heap.zig
++++ b/lib/std/heap.zig
+@@ -16,5 +16,11 @@ pub const FixedBufferAllocator = @import("heap/FixedBufferAllocator.zig");
+ pub const BufferFirstAllocator = @import("heap/BufferFirstAllocator.zig");
+ pub const PageAllocator = @import("heap/PageAllocator.zig");
+-pub const WasmAllocator = if (builtin.single_threaded) BrkAllocator else @compileError("unimplemented");
++pub const WasmAllocator = if (builtin.cpu.arch == .wasm32 and builtin.os.tag == .linux and
++    builtin.link_libc and builtin.target.isMuslLibC())
++    c_allocator_impl
++else if (builtin.single_threaded)
++    BrkAllocator
++else
++    @compileError("unimplemented");
+ pub const BrkAllocator = @import("heap/BrkAllocator.zig");
+ 
+@@ -349,5 +355,7 @@ else if (builtin.target.cpu.arch.isWasm()) .{
+ };
+ 
+-pub const smp_allocator: Allocator = .{
++pub const smp_allocator: Allocator = if (builtin.cpu.arch.isWasm() and builtin.os.tag == .linux)
++    page_allocator // SmpAllocator needs mmap.
++else .{
+     .ptr = undefined,
+     .vtable = &SmpAllocator.vtable,
+@@ -719,4 +727,5 @@ const page_size_min_default: ?usize = switch (builtin.os.tag) {
+         .x86, .x86_64 => 4 << 10,
+         .xtensa, .xtensaeb => 4 << 10,
++        .wasm32 => 64 << 10,
+         else => null,
+     },
+@@ -883,4 +892,5 @@ const page_size_max_default: ?usize = switch (builtin.os.tag) {
+         .x86, .x86_64 => 4 << 10,
+         .xtensa, .xtensaeb => 4 << 10,
++        .wasm32 => 64 << 10,
+         else => null,
+     },
+diff --git a/lib/std/os.zig b/lib/std/os.zig
+index 734941c..e6b94a0 100644
+--- a/lib/std/os.zig
++++ b/lib/std/os.zig
+@@ -13,4 +13,6 @@ pub const windows = @import("os/windows.zig");
+ /// with the operating system on the given target.
+ pub fn targetRequiresLibC(target: *const std.Target) bool {
++    // cc links crt1.o and musl.
++    if (target.cpu.arch == .wasm32 and target.os.tag == .linux and target.abi.isMusl()) return true;
+     if (target.requiresLibC()) return true;
+     return switch (target.os.tag) {
+diff --git a/lib/std/os/linux.zig b/lib/std/os/linux.zig
+index 16ae658..30b20a5 100644
+--- a/lib/std/os/linux.zig
++++ b/lib/std/os/linux.zig
+@@ -62,4 +62,5 @@ const arch_bits = switch (native_arch) {
+     },
+     .xtensa, .xtensaeb => @import("linux/xtensa.zig"),
++    .wasm32 => @import("linux/wasm32.zig"),
+     else => struct {},
+ };
+@@ -163,4 +164,5 @@ pub const SYS = switch (native_arch) {
+     },
+     .xtensa, .xtensaeb => syscalls.Xtensa,
++    .wasm32 => @import("linux/wasm32-syscalls.zig").SYS,
+     else => @compileError("The Zig Standard Library is missing syscall definitions for the target CPU architecture"),
+ };
+@@ -196,5 +198,5 @@ pub const MAP = switch (native_arch) {
+         _: u5 = 0,
+     },
+-    .aarch64, .aarch64_be, .arm, .armeb, .thumb, .thumbeb => packed struct(u32) {
++    .wasm32, .aarch64, .aarch64_be, .arm, .armeb, .thumb, .thumbeb => packed struct(u32) {
+         TYPE: MAP_TYPE,
+         FIXED: bool = false,
+@@ -411,5 +413,5 @@ pub const O = switch (native_arch) {
+         _23: u9 = 0,
+     },
+-    .x86, .riscv32, .riscv64, .loongarch32, .loongarch64 => packed struct(u32) {
++    .x86, .riscv32, .riscv64, .loongarch32, .loongarch64, .wasm32 => packed struct(u32) {
+         ACCMODE: ACCMODE = .RDONLY,
+         _2: u4 = 0,
+@@ -1104,4 +1106,5 @@ pub fn execveat(dirfd: fd_t, path: [*:0]const u8, argv: [*:null]const ?[*:0]cons
+ 
+ pub fn fork() usize {
++    if (comptime native_arch.isWasm()) @compileError("fork() does not exist on this target");
+     if (comptime native_arch.isSPARC()) {
+         return syscall_fork();
+@@ -1576,4 +1579,5 @@ fn mmap2Unit() u64 {
+ 
+ pub fn mmap(address: ?[*]u8, length: usize, prot: PROT, flags: MAP, fd: fd_t, offset: off_t) usize {
++    if (comptime native_arch.isWasm()) @compileError("mmap() does not exist on this target");
+     if (@hasField(SYS, "mmap2")) {
+         return syscall6(
+@@ -2494,4 +2498,6 @@ pub fn settimeofday(tv: *const timeval, tz: *const timezone) usize {
+ 
+ pub fn nanosleep(req: *const timespec, rem: ?*timespec) usize {
++    // SYS_nanosleep takes a time32 argument. Use the time64 clock syscall.
++    if (native_arch == .wasm32) return clock_nanosleep(.MONOTONIC, .{ .ABSTIME = false }, req, rem);
+     return syscall2(.nanosleep, @intFromPtr(req), @intFromPtr(rem));
+ }
+@@ -9754,5 +9760,5 @@ pub const POSIX_FADV = switch (native_arch) {
+ pub const timeval = extern struct {
+     sec: isize,
+-    usec: i64,
++    usec: if (native_arch == .wasm32) isize else i64,
+ };
+ 
+@@ -9787,5 +9793,5 @@ pub const UTIME = struct {
+ 
+ // https://github.com/ziglang/zig/issues/4726#issuecomment-2190337877
+-const use_kernel_timespec = native_arch == .hexagon or native_arch == .riscv32 or switch (native_abi) {
++const use_kernel_timespec = native_arch == .hexagon or native_arch == .riscv32 or native_arch == .wasm32 or switch (native_abi) {
+     .gnux32, .muslx32, .x32 => true,
+     else => false,
+diff --git a/lib/std/os/linux/wasm32.zig b/lib/std/os/linux/wasm32.zig
+new file mode 100644
+index 0000000..36a5afe
+--- /dev/null
++++ b/lib/std/os/linux/wasm32.zig
+@@ -0,0 +1,60 @@
++const std = @import("../../std.zig");
++const linux = std.os.linux;
++const SYS = linux.SYS;
++
++pub const syscall_arg_t = u32;
++
++extern "linux" fn syscall(number: u32, arg1: u32, arg2: u32, arg3: u32, arg4: u32, arg5: u32, arg6: u32) u32;
++
++pub fn syscall0(number: SYS) u32 {
++    return syscall(@backingInt(number), 0, 0, 0, 0, 0, 0);
++}
++
++pub fn syscall1(number: SYS, arg1: u32) u32 {
++    return syscall(@backingInt(number), arg1, 0, 0, 0, 0, 0);
++}
++
++pub fn syscall2(number: SYS, arg1: u32, arg2: u32) u32 {
++    return syscall(@backingInt(number), arg1, arg2, 0, 0, 0, 0);
++}
++
++pub fn syscall3(number: SYS, arg1: u32, arg2: u32, arg3: u32) u32 {
++    return syscall(@backingInt(number), arg1, arg2, arg3, 0, 0, 0);
++}
++
++pub fn syscall4(number: SYS, arg1: u32, arg2: u32, arg3: u32, arg4: u32) u32 {
++    return syscall(@backingInt(number), arg1, arg2, arg3, arg4, 0, 0);
++}
++
++pub fn syscall5(number: SYS, arg1: u32, arg2: u32, arg3: u32, arg4: u32, arg5: u32) u32 {
++    return syscall(@backingInt(number), arg1, arg2, arg3, arg4, arg5, 0);
++}
++
++pub fn syscall6(number: SYS, arg1: u32, arg2: u32, arg3: u32, arg4: u32, arg5: u32, arg6: u32) u32 {
++    return syscall(@backingInt(number), arg1, arg2, arg3, arg4, arg5, arg6);
++}
++
++const CloneFn = fn (arg: usize) callconv(.c) u8;
++
++const c = struct {
++    // musl's clone() is variadic, which WebAssembly passes as a pointer.
++    extern "c" fn clone(func: *const CloneFn, stack: usize, flags: u32, arg: usize, va_list: *const [3]usize) usize;
++};
++
++/// The kernel calls a function in the child: a call cannot return twice.
++pub fn clone(
++    func: *const CloneFn,
++    stack: usize,
++    flags: u32,
++    arg: usize,
++    ptid: ?*linux.pid_t,
++    tp: usize,
++    ctid: ?*linux.pid_t,
++) callconv(.c) usize {
++    const rc = c.clone(func, stack, flags, arg, &.{ @intFromPtr(ptid), tp, @intFromPtr(ctid) });
++    return if (rc == std.math.maxInt(usize)) -%@as(usize, @intCast(std.c._errno().*)) else rc;
++}
++
++pub const time_t = i64;
++
++pub const VDSO = void;
+diff --git a/lib/std/posix.zig b/lib/std/posix.zig
+index 2deeb0f..96eedf0 100644
+--- a/lib/std/posix.zig
++++ b/lib/std/posix.zig
+@@ -654,4 +654,6 @@ pub fn mmap(
+     offset: u64,
+ ) MMapError![]align(page_size_min) u8 {
++    if (native_os == .linux and builtin.cpu.arch.isWasm())
++        @compileError("mmap() does not exist on this target");
+     const mmap_sym = if (lfs64_abi) system.mmap64 else system.mmap;
+     const rc = mmap_sym(ptr, length, prot, @bitCast(flags), fd, @bitCast(offset));
+@@ -1538,6 +1540,6 @@ pub fn ptrace(request: u32, pid: pid_t, addr: usize, data: usize) PtraceError!vo
+             @intCast(request),
+             pid,
+-            @ptrFromInt(addr),
+-            @ptrFromInt(data),
++            @as(?*anyopaque, @ptrFromInt(addr)),
++            @as(?*anyopaque, @ptrFromInt(data)),
+         ) else linux.ptrace(request, pid, addr, data, 0))) {
+             .SUCCESS => {},
+diff --git a/lib/std/start.zig b/lib/std/start.zig
+index 0a83ece..7bc4858 100644
+--- a/lib/std/start.zig
++++ b/lib/std/start.zig
+@@ -32,5 +32,9 @@ comptime {
+         if (builtin.link_libc and @hasDecl(root, "main")) {
+             if (is_wasm) {
+-                @export(&mainWithoutEnv, .{ .name = "__main_argc_argv" });
++                if (native_os == .linux) {
++                    @export(&main, .{ .name = "__main_argc_argv_envp" });
++                } else {
++                    @export(&mainWithoutEnv, .{ .name = "__main_argc_argv" });
++                }
+             } else if (!@typeInfo(@TypeOf(root.main)).@"fn".attrs.@"callconv".eql(.c)) {
+                 @export(&main, .{ .name = "main" });
+@@ -736,5 +740,5 @@ fn main(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) cal
+ 
+     switch (builtin.os.tag) {
+-        .linux => {
++        .linux => if (!is_wasm) { // no program headers
+             const at_phdr = std.c.getauxval(elf.AT.PHDR);
+             const at_phnum = std.c.getauxval(elf.AT.PHNUM);
+diff --git a/lib/std/zig/LibCInstallation.zig b/lib/std/zig/LibCInstallation.zig
+index 5191bb3..7bfb846 100644
+--- a/lib/std/zig/LibCInstallation.zig
++++ b/lib/std/zig/LibCInstallation.zig
+@@ -230,5 +230,9 @@ pub fn findNative(gpa: Allocator, io: Io, args: FindNativeOptions) FindError!Lib
+             .linux => {
+                 try self.findNativeCrtDirPosix(gpa, io, args);
+-                try self.findNativeGccDirPosix(gpa, io, args);
++                // GCC, which has crtbegin.o, does not support wasm.
++                if (builtin.cpu.arch.isWasm())
++                    self.cc_dir = try gpa.dupe(u8, self.crt_dir.?)
++                else
++                    try self.findNativeGccDirPosix(gpa, io, args);
+             },
+             else => {},
+diff --git a/lib/std/zig/system.zig b/lib/std/zig/system.zig
+index 9b8eba1..d880ab0 100644
+--- a/lib/std/zig/system.zig
++++ b/lib/std/zig/system.zig
+@@ -396,4 +396,8 @@ pub fn resolveTargetQuery(io: Io, query: Target.Query) DetectError!Target {
+             cpu.features.addFeature(@backingInt(Target.arm.Feature.thumb_mode));
+         },
++        // What the kernel and every C program built for it need.
++        .wasm32 => if (os.tag == .linux) cpu.features.addFeatureSet(Target.wasm.featureSet(&.{
++            .atomics, .bulk_memory, .exception_handling, .mutable_globals, .sign_ext,
++        })),
+         else => {},
+     }
