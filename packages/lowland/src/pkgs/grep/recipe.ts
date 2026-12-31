@@ -5,6 +5,11 @@ import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
+export const src = () =>
+  lib.source(pin, {
+    patches: [host(new URL("./patches/no-stack-overflow-recovery.patch", import.meta.url))],
+  });
+
 export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   name: "grep",
   version: pin.version,
@@ -12,9 +17,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // The Info manual is under the GFDL.
   license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",
   apk: { replaces: ["busybox"] },
-  src: lib.source(pin, {
-    patches: [host(new URL("./patches/no-stack-overflow-recovery.patch", import.meta.url))],
-  }),
+  src: src(),
   // egrep and fgrep are shell scripts.
   runtimeDeps: [busybox],
   cache: lib.ccache(),

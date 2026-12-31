@@ -53,18 +53,14 @@ const CONFIG: Readonly<Record<string, boolean | string>> = {
   IPCRM: false,
 };
 
-const settings = Object.entries(CONFIG)
+export const settings = Object.entries(CONFIG)
   .map(
     ([name, value]) => `CONFIG_${name}=${{ true: "y", false: "n" }[`${value}`] ?? `"${value}"`}\n`,
   )
   .join("");
 
-export default /* @__PURE__ */ pkg(({ filesystem = pkgs.filesystem() }) => ({
-  name: "busybox",
-  version: pin.version,
-  description: "Shell and common Unix commands in one small program",
-  license: "GPL-2.0-only",
-  src: tree({
+export const src = () =>
+  tree({
     "/": source(pin, {
       patches: [
         host(new URL("./patches/fixdep-no-mmap.patch", import.meta.url)),
@@ -72,7 +68,14 @@ export default /* @__PURE__ */ pkg(({ filesystem = pkgs.filesystem() }) => ({
       ],
     }),
     "/lowland.config": file(settings),
-  }),
+  });
+
+export default /* @__PURE__ */ pkg(({ filesystem = pkgs.filesystem() }) => ({
+  name: "busybox",
+  version: pin.version,
+  description: "Shell and common Unix commands in one small program",
+  license: "GPL-2.0-only",
+  src: src(),
   runtimeDeps: [filesystem],
   // The seed has no strip command, so the linker drops the symbol names.
   build: `

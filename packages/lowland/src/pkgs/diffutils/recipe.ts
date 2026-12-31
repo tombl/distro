@@ -5,6 +5,11 @@ import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
+export const src = () =>
+  lib.source(pin, {
+    patches: [host(new URL("../grep/patches/no-stack-overflow-recovery.patch", import.meta.url))],
+  });
+
 export default /* @__PURE__ */ lib.pkg(({ coreutils = pkgs.coreutils() }) => ({
   name: "diffutils",
   version: pin.version,
@@ -13,9 +18,7 @@ export default /* @__PURE__ */ lib.pkg(({ coreutils = pkgs.coreutils() }) => ({
   license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",
   apk: { replaces: ["busybox"] },
   // Both contain the same copy of Gnulib's stack overflow handler.
-  src: lib.source(pin, {
-    patches: [host(new URL("../grep/patches/no-stack-overflow-recovery.patch", import.meta.url))],
-  }),
+  src: src(),
   // diff --paginate runs pr.
   runtimeDeps: [coreutils],
   env: { PR_PROGRAM: "/usr/bin/pr" },

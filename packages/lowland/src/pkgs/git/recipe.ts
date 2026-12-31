@@ -5,6 +5,11 @@ import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
+export const src = () =>
+  lib.source(pin, {
+    patches: [host(new URL("./patches/run-command-posix-spawn.patch", import.meta.url))],
+  });
+
 // The patch starts every child with posix_spawn(): Git's own subcommands,
 // hooks, the pager and the editor. Git's configure is optional, and only
 // chooses some of these settings:
@@ -32,9 +37,7 @@ export default /* @__PURE__ */ lib.pkg(
     // xdiff and the regular expressions are under the LGPL, reftable is
     // BSD-3-Clause, and sha1dc is MIT.
     license: "GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause AND MIT",
-    src: lib.source(pin, {
-      patches: [host(new URL("./patches/run-command-posix-spawn.patch", import.meta.url))],
-    }),
+    src: src(),
     buildDeps: [zlib, curl.dev],
     runtimeDeps: [busybox, caCertificates],
     cache: lib.ccache(),

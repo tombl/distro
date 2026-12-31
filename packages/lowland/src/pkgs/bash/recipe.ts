@@ -20,6 +20,25 @@ const PATCHES = [
   "wasm-child-redirection-jump",
 ];
 
+export const src = () =>
+  tree({
+    "/": lib.patch(
+      // GNU's own fixes to the release.
+      lib.patch(
+        lib.source(pin),
+        pin.patches.map(({ url, integrity }) => fetch(url, integrity)),
+        { strip: 0 },
+      ),
+      PATCHES.map((name) => host(new URL(`./patches/${name}.patch`, import.meta.url))),
+    ),
+    ...Object.fromEntries(
+      ["bash-clone.c", "bash-clone.h", "fork-shim.c"].map((name) => [
+        `/${name}`,
+        host(new URL(`./${name}`, import.meta.url)),
+      ]),
+    ),
+  });
+
 // There is no fork(), so Bash starts each child process with clone(), at a
 // function of its own and on a new stack. fork-shim.c reports any call to
 // fork() that is left.
@@ -32,23 +51,7 @@ export default /* @__PURE__ */ lib.pkg(
     description: "GNU's shell, for scripts and the command line",
     // The manual is under the GFDL.
     license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",
-    src: tree({
-      "/": lib.patch(
-        // GNU's own fixes to the release.
-        lib.patch(
-          lib.source(pin),
-          pin.patches.map(({ url, integrity }) => fetch(url, integrity)),
-          { strip: 0 },
-        ),
-        PATCHES.map((name) => host(new URL(`./patches/${name}.patch`, import.meta.url))),
-      ),
-      ...Object.fromEntries(
-        ["bash-clone.c", "bash-clone.h", "fork-shim.c"].map((name) => [
-          `/${name}`,
-          host(new URL(`./${name}`, import.meta.url)),
-        ]),
-      ),
-    }),
+    src: src(),
     buildDeps: [readline],
     // The usual commands, and the terminal database.
     runtimeDeps: [busybox, ncurses],
