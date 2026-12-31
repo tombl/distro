@@ -18,6 +18,8 @@ import {
   type Instance,
   kernel_imports,
   MachineTerminationReason,
+  type Modules,
+  pick_modules,
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
@@ -251,6 +253,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     let instance: Instance;
     const trigger_irq = (irq: number) => instance.exports.trigger_irq(irq);
 
+    /** The compiled programs that the kernel wants kept. */
+    const modules: Modules = new Map();
+    const module_drop = (handle: number) => void modules.delete(handle >>> 0);
+
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (finished) return;
       const worker = platform.spawn_worker(name);
@@ -263,10 +269,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 start_worker(message.name, {
                   type: "forwarded_init",
                   port: message.port,
+                  modules:
+                    message.modules === "all"
+                      ? modules
+                      : pick_modules(message.modules, (handle) => modules.get(handle)),
                 });
               } catch (error) {
                 void fail(error);
               }
+              break;
+            case "module_put": {
+              modules.set(message.handle, message.module);
+              // The kernel's struct wasm_publish.
+              const publish = new Int32Array(wasm_memory.buffer, message.publish, 2);
+              Atomics.store(publish, 1, 1);
+              trigger_irq(publish[0]!);
+              break;
+            }
+            case "module_drop":
+              module_drop(message.handle);
               break;
             case "boot_console_write":
               boot_console_write(message.message);
@@ -358,11 +379,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         boot_console_close,
         terminate_machine: unavailable,
         run_on_main: unavailable,
+        module_drop,
         get_user_context: unavailable,
         worker_exit: unavailable,
       }),
       user: {
         compile: unavailable,
+        module_held: unavailable,
         space_new: unavailable,
         space_enter: unavailable,
         space_drop: unavailable,

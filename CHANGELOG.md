@@ -39,6 +39,8 @@
 - A tmpfs supports file leases, finds and punches holes in sparse files, and has
   `chattr`'s immutable and append-only files.
 - A machine can have about 500 disks. It stopped at about 120.
+- The kernel keeps the programs it has compiled, so running one again skips
+  reading and compiling it. `/sys/module/chunk/parameters` has the limits.
 
 ### Changed
 
