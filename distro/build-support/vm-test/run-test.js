@@ -319,6 +319,9 @@ for (const diskPath of diskPaths) {
 
 machine = await bootMachine({
   cpus,
+  // Without a disk there is no switch_root. Start the harness directly
+  // from the archive and leave /init for the test program.
+  args: diskPaths.length ? [] : ["rdinit=/vm-test-init"],
   plugins: devices,
   initcpio: readFileSync(initramfsPath),
 }).catch((error) => {

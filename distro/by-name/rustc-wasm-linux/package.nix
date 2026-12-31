@@ -5,10 +5,6 @@
 # is the nightly dist tarball for the commit the fenix pin ships, plus the
 # compiler patches in patches/, which apply to that tarball.
 #
-# wasm64-linux-va-arg.patch gives wasm64 Linux 8-byte va_arg slots. It is not
-# applied: it only matches a caller once the LLVM pin includes the same layout
-# (tombl/llvm-project#1).
-#
 # Only the host compiler and host std are built here. Target standard
 # libraries are built with -Zbuild-std by rust-toolchain, so a musl or libc
 # bump never rebuilds the compiler. The fenix nightly for the same commit is
@@ -168,7 +164,4 @@ stdenv.mkDerivation {
     # Nightly cargo from the same fenix pin, without stage0's bare rustc.
     inherit (fenix.complete) cargo;
   };
-
-  # A build-machine tool, so never published to the guest's repository.
-  meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];
 }

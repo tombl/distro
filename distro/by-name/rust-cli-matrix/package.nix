@@ -173,8 +173,6 @@ in
   lib.mapAttrsToList (name: path: { inherit name path; }) (candidates // probes)
 )).overrideAttrs
   (_: {
-    # rustPlatform's compatibility matrix, not a program for users.
-    meta.hydraPlatforms = [ ];
     passthru = {
       inherit candidates probes;
       sources = lib.mapAttrs (_: spec: spec.src) specs;

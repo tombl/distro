@@ -3,7 +3,6 @@
   lib,
   tools,
   platform,
-  package,
 }:
 
 let
@@ -40,25 +39,16 @@ let
 
   mkSystem =
     {
-      repositories,
+      repository,
       packages,
       files ? { },
-      links ? { },
     }:
     let
-      apkPackages = map package.packageFrom packages;
-      invalidRepositories = builtins.filter (
-        repository: !(builtins.isAttrs repository && (repository.isApkRepository or false))
-      ) repositories;
-      repositoryArgs = lib.concatMapStringsSep " " (
-        repository: "--repository ${lib.escapeShellArg "${repository}/${repository.arch}/Packages.adb"}"
-      ) repositories;
       packageArgs = lib.concatMapStringsSep " " (
         apkPackage: lib.escapeShellArg "${apkPackage.name}=${apkPackage.version}"
-      ) apkPackages;
-      paths = builtins.attrNames files ++ builtins.attrNames links;
+      ) packages;
+      paths = builtins.attrNames files;
       invalidPaths = builtins.filter (path: !validPath path) paths;
-      duplicatePaths = lib.intersectLists (builtins.attrNames files) (builtins.attrNames links);
       normalizedFiles = builtins.mapAttrs (_path: normalizeFile) files;
       invalidModes = builtins.filter (
         path:
@@ -68,15 +58,9 @@ let
         mode != null && (!builtins.isString mode || builtins.match "0?[0-7]{3,4}" mode == null)
       ) (builtins.attrNames normalizedFiles);
     in
-    assert lib.assertMsg (repositories != [ ]) "apk.mkSystem requires at least one repository";
-    assert lib.assertMsg (invalidRepositories == [ ]) "apk.mkSystem received a non-APK repository";
-    assert lib.assertMsg (apkPackages != [ ]) "apk.mkSystem requires at least one package";
     assert lib.assertMsg (
       invalidPaths == [ ]
     ) "APK system paths must be absolute and normalized: ${lib.concatStringsSep ", " invalidPaths}";
-    assert lib.assertMsg (
-      duplicatePaths == [ ]
-    ) "APK system paths cannot be both files and links: ${lib.concatStringsSep ", " duplicatePaths}";
     assert lib.assertMsg (
       invalidModes == [ ]
     ) "APK system file modes must be octal strings: ${lib.concatStringsSep ", " invalidModes}";
@@ -95,7 +79,7 @@ let
           --root "$root" \
           --arch ${platform.apkArch} \
           --allow-untrusted \
-          ${repositoryArgs} \
+          --repository "${repository}/${platform.apkArch}/Packages.adb" \
           add --initdb ${packageArgs}
 
         # apk records the build command, including the temporary Nix repository
@@ -125,11 +109,6 @@ let
             chmod ${lib.escapeShellArg normalizedFiles.${path}.mode} "$destination"
           ''}
         '') (builtins.attrNames normalizedFiles)}
-        ${lib.concatMapStringsSep "\n" (path: ''
-          destination="$root"/${lib.escapeShellArg (lib.removePrefix "/" path)}
-          mkdir -p "$(dirname "$destination")"
-          ln -s ${lib.escapeShellArg links.${path}} "$destination"
-        '') (builtins.attrNames links)}
       '';
     };
 in

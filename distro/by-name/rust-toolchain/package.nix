@@ -105,7 +105,7 @@ let
   #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
   #   chmod -R u+w lib && cd lib
   #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
-  #   cargo update -p libc && cp Cargo.lock ../distro/rust-toolchain/Cargo.lock
+  #   cargo update -p libc && cp Cargo.lock ../distro/by-name/rust-toolchain/Cargo.lock
   vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
   mkRustcWrapper =
@@ -213,9 +213,7 @@ let
 
   inherit (rustc-wasm-linux) cargo;
 in
-# `nix build .#rust-toolchain` builds the substantial artifact. It is for the
-# build machine's rustc, so it is never published to the guest's repository.
-lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } stdSysroot
+stdSysroot
 // {
   inherit
     toolchain

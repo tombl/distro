@@ -257,5 +257,4 @@ let
         EOF
       '';
 in
-# A build-machine tool, so never published to the guest's repository.
-lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } sdk
+sdk

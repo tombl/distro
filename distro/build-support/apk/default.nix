@@ -15,7 +15,7 @@ let
     text = builtins.readFile ./check-store-references.sh;
   };
   package = callPackage ./package.nix { inherit checkStoreReferences tools; };
-  repository = callPackage ./repository.nix { inherit package tools; };
-  system = callPackage ./system.nix { inherit package tools; };
+  repository = callPackage ./repository.nix { inherit tools; };
+  system = callPackage ./system.nix { inherit tools; };
 in
-package // repository // system // { inherit checkStoreReferences; }
+package // repository // system

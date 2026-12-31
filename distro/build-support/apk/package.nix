@@ -34,19 +34,9 @@ let
       origin ? name,
       arch ? platform.apkArch,
       depends ? [ ],
-      provides ? [ ],
-      replaces ? [ ],
-      scripts ? { },
     }:
     let
       filename = "${name}-${version}.apk";
-      normalizedScripts = builtins.mapAttrs (
-        _type: source:
-        builtins.path {
-          path = source;
-          name = builtins.baseNameOf source;
-        }
-      ) scripts;
       info = {
         inherit
           arch
@@ -59,19 +49,10 @@ let
       }
       // lib.optionalAttrs (depends != [ ]) {
         depends = lib.concatStringsSep " " depends;
-      }
-      // lib.optionalAttrs (provides != [ ]) {
-        provides = lib.concatStringsSep " " provides;
-      }
-      // lib.optionalAttrs (replaces != [ ]) {
-        replaces = lib.concatStringsSep " " replaces;
       };
       infoArgs = lib.concatMapStringsSep " " (
         field: "--info ${lib.escapeShellArg "${field}:${info.${field}}"}"
       ) (builtins.attrNames info);
-      scriptArgs = lib.concatMapStringsSep " " (
-        type: "--script ${lib.escapeShellArg "${type}:${toString normalizedScripts.${type}}"}"
-      ) (builtins.attrNames normalizedScripts);
     in
     pkgs.runCommand "apk-${name}-${version}"
       {
@@ -81,18 +62,10 @@ let
           tools
         ];
         passthru = {
-          isApk = true;
           inherit
-            arch
             depends
-            description
             filename
-            license
             name
-            origin
-            payload
-            provides
-            replaces
             version
             ;
         };
@@ -107,7 +80,7 @@ let
         # any remaining store path means the producing package still assumes
         # that its Nix installation prefix exists at runtime. Reject both file
         # contents and symlink targets before mkpkg hides them in the archive.
-        apk-check-store-references root ${lib.concatStringsSep " " (map toString (builtins.attrValues normalizedScripts))}
+        apk-check-store-references root
 
         # apk mkpkg builds the archive from on-disk ownership, so the payload
         # must look root-owned. fakeroot records the chown so the archive
@@ -115,7 +88,7 @@ let
         fakeroot -- sh -c 'chown -R 0:0 root; exec "$@"' -- apk mkpkg \
           --compression deflate:9 \
           --files root \
-          ${infoArgs} ${scriptArgs} \
+          ${infoArgs} \
           --output "$out/${filename}"
       '';
 
@@ -140,26 +113,8 @@ let
       license = meta.license or (normalizeLicense (drv.meta.license or null));
       origin = meta.origin or meta.name or drv.pname or parsed.name;
       depends = meta.depends or [ ];
-      provides = meta.provides or [ ];
-      replaces = meta.replaces or [ ];
-      scripts = meta.scripts or { };
     };
-
-  # Repositories, systems, and tests all accept either an APK value or a
-  # derivation that has yet to be converted.
-  packageFrom =
-    value:
-    if builtins.isAttrs value && (value.isApk or false) then
-      value
-    else if lib.isDerivation value then
-      mkPackageFrom value
-    else
-      throw "apk packages must be derivations or APK package values";
 in
 {
-  inherit
-    mkPackage
-    mkPackageFrom
-    packageFrom
-    ;
+  inherit mkPackageFrom;
 }
