@@ -33,8 +33,9 @@ test -n "$build_alias" || build_alias=wasm32-unknown-linux-musl
 test "$sysconfdir" != '\${prefix}/etc' || sysconfdir=/etc
 test "$localstatedir" != '\${prefix}/var' || localstatedir=/var
 
-# Libraries are static, as there is no dynamic loading. Programs speak English
-# only, as in Alpine: the translations of coreutils alone are 6 MB.
+# Programs are static unless a package links them with -pie, so a shared copy of
+# each library would go unused. Programs speak English only, as in Alpine: the
+# translations of coreutils alone are 6 MB.
 : "\${enable_shared=no}" "\${enable_nls=no}"
 
 # musl declares fork() and vfork() but has neither.
@@ -43,7 +44,8 @@ ac_cv_func_vfork=no
 ac_cv_func_fork_works=no
 ac_cv_func_vfork_works=no
 ac_cv_func_mmap_fixed_mapped=no
-# dlopen() links, and always fails.
+# dlopen() links in a static program too, where it always fails. A package that
+# links with -pie overrides these.
 ac_cv_func_dlopen=no
 ac_cv_search_dlopen=no
 ac_cv_lib_dl_dlopen=no

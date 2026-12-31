@@ -57,9 +57,11 @@ export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib(), busybox = pkgs.bus
   // which forks.
   env: { ac_cv_func_daemon: "yes" },
   // Nothing here writes or reads records of who logged in. Alpine and Debian
-  // turn these off too.
+  // turn these off too. Its hardening makes programs dynamic where -pie links,
+  // unless they are to be static.
   build: `
-    ./configure --prefix=/usr --sbindir=/usr/bin --disable-lastlog --disable-wtmp --disable-utmp
+    ./configure --prefix=/usr --sbindir=/usr/bin --enable-static --disable-lastlog \
+      --disable-wtmp --disable-utmp
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

@@ -5,8 +5,8 @@ import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
-// Extension modules are linked into the interpreter: there is no dynamic
-// loading, and so no ctypes. Without mmap() there is no mmap module, no
+// Extension modules are linked into the interpreter, which is a static program,
+// so there is no ctypes. Without mmap() there is no mmap module, no
 // multiprocessing.shared_memory, and no pip, which imports mmap.
 //
 // Without fork(), a patch makes subprocess and multiprocessing start
