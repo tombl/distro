@@ -23,7 +23,6 @@ test("jq filters JSON", async (t) => {
       "100000000000000000001\n",
     ],
     ["prints short decimals", [".[0] + .[1]"], "[0.25, 1.5]", "1.75\n"],
-    // The bundled Oniguruma.
     ["matches expressions", ["-r", 'capture("(?<d>\\\\d+)").d'], '"abc 123"', "123\n"],
     ["knows the time", ["-r", "todate"], "0", "1970-01-01T00:00:00Z\n"],
   ];
