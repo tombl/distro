@@ -2,8 +2,16 @@
 set -e
 
 target=/mnt
-repository=http://assets.low.land/apk/wasm32/Packages.adb
 
+# The page only attaches a disk without a finished installation. Without one,
+# /boot can be an installed system's, so stop before writing to it.
+if [ ! -b /dev/vdb ]; then
+  echo "install-lowland: there is no disk to install to" >&2
+  exit 1
+fi
+
+# The page offers the disk for another try for as long as this file exists.
+: >/boot/installing
 mkdir -p "$target"
 mke2fs -q -t ext4 -F -m 0 /dev/vdb
 mount -t ext4 /dev/vdb "$target"
@@ -24,11 +32,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The new system's own settings, so that it can upgrade whatever this installs.
+mkdir -p "$target/etc/apk"
+cp -r /etc/apk/keys /etc/apk/repositories "$target/etc/apk/"
 apk \
   --root "$target" \
   --arch wasm32 \
-  --allow-untrusted \
-  --repository "$repository" \
   add --initdb \
   apk-tools \
   busybox \
@@ -36,14 +45,12 @@ apk \
   lowland-boot
 
 cp /sbin/site-init "$target/init"
-mkdir -p "$target/etc/apk/keys"
-cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
-cp /etc/apk/repositories "$target/etc/apk/repositories"
 cp /etc/os-release "$target/etc/os-release"
 cp /etc/resolv.conf "$target/etc/resolv.conf"
 touch "$target/etc/lowland-installed"
 sync
 cleanup
 trap - EXIT
+rm /boot/installing
 
 printf '\nInstallation complete. Reload the page to boot the installed system.\n'

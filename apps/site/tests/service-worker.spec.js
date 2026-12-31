@@ -52,4 +52,7 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
   const live = await page.goto("/?live=1");
   expect(await live.text()).not.toContain("local boot");
   expect(await bootMode()).toEqual({ installed: false });
+
+  await page.goto("/");
+  await expect(page.locator("body")).toHaveText("local boot");
 });
