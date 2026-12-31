@@ -1,0 +1,140 @@
+Do pcntl_fork() with clone() where there is no fork().
+
+clone() copies the memory, with PHP's own stack in it, but not the C stack. The
+child finishes the call and runs the rest of the script on a new C stack. That
+requires a continuous chain of PHP frames. Only the running script knows
+whether a C callback, a generator or another fiber needs a stack the child
+cannot resume. Check before creating a child.
+
+diff --git a/ext/pcntl/config.m4 b/ext/pcntl/config.m4
+--- a/ext/pcntl/config.m4
++++ b/ext/pcntl/config.m4
+@@ -4,12 +4,14 @@ PHP_ARG_ENABLE([pcntl],
+     [Enable pcntl support (CLI/CGI only)])])
+ 
+ if test "$PHP_PCNTL" != "no"; then
+-  for function in fork sigaction waitpid; do
++  for function in sigaction waitpid; do
+     AC_CHECK_FUNC([$function],,
+       [AC_MSG_FAILURE([ext/pcntl: required function $function() not found.])])
+   done
+ 
+   AC_CHECK_FUNCS(m4_normalize([
++    clone
++    fork
+     forkx
+     getcpuid
+     getpriority
+diff --git a/ext/pcntl/pcntl.c b/ext/pcntl/pcntl.c
+--- a/ext/pcntl/pcntl.c
++++ b/ext/pcntl/pcntl.c
+@@ -32,6 +32,9 @@
+ #include "php_ticks.h"
+ #include "zend_exceptions.h"
+ #include "zend_fibers.h"
++#ifdef ZEND_FIBER_PTHREAD
++# include "zend_fibers_fcontext.h"
++#endif
+ #include "main/php_main.h"
+ 
+ #if defined(HAVE_GETPRIORITY) || defined(HAVE_SETPRIORITY) || defined(HAVE_WAIT3)
+@@ -57,7 +60,7 @@
+ 
+ #include "php_pcntl.h"
+ #include <errno.h>
+-#if defined(HAVE_UNSHARE) || defined(HAVE_SCHED_SETAFFINITY) || defined(HAVE_SCHED_GETCPU)
++#if defined(HAVE_CLONE) || defined(HAVE_UNSHARE) || defined(HAVE_SCHED_SETAFFINITY) || defined(HAVE_SCHED_GETCPU)
+ #include <sched.h>
+ #if defined(__FreeBSD__)
+ #include <sys/types.h>
+@@ -264,6 +267,67 @@ PHP_MINFO_FUNCTION(pcntl)
+ 	php_info_print_table_end();
+ }
+ 
++#if !defined(HAVE_FORK) && defined(HAVE_CLONE)
++/* A program that can't copy its C stack has no fork(). clone() gives the child a
++ * copy of the memory and an empty C stack. PHP's own stack is in that memory, so
++ * the child can go on from the opcode after the call, but it can't return to C
++ * code that called back into PHP, nor to a fiber's. */
++static bool pcntl_fork_child_can_continue(void)
++{
++	if (!EG(current_execute_data)->prev_execute_data || EG(active_fiber)) {
++		return false;
++	}
++# ifdef ZEND_FIBER_PTHREAD
++	if (zend_fiber_has_threads()) {
++		return false;
++	}
++# endif
++
++	for (zend_execute_data *ex = EG(current_execute_data); ex->prev_execute_data; ex = ex->prev_execute_data) {
++		if (ZEND_CALL_INFO(ex) & ZEND_CALL_TOP) {
++			return false;
++		}
++	}
++
++	return true;
++}
++
++static int pcntl_fork_child(void *stack)
++{
++	zend_execute_data *call = EG(current_execute_data);
++	zend_execute_data *execute_data = call->prev_execute_data;
++	const zend_op *opline = EX(opline);
++
++#ifdef ZEND_CHECK_STACK_LIMIT
++	EG(stack_base) = (char *) stack + ZEND_FIBER_DEFAULT_C_STACK_SIZE;
++	EG(stack_limit) = zend_call_stack_limit(EG(stack_base), ZEND_FIBER_DEFAULT_C_STACK_SIZE, EG(reserved_stack_size));
++#endif
++	php_child_init();
++
++	/* Finish the call as the VM does. */
++	if (opline->result_type != IS_UNUSED) {
++		ZVAL_LONG(EX_VAR(opline->result.var), 0);
++	}
++	EG(current_execute_data) = execute_data;
++	zend_vm_stack_free_call_frame(call);
++	EX(opline) = opline + 1;
++
++	/* Run the rest of the script, and end as zend_execute_script() and its callers do. */
++	zend_first_try {
++		zend_execute_ex(execute_data);
++		if (EG(exception) && Z_TYPE(EG(user_exception_handler)) != IS_UNDEF) {
++			zend_user_exception_handler();
++		}
++		if (EG(exception)) {
++			zend_exception_error(EG(exception), E_ERROR);
++		}
++	} zend_end_try();
++	php_request_shutdown(NULL);
++
++	exit(EG(exit_status));
++}
++#endif
++
+ /* {{{ Forks the currently running process following the same behavior as the UNIX fork() system call*/
+ PHP_FUNCTION(pcntl_fork)
+ {
+@@ -271,7 +335,22 @@ PHP_FUNCTION(pcntl_fork)
+ 
+ 	ZEND_PARSE_PARAMETERS_NONE();
+ 
++#ifdef HAVE_FORK
+ 	id = fork();
++#elif defined(HAVE_CLONE)
++	if (!pcntl_fork_child_can_continue()) {
++		zend_throw_error(NULL, "pcntl_fork() can't be called in a generator, in a callback from C or while a fiber is active or suspended");
++		RETURN_THROWS();
++	}
++
++	char *stack = pemalloc(ZEND_FIBER_DEFAULT_C_STACK_SIZE, 1);
++	id = clone(pcntl_fork_child, stack + ZEND_FIBER_DEFAULT_C_STACK_SIZE, SIGCHLD, stack);
++	int error = errno;
++	pefree(stack, 1);
++	errno = error;
++#else
++# error "pcntl requires fork() or clone()"
++#endif
+ 	if (id == -1) {
+ 		PCNTL_G(last_error) = errno;
+ 		switch (errno) {

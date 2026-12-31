@@ -1,0 +1,190 @@
+Start the web server's workers with clone() where there is no fork().
+
+PHP_CLI_SERVER_WORKERS asks for them. A forked worker returns to its caller and
+serves requests. A cloned one can't return, so it calls the function that does
+the rest, which is now separate from the setup.
+
+diff --git a/sapi/cli/config.m4 b/sapi/cli/config.m4
+--- a/sapi/cli/config.m4
++++ b/sapi/cli/config.m4
+@@ -11,7 +11,7 @@ if test "$PHP_EMBED" != "no" -a "$PHP_CLI" = "no"; then
+ fi
+ 
+ if test "$PHP_CLI" != "no"; then
+-  AC_CHECK_FUNCS([setproctitle])
++  AC_CHECK_FUNCS([clone setproctitle])
+ 
+   AC_CHECK_HEADERS([sys/pstat.h])
+ 
+diff --git a/sapi/cli/php_cli_server.c b/sapi/cli/php_cli_server.c
+--- a/sapi/cli/php_cli_server.c
++++ b/sapi/cli/php_cli_server.c
+@@ -107,8 +107,13 @@
+ #define OUTPUT_IS_TTY 1
+ #define OUTPUT_NOT_TTY 0
+ 
+-#ifdef HAVE_FORK
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
++# define PHP_CLI_SERVER_CAN_HAVE_WORKERS
+ # include <sys/wait.h>
++# ifndef HAVE_FORK
++#  include <sched.h>
++#  include "zend_fibers.h" /* for ZEND_FIBER_DEFAULT_C_STACK_SIZE */
++# endif
+ static pid_t	 php_cli_server_master;
+ static pid_t	*php_cli_server_workers;
+ static zend_long php_cli_server_workers_max;
+@@ -769,7 +774,7 @@ static void sapi_cli_server_log_write(int type, const char *msg) /* {{{ */
+ 			memmove(buf, "unknown", sizeof("unknown"));
+ 		}
+ 	}
+-#ifdef HAVE_FORK
++#ifdef PHP_CLI_SERVER_CAN_HAVE_WORKERS
+ 	if (php_cli_server_workers_max > 1) {
+ 		fprintf(stderr, "[%ld] [%s] %s\n", (long) getpid(), buf, msg);
+ 	} else {
+@@ -2453,7 +2458,7 @@ static void php_cli_server_dtor(php_cli_server *server) /* {{{ */
+ 	if (server->router) {
+ 		pefree(server->router, 1);
+ 	}
+-#ifdef HAVE_FORK
++#ifdef PHP_CLI_SERVER_CAN_HAVE_WORKERS
+ 	if (php_cli_server_workers_max > 1 &&
+ 		php_cli_server_workers &&
+ 		getpid() == php_cli_server_master) {
+@@ -2551,7 +2556,7 @@ static char *php_cli_server_parse_addr(const char *addr, int *pport) {
+ 	return pestrndup(addr, end - addr, 1);
+ }
+ 
+-#if defined(HAVE_PRCTL) || defined(HAVE_PROCCTL)
++#if defined(PHP_CLI_SERVER_CAN_HAVE_WORKERS) && (defined(HAVE_PRCTL) || defined(HAVE_PROCCTL))
+ static void php_cli_server_worker_install_pdeathsig(void)
+ {
+ 	// Ignore failure to register PDEATHSIG, it's not available on all platforms anyway
+@@ -2569,13 +2574,39 @@ static void php_cli_server_worker_install_pdeathsig(void)
+ }
+ #endif
+ 
+-static void php_cli_server_startup_workers(void) {
++static int php_cli_server_run(php_cli_server *server);
++
++#if !defined(HAVE_FORK) && defined(HAVE_CLONE)
++typedef struct {
++	php_cli_server *server;
++	char *stack;
++	size_t stack_size;
++} php_cli_server_worker_params;
++
++/* What a forked worker does by returning, on a stack of its own. */
++static int php_cli_server_worker_main(void *arg)
++{
++	const php_cli_server_worker_params *params = arg;
++
++#if defined(HAVE_PRCTL) || defined(HAVE_PROCCTL)
++	php_cli_server_worker_install_pdeathsig();
++#endif
++#ifdef ZEND_CHECK_STACK_LIMIT
++	EG(stack_base) = params->stack + params->stack_size;
++	EG(stack_limit) = zend_call_stack_limit(EG(stack_base), params->stack_size, EG(reserved_stack_size));
++#endif
++	php_child_init();
++	exit(php_cli_server_run(params->server));
++}
++#endif
++
++static void php_cli_server_startup_workers(php_cli_server *server) {
+ 	char *workers = getenv("PHP_CLI_SERVER_WORKERS");
+ 	if (!workers) {
+ 		return;
+ 	}
+ 
+-#ifdef HAVE_FORK
++#ifdef PHP_CLI_SERVER_CAN_HAVE_WORKERS
+ 	php_cli_server_workers_max = ZEND_ATOL(workers);
+ 	if (php_cli_server_workers_max > 1) {
+ 		zend_long php_cli_server_worker;
+@@ -2588,19 +2619,32 @@ static void php_cli_server_startup_workers(void) {
+ 		for (php_cli_server_worker = 0;
+ 			 php_cli_server_worker < php_cli_server_workers_max;
+ 			 php_cli_server_worker++) {
++#ifdef HAVE_FORK
+ 			pid_t pid = fork();
++#else
++			/* The worker gets a copy of the memory, and so of the stack and params. */
++			php_cli_server_worker_params params = {
++				.server = server,
++				.stack = pemalloc(ZEND_FIBER_DEFAULT_C_STACK_SIZE, 1),
++				.stack_size = ZEND_FIBER_DEFAULT_C_STACK_SIZE,
++			};
++			pid_t pid = clone(php_cli_server_worker_main, params.stack + params.stack_size, SIGCHLD, &params);
++			pefree(params.stack, 1);
++#endif
+ 
+ 			if (pid < 0) {
+ 				/* no more forks allowed, work with what we have ... */
+ 				php_cli_server_workers_max =
+ 					php_cli_server_worker + 1;
+ 				return;
++#ifdef HAVE_FORK
+ 			} else if (pid == 0) {
+ #if defined(HAVE_PRCTL) || defined(HAVE_PROCCTL)
+ 				php_cli_server_worker_install_pdeathsig();
+ #endif
+ 				php_child_init();
+ 				return;
++#endif
+ 			} else {
+ 				php_cli_server_workers[php_cli_server_worker] = pid;
+ 			}
+@@ -2653,8 +2697,6 @@ static zend_result php_cli_server_ctor(php_cli_server *server, const char *addr,
+ 	}
+ 	server->server_sock = server_sock;
+ 
+-	php_cli_server_startup_workers();
+-
+ 	php_cli_server_poller_ctor(&server->poller);
+ 
+ 	php_cli_server_poller_add(&server->poller, POLLIN, server_sock);
+@@ -2958,15 +3000,21 @@ int do_cli_server(int argc, char **argv) /* {{{ */
+ 	}
+ 	sapi_module.phpinfo_as_text = 0;
+ 
+-	{
+-		r = 0;
+-		bool ipv6 = strchr(server.host, ':') != NULL;
+-		php_cli_server_logf(
+-			PHP_CLI_SERVER_LOG_PROCESS,
+-			"PHP %s Development Server (http://%s%s%s:%d) started",
+-			PHP_VERSION, ipv6 ? "[" : "", server.host,
+-			ipv6 ? "]" : "", server.port);
+-	}
++	php_cli_server_startup_workers(&server);
++
++	return php_cli_server_run(&server);
++} /* }}} */
++
++/* Every process of the server runs this. */
++static int php_cli_server_run(php_cli_server *server) /* {{{ */
++{
++	int r = 0;
++	bool ipv6 = strchr(server->host, ':') != NULL;
++	php_cli_server_logf(
++		PHP_CLI_SERVER_LOG_PROCESS,
++		"PHP %s Development Server (http://%s%s%s:%d) started",
++		PHP_VERSION, ipv6 ? "[" : "", server->host,
++		ipv6 ? "]" : "", server->port);
+ 
+ #if defined(SIGINT)
+ 	signal(SIGINT, php_cli_server_sigint_handler);
+@@ -2978,9 +3026,9 @@ int do_cli_server(int argc, char **argv) /* {{{ */
+ 
+ 	zend_signal_init();
+ 
+-	if (SUCCESS != php_cli_server_do_event_loop(&server)) {
++	if (SUCCESS != php_cli_server_do_event_loop(server)) {
+ 		r = 1;
+ 	}
+-	php_cli_server_dtor(&server);
++	php_cli_server_dtor(server);
+ 	return r;
+ } /* }}} */
