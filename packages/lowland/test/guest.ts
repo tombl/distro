@@ -11,7 +11,6 @@ import { type Guest, guestAgent, MountFlags } from "../src/guest/index.ts";
 import type { MachinePluginInput } from "../src/machine/plugin.ts";
 import type { Network, NetworkAttachment } from "../src/network/index.ts";
 import { network_on } from "../src/network/network.ts";
-import { resolve4 } from "node:dns/promises";
 import { once } from "node:events";
 import { createConnection } from "node:net";
 import { Duplex } from "node:stream";
@@ -109,7 +108,7 @@ export function guest_test(
         if (lingering.has(session.target.port) && !session.signal.aborted)
           await once(session.signal, "abort");
       },
-      resolveDns: resolve4,
+      resolveDns: () => undefined,
     });
     const guests: TestGuest[] = [];
     async function spawn(extra_devices: readonly Device[] = []) {

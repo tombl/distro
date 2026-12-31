@@ -195,6 +195,29 @@ static void request(const char *hostname, unsigned short value,
 	close(fd);
 }
 
+/* Prints a name's addresses, or why it has none. */
+static void resolve(int family, const char *hostname)
+{
+	struct addrinfo hints = {
+		.ai_family = family,
+		.ai_socktype = SOCK_STREAM,
+	};
+	struct addrinfo *addresses;
+	int error = getaddrinfo(hostname, NULL, &hints, &addresses);
+	if (error) {
+		puts(gai_strerror(error));
+		return;
+	}
+	for (struct addrinfo *next = addresses; next; next = next->ai_next) {
+		char text[NI_MAXHOST];
+		if (getnameinfo(next->ai_addr, next->ai_addrlen, text,
+				sizeof(text), NULL, 0, NI_NUMERICHOST))
+			die("getnameinfo");
+		puts(text);
+	}
+	freeaddrinfo(addresses);
+}
+
 /* Stops receiving on a connection to the host. Sends once stdin closes. */
 static void half_close_vsock(unsigned short value)
 {
@@ -237,12 +260,17 @@ int main(int argc, char **argv)
 		half_close_vsock(port(argv[2]));
 	else if (argc == 5 && strcmp(argv[1], "connect") == 0)
 		request(argv[2], port(argv[3]), argv[4]);
+	else if (argc == 3 && strcmp(argv[1], "resolve") == 0)
+		resolve(AF_UNSPEC, argv[2]);
+	else if (argc == 3 && strcmp(argv[1], "resolve6") == 0)
+		resolve(AF_INET6, argv[2]);
 	else {
 		fprintf(stderr,
 			"usage: network-test listen tcp PORT [BYTES] | "
 			"receive tcp PORT BYTES DELAY_SECONDS | "
 			"listen udp PORT | "
 			"half-close-vsock PORT | "
+			"resolve HOST | resolve6 HOST | "
 			"connect HOST PORT MESSAGE\n");
 		return 2;
 	}

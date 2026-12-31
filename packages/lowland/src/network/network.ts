@@ -11,8 +11,8 @@ import {
   type MachinePluginProvider,
 } from "../machine/plugin.ts";
 import { dispose } from "../disposal.ts";
-import { Bytes, Struct, U16BE, U32BE } from "../bytes/index.ts";
 import type { GuestAgent } from "../guest/agent.ts";
+import { type DnsResolver, dns_server } from "./dns.ts";
 import { ipv4_number } from "./ip.ts";
 import { ipv4_host } from "./ipv4.ts";
 import type { TcpConnection, TcpConnectOptions, TcpSession } from "./tcp.ts";
@@ -22,26 +22,6 @@ const GATEWAY_ADDRESS = "192.0.2.1";
 const GATEWAY_MAC: MacAddress = [0x02, 0, 0, 0, 0, 1];
 
 const networked_agents = new WeakSet<GuestAgent>();
-
-class DnsHeader extends Struct({
-  id: U16BE,
-  flags: U16BE,
-  question_count: U16BE,
-  answer_count: U16BE,
-  authority_count: U16BE,
-  additional_count: U16BE,
-}) {}
-
-class DnsQuestionFooter extends Struct({ type: U16BE, klass: U16BE }) {}
-
-class DnsIpv4Answer extends Struct({
-  name: U16BE,
-  type: U16BE,
-  klass: U16BE,
-  ttl: U32BE,
-  length: U16BE,
-  address: U32BE,
-}) {}
 
 /**
  * The outward-facing half of a `Network`: how to reach the world beyond the
@@ -61,8 +41,8 @@ export interface NetworkOptions {
    * say.
    */
   connectTcp: (session: TcpSession) => void | PromiseLike<void>;
-  /** Answers guest DNS A queries with the IPv4 addresses for `hostname`. */
-  resolveDns: (hostname: string) => Promise<string[]>;
+  /** Looks up the names that guests ask for. */
+  resolveDns: DnsResolver;
 }
 
 /**
@@ -73,7 +53,7 @@ export interface Network extends Disposable {
   /**
    * The gateway address, `192.0.2.1`. From inside a guest this is the host
    * endpoint: TCP connections to it reach the host's loopback through the
-   * `connectTcp` adapter.
+   * `connectTcp` adapter, except to port 53, which answers DNS.
    */
   readonly gateway: string;
   /**
@@ -135,56 +115,6 @@ interface InternalNetwork extends Network {
   [do_attach_guest](): Attachment;
 }
 
-function decode_dns_name(packet: Uint8Array, offset: number) {
-  const labels: string[] = [];
-  for (;;) {
-    const length = packet[offset++];
-    if (length === undefined) throw new Error("truncated DNS name");
-    if (length === 0) break;
-    if ((length & 0xc0) !== 0 || offset + length > packet.byteLength) {
-      throw new Error("unsupported DNS name");
-    }
-    labels.push(new TextDecoder().decode(packet.subarray(offset, offset + length)));
-    offset += length;
-  }
-  return { hostname: labels.join("."), end: offset };
-}
-
-function dns_response(query: Uint8Array, addresses: readonly string[]) {
-  if (query.byteLength < DnsHeader.size) throw new Error("short DNS query");
-  const input = new DnsHeader(query);
-  if (input.question_count !== 1) throw new Error("DNS query must have one question");
-  const name = decode_dns_name(query, DnsHeader.size);
-  if (name.end + DnsQuestionFooter.size > query.byteLength) {
-    throw new Error("truncated DNS question");
-  }
-  const question_end = name.end + DnsQuestionFooter.size;
-  const question = new DnsQuestionFooter(query.subarray(name.end));
-  const answer_addresses = question.type === 1 && question.klass === 1 ? addresses : [];
-  const result = new Bytes(question_end + answer_addresses.length * DnsIpv4Answer.size);
-  const header = result.alloc(DnsHeader);
-  result.append(query.subarray(DnsHeader.size, question_end));
-  header.value = {
-    id: input.id,
-    flags: 0x8180,
-    question_count: 1,
-    answer_count: answer_addresses.length,
-    authority_count: 0,
-    additional_count: 0,
-  };
-  for (const address of answer_addresses) {
-    result.alloc(DnsIpv4Answer).value = {
-      name: 0xc00c,
-      type: 1,
-      klass: 1,
-      ttl: 60,
-      length: 4,
-      address: ipv4_number(address),
-    };
-  }
-  return result.array;
-}
-
 /**
  * Creates a private IPv4 network: an Ethernet switch in this process plus a
  * userspace TCP/IP endpoint at `192.0.2.1`. Attach every guest agent that
@@ -222,7 +152,16 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  *       (streams.readable as ReadableStream<Uint8Array>).pipeTo(session.writable),
  *     ]);
  *   },
- *   resolveDns: resolve4,
+ *   async resolveDns(name) {
+ *     try {
+ *       const addresses = await resolve4(name);
+ *       return addresses.map((data) => ({ type: "A", data }));
+ *     } catch (error) {
+ *       if (error.code === "ENOTFOUND") return undefined; // There is no such name.
+ *       if (error.code === "ENODATA") return []; // It has no IPv4 address.
+ *       throw error;
+ *     }
+ *   },
  * });
  *
  * const agent = guestAgent();
@@ -268,18 +207,9 @@ export function network_on(
       },
     },
   );
-  host.bind_udp(53, receive_dns);
+  dns_server(host, resolveDns);
   let next_address = 2;
   let closed = false;
-
-  async function receive_dns(query: Uint8Array, reply: (response: Uint8Array) => Promise<void>) {
-    try {
-      const { hostname } = decode_dns_name(query, 12);
-      await reply(dns_response(query, await resolveDns(hostname)));
-    } catch {
-      // A malformed or failed DNS query behaves like an unreachable resolver.
-    }
-  }
 
   const network: InternalNetwork = {
     gateway: GATEWAY_ADDRESS,
