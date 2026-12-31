@@ -115,6 +115,7 @@
           default = pkgs.mkShellNoCC {
             packages = [
               formatter
+              wasmpkgs.buildPackages.go-toolchain
               wasmpkgs.llvm-toolchain
               pkgs.cmake
               pkgs.ninja
@@ -122,7 +123,9 @@
               pkgs.pnpm_11
               pkgs.wasm-tools
             ];
-            env.sysroot = "${wasmpkgs.sysroot}";
+            env = wasmpkgs.goEnv // {
+              sysroot = "${wasmpkgs.sysroot}";
+            };
           };
 
           # The porting shell: CC, CXX, CONFIG_SITE, and CMake/Meson cross
