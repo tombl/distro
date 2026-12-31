@@ -18,7 +18,7 @@
 //                    ret) bytes), or the spawn/reap reply body.
 
 import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
-import { AT, NR, Stat, stat_size, SystemError } from "./abi.ts";
+import { AT, E, NR, Stat, stat_size, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
@@ -61,9 +61,13 @@ class SpawnReply extends Struct({
  *  matter how many paths race to it (stream EOF, cancel, dispose): a second
  *  close could hit an unrelated file that reused the fd number. Every caller
  *  observes the same result; an error is diagnostic because Linux releases
- *  the fd even when close reports a delayed write failure. */
+ *  the fd even when close reports a delayed write failure.
+ *
+ *  Lanes can overtake each other, so closing waits for the calls that use the
+ *  fd. A call that arrived after the close could hit an unrelated file too. */
 export class GuestFd {
   #close?: Promise<void>;
+  readonly #calls = new Set<Promise<unknown>>();
   readonly session: GuestSession;
   readonly fd: number;
 
@@ -73,7 +77,22 @@ export class GuestFd {
   }
 
   close(): Promise<void> {
-    return (this.#close ??= syscall(this.session, NR.close, this.fd).then(() => {}));
+    return (this.#close ??= (async () => {
+      await Promise.allSettled(this.#calls);
+      await syscall(this.session, NR.close, this.fd);
+    })());
+  }
+
+  /** Runs a call that uses the fd. */
+  async use<T>(call: () => Promise<T>): Promise<T> {
+    if (this.#close) throw new SystemError(E.BADF);
+    const running = call();
+    this.#calls.add(running);
+    try {
+      return await running;
+    } finally {
+      this.#calls.delete(running);
+    }
   }
 }
 
@@ -120,19 +139,22 @@ export async function syscall(
     }
   }
 
-  const { ret, errno, out } = await session.exchange(async (lane) => {
-    await lane.write(request.array);
-    const reply = new ReplyHead(await lane.read(ReplyHead.size));
-    if (reply.ret === -1n) return { ret: reply.ret, errno: reply.errno, out: [] };
-    const out: Uint8Array[] = [];
-    for (const spec of outs) {
-      const length = spec.ret_sized
-        ? Math.min(spec.capacity, Math.max(0, Number(reply.ret)))
-        : spec.capacity;
-      out.push(await lane.read(length));
-    }
-    return { ret: reply.ret, errno: reply.errno, out };
-  });
+  const call = () =>
+    session.exchange(async (lane) => {
+      await lane.write(request.array);
+      const reply = new ReplyHead(await lane.read(ReplyHead.size));
+      if (reply.ret === -1n) return { ret: reply.ret, errno: reply.errno, out: [] };
+      const out: Uint8Array[] = [];
+      for (const spec of outs) {
+        const length = spec.ret_sized
+          ? Math.min(spec.capacity, Math.max(0, Number(reply.ret)))
+          : spec.capacity;
+        out.push(await lane.read(length));
+      }
+      return { ret: reply.ret, errno: reply.errno, out };
+    });
+  const fd = args.find((arg) => arg instanceof GuestFd);
+  const { ret, errno, out } = await (fd ? fd.use(call) : call());
 
   if (ret === -1n) throw new SystemError(errno);
   return { ret, out };
