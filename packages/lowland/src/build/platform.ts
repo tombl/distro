@@ -35,7 +35,9 @@ const RETRY_DELAYS = [500, 3000];
 /** The same after a 429: a server that counts requests takes longer to forget them. */
 const LIMITED_DELAYS = [15_000, 30_000, 60_000];
 
-const BUSY = new Set([408, 429, 500, 502, 503, 504]);
+// GitHub sometimes answers 403 for a file that anyone can download, and serves
+// it a moment later.
+const BUSY = new Set([403, 408, 429, 500, 502, 503, 504]);
 
 /** Resolves early if the signal aborts, without leaving a timer that keeps Node running. */
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
