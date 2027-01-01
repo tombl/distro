@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { memory_buffer } from "../memory.ts";
 import { platform } from "../platform.ts";
 import { trap } from "./trap.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
@@ -120,9 +121,9 @@ export function allocate_shared_memory(
 }
 
 /*
- * Read memory.buffer immediately before constructing a view so growth in
- * another worker is visible. Turn invalid bounds and host exceptions into an
- * ordinary failure result for kernel copy helpers.
+ * Get the buffer immediately before constructing a view so growth in another
+ * worker is visible. Turn invalid bounds and host exceptions into an ordinary
+ * failure result for kernel copy helpers.
  *
  * Omitting length returns the remainder of the current memory. Fork uses this
  * to derive the child's initial page count and bytes from the same view.
@@ -133,7 +134,7 @@ export function memory_bytes(
   length?: number,
 ): Uint8Array<ArrayBufferLike> | null {
   try {
-    return new Uint8Array(memory.buffer, address, length);
+    return new Uint8Array(memory_buffer(memory, address + (length ?? 0)), address, length);
   } catch {
     return null;
   }
@@ -355,7 +356,9 @@ export function kernel_imports({
     boot_console_write: (msg, len) => {
       const address = msg >>> 0;
       const length = len >>> 0;
-      boot_console_write(new Uint8Array(memory.buffer, address, length).slice().buffer);
+      boot_console_write(
+        new Uint8Array(memory_buffer(memory, address + length), address, length).slice().buffer,
+      );
     },
     boot_console_close,
 
@@ -392,14 +395,21 @@ export function kernel_imports({
         trace[capacity - 2] = 46;
         trace[capacity - 3] = 46;
       }
-      new Uint8Array(memory.buffer).set(trace.subarray(0, capacity), address);
+      new Uint8Array(memory_buffer(memory, address + capacity)).set(
+        trace.subarray(0, capacity),
+        address,
+      );
     },
 
     spawn_worker: (fn, arg, comm, comm_len, user_memory, wait) => {
       const comm_address = comm >>> 0;
       const comm_length = comm_len >>> 0;
       const name = new TextDecoder().decode(
-        new Uint8Array(memory.buffer, comm_address, comm_length).slice(), // copy to transfer to non-shared backing
+        new Uint8Array(
+          memory_buffer(memory, comm_address + comm_length),
+          comm_address,
+          comm_length,
+        ).slice(), // copy to transfer to non-shared backing
       );
       switch (user_memory) {
         case UserMemory.None:

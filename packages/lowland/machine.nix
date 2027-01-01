@@ -22,6 +22,7 @@ let
         ./src/devices
         ./src/disposal.ts
         ./src/machine
+        ./src/memory.ts
         ./src/platform.ts
         ./src/virtio
       ]

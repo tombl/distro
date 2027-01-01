@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { assert } from "../assert.ts";
+import { memory_buffer } from "../memory.ts";
 import {
   PackedVirtqueue,
   publish_virtqueue_completion,
@@ -295,7 +296,11 @@ class DriverTransport implements VirtioTransport {
         assert(config_length >= this.config.byteLength, "config space too small");
         const config = context.config_target
           ? context.config_target(config_length)
-          : new Uint8Array(context.memory.buffer, config_address, config_length);
+          : new Uint8Array(
+              memory_buffer(context.memory, config_address + config_length),
+              config_address,
+              config_length,
+            );
         config.set(this.config);
         attachment.update_config = () => {
           config.set(this.config);
