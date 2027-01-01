@@ -37,6 +37,7 @@ export { default as oniguruma } from "./oniguruma/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";
+export { default as php } from "./php/recipe.ts";
 export { default as pixman } from "./pixman/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
 export { default as popt } from "./popt/recipe.ts";

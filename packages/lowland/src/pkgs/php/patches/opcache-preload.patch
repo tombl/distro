@@ -1,0 +1,80 @@
+Omit OPcache preloading and its settings without fork().
+
+Preloading needs shared memory and can fork to change users. File caching
+works without either.
+
+diff --git a/ext/opcache/ZendAccelerator.c b/ext/opcache/ZendAccelerator.c
+--- a/ext/opcache/ZendAccelerator.c
++++ b/ext/opcache/ZendAccelerator.c
+@@ -136,9 +136,11 @@ static ZEND_INI_MH((*orig_include_path_on_modify)) = NULL;
+ static zend_result (*orig_post_startup_cb)(void);
+ 
+ static zend_result accel_post_startup(void);
++#if defined(HAVE_FORK) || defined(ZEND_WIN32)
+ static zend_result accel_finish_startup(void);
++#endif
+ 
+-#ifndef ZEND_WIN32
++#ifdef HAVE_FORK
+ # define PRELOAD_SUPPORT
+ #endif
+ 
+@@ -3913,9 +3915,11 @@ static zend_result accel_post_startup(void)
+ 		accel_use_shm_interned_strings();
+ 	}
+ 
++#if defined(PRELOAD_SUPPORT) || defined(ZEND_WIN32)
+ 	if (accel_finish_startup() != SUCCESS) {
+ 		return FAILURE;
+ 	}
++#endif
+ 
+ 	if (ZCG(enabled) && accel_startup_ok) {
+ 		/* Override inheritance cache callbaks */
+@@ -5521,8 +5525,9 @@ static zend_result accel_finish_startup_preload_subprocess(pid_t *pid)
+ 
+ 	return SUCCESS;
+ }
+-#endif /* ZEND_WIN32 */
++#endif /* PRELOAD_SUPPORT */
+ 
++#if defined(PRELOAD_SUPPORT) || defined(ZEND_WIN32)
+ static zend_result accel_finish_startup(void)
+ {
+ 	if (!ZCG(enabled) || !accel_startup_ok) {
+@@ -5622,6 +5627,8 @@ static zend_result accel_finish_startup(void)
+ #endif /* ZEND_WIN32 */
+ }
+ 
++#endif
++
+ static void accel_activate(void) {
+ 	if (ZCG(preloaded_internal_run_time_cache)) {
+ 		memset(ZCG(preloaded_internal_run_time_cache), 0, ZCG(preloaded_internal_run_time_cache_size));
+diff --git a/ext/opcache/zend_accelerator_module.c b/ext/opcache/zend_accelerator_module.c
+--- a/ext/opcache/zend_accelerator_module.c
++++ b/ext/opcache/zend_accelerator_module.c
+@@ -345,8 +345,10 @@ ZEND_INI_BEGIN()
+ #ifdef HAVE_HUGE_CODE_PAGES
+ 	STD_PHP_INI_BOOLEAN("opcache.huge_code_pages"             , "0"   , PHP_INI_SYSTEM, OnUpdateBool,      accel_directives.huge_code_pages,               zend_accel_globals, accel_globals)
+ #endif
++#if defined(HAVE_FORK) || defined(ZEND_WIN32)
+ 	STD_PHP_INI_ENTRY("opcache.preload"                       , ""    , PHP_INI_SYSTEM, OnUpdateStringUnempty,    accel_directives.preload,                zend_accel_globals, accel_globals)
+-#ifndef ZEND_WIN32
++#endif
++#ifdef HAVE_FORK
+ 	STD_PHP_INI_ENTRY("opcache.preload_user"                  , ""    , PHP_INI_SYSTEM, OnUpdateStringUnempty,    accel_directives.preload_user,           zend_accel_globals, accel_globals)
+ #endif
+ #ifdef ZEND_WIN32
+@@ -879,8 +881,10 @@ ZEND_FUNCTION(opcache_get_configuration)
+ #ifdef HAVE_HUGE_CODE_PAGES
+ 	add_assoc_bool(&directives,   "opcache.huge_code_pages",         ZCG(accel_directives).huge_code_pages);
+ #endif
++#if defined(HAVE_FORK) || defined(ZEND_WIN32)
+ 	add_assoc_string(&directives, "opcache.preload", STRING_NOT_NULL(ZCG(accel_directives).preload));
+-#ifndef ZEND_WIN32
++#endif
++#ifdef HAVE_FORK
+ 	add_assoc_string(&directives, "opcache.preload_user", STRING_NOT_NULL(ZCG(accel_directives).preload_user));
+ #endif
+ #ifdef ZEND_WIN32

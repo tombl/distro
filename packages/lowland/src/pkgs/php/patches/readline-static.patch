@@ -1,0 +1,22 @@
+Find the command line's callbacks without dlsym() in a static program.
+
+Otherwise php -a has no prompt.
+
+diff --git a/ext/readline/readline_cli.c b/ext/readline/readline_cli.c
+--- a/ext/readline/readline_cli.c
++++ b/ext/readline/readline_cli.c
+@@ -740,6 +740,14 @@ typedef cli_shell_callbacks_t *(__cdecl *get_cli_shell_callbacks)(void);
+ 		} \
+ 	} while(0)
+ 
++#elif !defined(COMPILE_DL_READLINE) && !defined(HAVE_LIBDL)
++/* A static program: the function is linked in, unless the SAPI isn't the CLI. */
++extern cli_shell_callbacks_t *php_cli_get_shell_callbacks(void) __attribute__((weak));
++#define GET_SHELL_CB(cb) \
++	do { \
++		(cb) = php_cli_get_shell_callbacks ? php_cli_get_shell_callbacks() : NULL; \
++	} while(0)
++
+ #else
+ /*
+ #ifdef COMPILE_DL_READLINE
