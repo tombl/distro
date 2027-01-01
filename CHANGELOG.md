@@ -123,6 +123,8 @@
 - A rename in a `BrowserFS` share no longer loses files when the disk fills, the
   page closes or part of the source cannot be removed. On a disk that ignores
   case, a rename that only changes case fails instead of deleting the file.
+- Unmounting a file system that was mounted without a source no longer makes the
+  kernel print a warning.
 - `guest.fs.remove("link/", { recursive: true })` removes the symlink. It
   emptied the directory that the link points to, and then failed.
 - Two hard links to one file in a `NodeFS` share have the same inode number in the
