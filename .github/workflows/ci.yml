@@ -23,6 +23,9 @@ concurrency:
     github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Each job asks for what it needs.
+permissions: {}
+
 jobs:
   # This job and the two after it. CUTOVER: goes when the kernel, the guest agent and their tests build from recipes.
   plan:
@@ -37,7 +40,9 @@ jobs:
     outputs:
       heavy-checks: ${{ steps.plan.outputs.heavy-checks }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
       - uses: nixbuild/nix-quick-install-action@v35
       - id: plan
         name: Discover heavy checks
@@ -99,7 +104,7 @@ jobs:
               zstd --quiet -T0 > "$RUNNER_TEMP/heavy-derivations/derivations.nar.zst"
           fi
       - if: steps.plan.outputs.heavy-checks != '[]'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: heavy-derivations
           path: ${{ runner.temp }}/heavy-derivations/derivations.nar.zst
@@ -116,7 +121,9 @@ jobs:
       contents: read
       statuses: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: cachix/cachix-action@v17
         with:
@@ -242,7 +249,7 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: heavy-derivations
           path: ${{ runner.temp }}/heavy-derivations
@@ -266,8 +273,10 @@ jobs:
       conformance: ${{ steps.conformance.outputs.cache-primary-key }}
       conformance-passed: ${{ steps.conformance.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 26
           package-manager-cache: false
@@ -276,7 +285,7 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
-      - run: npm install --global pnpm@11.13.1
+      - run: npm install --global pnpm@11.13.1 # zizmor: ignore[adhoc-packages] a fixed version of the package manager itself
       - run: pnpm install --frozen-lockfile
       # CUTOVER: goes when the seeds, the kernel and the guest agent build from recipes.
       - name: Collect the seeds, kernel and guest agent
@@ -287,7 +296,7 @@ jobs:
           node packages/lowland/ci/packages.ts seed bootstrap
           tar --zstd -cf "$RUNNER_TEMP/bootstrap.tar.zst" bootstrap \
             packages/lowland/{vmlinux.wasm,agent.cpio}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: bootstrap
           path: ${{ runner.temp }}/bootstrap.tar.zst
@@ -297,7 +306,7 @@ jobs:
       # Everything that the results of the conformance tests depend on.
       - name: Check if the conformance tests passed with the same files
         id: conformance
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v4.3.0
         with:
           path: conformance-passed
           key: >-
@@ -316,7 +325,7 @@ jobs:
           lookup-only: true
       - name: Pack the npm package
         run: pnpm --filter=lowland pack --out "$PWD/npm-packages/lowland.tgz"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: npm-packages
           path: npm-packages/*.tgz
@@ -331,8 +340,10 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
         with:
           bootstrap: false
       - id: plan
@@ -352,12 +363,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
       # Compiler caches. GitHub never shows main an entry that a pull request
       # saved, and the names keep the two apart as well.
       - name: Restore the compiler cache from main
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v4.3.0
         with:
           path: ${{ runner.temp }}/scratch
           key: scratch-main-${{ matrix.shard }}-newest
@@ -371,7 +384,7 @@ jobs:
           echo "LOWLAND_RESTORED=$RUNNER_TEMP/restored.json" >> "$GITHUB_ENV"
       - name: Restore this pull request's compiler cache over it
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v4.3.0
         with:
           path: ${{ runner.temp }}/scratch
           key: scratch-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-newest
@@ -379,18 +392,19 @@ jobs:
       - name: Build
         id: build
         env:
+          SHARD: ${{ matrix.shard }}
           LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
           AWS_ACCESS_KEY_ID: ${{ secrets.BUILD_CACHE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BUILD_CACHE_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT_URL: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
         # A fork's pull request has no secrets, so each of its jobs builds what it changes.
         run: |
-          node packages/lowland/ci/packages.ts build ${{ matrix.shard }} \
+          node packages/lowland/ci/packages.ts build "$SHARD" \
             ${AWS_ACCESS_KEY_ID:+--push s3://lowland-cache}
       # Nothing but the same tag could restore what a release saves.
       - name: Save the compiler cache
         if: "always() && steps.build.outcome != 'skipped' && github.ref_type != 'tag'"
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v4.3.0
         with:
           path: ${{ runner.temp }}/scratch
           key: scratch-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -411,8 +425,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
       - working-directory: packages/lowland
         run: |
           node --test --test-concurrency=2 --test-shard=${{ matrix.shard }}/4 \
@@ -430,8 +446,20 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      # After changing a `uses:`, run `gh actions-lock`.
+      - name: Check that actions.lock matches the workflows
+        uses: github/gh-actions-lock@verify/v0.5.1
+      # Without the online audits, a run fails only for what the commit changed.
+      - name: Check the workflows with zizmor
+        uses: zizmorcore/zizmor-action@v0.10.0
+        with:
+          version: 1.33.1
+          online-audits: false
+          advanced-security: false
+      - uses: $/.github/actions/packages
       - run: pnpm check
       # Some tests compile WebAssembly's text form, and one compares images with
       # those of erofs-utils. CUTOVER: goes when the last Nix package does.
@@ -452,11 +480,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
       - run: node --test packages/lowland/test/conformance/conformance.test.ts
       - run: touch conformance-passed
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v4.3.0
         with:
           path: conformance-passed
           key: ${{ needs.bootstrap.outputs.conformance }}
@@ -485,8 +515,10 @@ jobs:
       SUITE: "@lowland/${{ matrix.suite }}"
       BROWSER: ${{ matrix.browser }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
       # Ubuntu's package mirror sometimes stalls. An install takes under a minute.
       - &install-browser
         name: Install the browser
@@ -510,13 +542,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
       - run: pnpm --filter=@lowland/site build
       - run: pnpm --filter=@lowland/site repository
       - run: pnpm --filter=@lowland/site test
       - run: tar --zstd -cf site.tar.zst apps/site/{dist,repository}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: site
           path: site.tar.zst
@@ -538,9 +572,11 @@ jobs:
       SUITE: "@lowland/site"
       BROWSER: chromium
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/packages
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: site
       - run: tar -xf site.tar.zst
@@ -572,8 +608,12 @@ jobs:
       group: deploy-site-${{ github.ref }}
       queue: max
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
       # For rclone. CUTOVER: goes when the last Nix package does.
       - uses: nixbuild/nix-quick-install-action@v35
       - name: Check production is current
@@ -586,8 +626,8 @@ jobs:
           else
             echo "::notice::main is now at $head, skipping the deploy of $GITHUB_SHA"
           fi
-      - uses: ./.github/actions/packages
-      - uses: actions/download-artifact@v4
+      - uses: $/.github/actions/packages
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: site
       - run: tar -xf site.tar.zst
@@ -669,21 +709,23 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: npm-packages
           path: npm-packages
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: bootstrap
           path: ${{ runner.temp }}
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.16.0
+      - run: npm install --global npm@11.16.0 # zizmor: ignore[adhoc-packages] a fixed version of the package manager itself
       - name: Validate release metadata
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -746,12 +788,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.16.0
+      - run: npm install --global npm@11.16.0 # zizmor: ignore[adhoc-packages] a fixed version of the package manager itself
       - name: Publish stubs
         env:
           VERSION: 0.0.0-trust.${{ github.run_number }}

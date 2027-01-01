@@ -3,3 +3,5 @@ paths:
     ignore:
       # concurrency.queue is newer than actionlint 1.7.12.
       - 'unexpected key "queue" for "concurrency" section'
+      # So is $/, an action of the same repository.
+      - 'specifying action "\$/[^@]+" in invalid format'

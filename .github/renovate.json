@@ -4,6 +4,9 @@
   "nix": {
     "enabled": true
   },
+  "github-actions": {
+    "enabled": false
+  },
   "lockFileMaintenance": {
     "enabled": true
   }
