@@ -160,7 +160,7 @@ function skip_limits(bytes: Cursor) {
   if (flags & 0x01) read_limit();
 }
 
-/** Reads an import section, yielding its functions and memories. */
+/** Reads an import section. */
 function* read_imports(bytes: Cursor) {
   const count = bytes.u32();
   for (let i = 0; i < count; i++) {
@@ -168,22 +168,25 @@ function* read_imports(bytes: Cursor) {
     const name = bytes.span().text();
     switch (bytes.byte()) {
       case 0x00: // function
-        yield { module, name, type_index: bytes.u32() };
+        yield { module, name, kind: "function", type_index: bytes.u32() };
         break;
       case 0x01: // table
         skip_reference_type(bytes);
         skip_limits(bytes);
+        yield { module, name, kind: "table" };
         break;
       case 0x02: // memory
-        yield { module, name, memory: read_memory_type(bytes) };
+        yield { module, name, kind: "memory", memory: read_memory_type(bytes) };
         break;
       case 0x03: // global
         read_value_type(bytes);
         if (bytes.byte() > 1) bytes.fail("invalid global mutability");
+        yield { module, name, kind: "global" };
         break;
       case 0x04: // tag
         if (bytes.byte() !== 0) bytes.fail("unknown tag attribute");
         bytes.u32();
+        yield { module, name, kind: "tag" };
         break;
       default:
         bytes.fail("unknown import type");
@@ -338,4 +341,57 @@ export function read_wasm_function_imports(module: Uint8Array): WasmFunctionImpo
     }
   }
   return imports;
+}
+
+export interface WasmExtern {
+  /** An import has its module in front, such as "env.memory". */
+  name: string;
+  /** A function's signature, such as "i64,i64->i32", or another kind, such as "memory". */
+  type: string;
+}
+
+const export_kinds = ["function", "table", "memory", "global", "tag"];
+
+/** Reads what a valid module imports and exports. */
+export function read_wasm_interface(module: Uint8Array): {
+  imports: WasmExtern[];
+  exports: WasmExtern[];
+} {
+  const bytes = read_header(module);
+  const types: (string | null)[] = [];
+  /** The type index of each function. Imported functions come first. */
+  const functions: number[] = [];
+  const imports: WasmExtern[] = [];
+  const exports: WasmExtern[] = [];
+  const signature = (type_index: number) => types[type_index] ?? "function";
+  let definitions: Cursor | undefined;
+  while (!bytes.done) {
+    const id = bytes.byte();
+    const section = bytes.span();
+    if (id === 1) {
+      read_types(section, types);
+    } else if (id === 2) {
+      for (const { module, name, kind, type_index } of read_imports(section)) {
+        if (type_index !== undefined) functions.push(type_index);
+        const type = type_index === undefined ? kind : signature(type_index);
+        imports.push({ name: `${module}.${name}`, type });
+      }
+    } else if (id === 3) {
+      section.u32(); // the count
+      definitions = section;
+    } else if (id === 7) {
+      const count = section.u32();
+      for (let i = 0; i < count; i++) {
+        const name = section.span().text();
+        const kind = export_kinds[section.byte()] ?? section.fail("unknown export type");
+        const index = section.u32();
+        // A kernel defines thousands of functions, and exports some of the first.
+        while (kind === "function" && functions.length <= index) functions.push(definitions!.u32());
+        exports.push({ name, type: kind === "function" ? signature(functions[index]!) : kind });
+      }
+      // The code comes after the exports, and is most of the module.
+      break;
+    }
+  }
+  return { imports, exports };
 }
