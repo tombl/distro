@@ -1,0 +1,37 @@
+End an incremental dump where the data file ends, as mdb_env_copy() does. The
+last pages of a database are never written if the transaction that added them
+freed them again, and reading them from the mapping raised SIGBUS.
+
+diff --git a/libraries/liblmdb/mdb.c b/libraries/liblmdb/mdb.c
+index 7efcb9a..ea3b6ce 100644
+--- a/libraries/liblmdb/mdb.c
++++ b/libraries/liblmdb/mdb.c
+@@ -11816,9 +11816,9 @@ mdb_env_incr_dumpfd(MDB_env *env, HANDLE fd, size_t txnid)
+ 	MDB_page *m2;
+ #endif
+ 	MDB_txn *txn;
+-	mdb_size_t wsize;
++	mdb_size_t wsize, fsize;
+ 	char *buf = NULL;
+-	pgno_t pg;
++	pgno_t pg, last;
+ 	MDB_cursor mc;
+ #ifdef _WIN32
+ 	DWORD len, w2;
+@@ -11887,8 +11887,15 @@ mdb_env_incr_dumpfd(MDB_env *env, HANDLE fd, size_t txnid)
+ 
+ 	/* dummy cursor for mdb_page_get() */
+ 	mdb_cursor_init(&mc, txn, MAIN_DBI, NULL);
++	/* The last pages are missing from the file if they were freed unused */
++	if ((rc = mdb_fsize(env->me_fd, &fsize)))
++		goto leave;
++	last = fsize / env->me_psize;
++	if (last > txn->mt_next_pgno)
++		last = txn->mt_next_pgno;
++
+ 	pg = 2;
+-	while (pg < txn->mt_next_pgno) {
++	while (pg < last) {
+ 		if ((rc = MDB_PAGE_GET(&mc, pg, 1, &mp)) != 0)
+ 			goto leave;
+ 		wsize = env->me_psize;

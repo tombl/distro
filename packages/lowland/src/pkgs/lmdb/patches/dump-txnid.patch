@@ -1,0 +1,29 @@
+Use the matching type for the transaction ID in mdb_dump -i. With MDB_VL32
+on 32-bit systems the old conversion wrote eight bytes to a four-byte size_t.
+Reject IDs that the incremental dump API cannot represent.
+
+diff --git a/libraries/liblmdb/mdb_dump.c b/libraries/liblmdb/mdb_dump.c
+index 6555fd0..12d97eb 100644
+--- a/libraries/liblmdb/mdb_dump.c
++++ b/libraries/liblmdb/mdb_dump.c
+@@ -180,7 +180,7 @@ int main(int argc, char *argv[])
+ 	char *prog = argv[0];
+ 	char *envname, *outname = NULL;
+ 	char *subname = NULL;
+-	size_t txnid = 0;
++	mdb_size_t txnid = 0;
+ 	int alldbs = 0, envflags = 0, list = 0;
+ #if MDB_RPAGE_CACHE
+ 	char *module = NULL, *password = NULL, *errmsg;
+@@ -220,9 +220,8 @@ int main(int argc, char *argv[])
+ 			outname = optarg;
+ 			break;
+ 		case 'i':
+-			if (sscanf(optarg, "%" Yu "i", &txnid) != 1 || !txnid) {
+-				fprintf(stderr, "%s: %s: invalid txnid: %s\n",
+-					prog, optarg, strerror(errno));
++			if (sscanf(optarg, "%" MDB_SCNy(u), &txnid) != 1 || !txnid || txnid > SIZE_MAX) {
++				fprintf(stderr, "%s: %s: invalid txnid\n", prog, optarg);
+ 				exit(EXIT_FAILURE);
+ 			}
+ 			break;

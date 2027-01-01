@@ -1,0 +1,18 @@
+Let mdb_load ignore the map address in a dump with MDB_VL32, which refuses
+MDB_FIXEDMAP. mdb_dump always writes an address, so no dump could be loaded.
+
+diff --git a/libraries/liblmdb/mdb_load.c b/libraries/liblmdb/mdb_load.c
+index dc196e1..19d763e 100644
+--- a/libraries/liblmdb/mdb_load.c
++++ b/libraries/liblmdb/mdb_load.c
+@@ -450,8 +450,10 @@ int main(int argc, char *argv[])
+ 	if (pagesize)
+ 		mdb_env_set_pagesize(env, pagesize);
+ 
++#ifndef MDB_VL32	/* it can't have a fixed address */
+ 	if (info.me_mapaddr)
+ 		envflags |= MDB_FIXEDMAP;
++#endif
+ 
+ 	rc = mdb_env_open(env, envname, envflags, 0664);
+ 	if (rc) {
