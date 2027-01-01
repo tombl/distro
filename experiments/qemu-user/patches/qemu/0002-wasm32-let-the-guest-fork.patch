@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:39:51 +0800
+Subject: [PATCH] wasm32: let the guest fork
+
+There is no fork(), because a Wasm call stack can't be copied. But the guest's
+CPU state is plain data: clone() the memory, and start the child in the CPU
+loop. Only a process with one thread can do that, so the RCU thread waits until
+the guest starts a thread.
+---
+ include/qemu/rcu.h   |  4 ++++
+ linux-user/signal.c  |  3 +++
+ linux-user/syscall.c | 50 ++++++++++++++++++++++++++++++++++++++++++++
+ util/rcu.c           | 40 +++++++++++++++++++++++++++++++++++
+ 4 files changed, 97 insertions(+)
+
+diff --git a/include/qemu/rcu.h b/include/qemu/rcu.h
+index 020dbe4d..0fc023f3 100644
+--- a/include/qemu/rcu.h
++++ b/include/qemu/rcu.h
+@@ -123,6 +123,10 @@ void synchronize_rcu(void);
+ /*
+  * Reader thread registration.
+  */
++#ifdef __wasm32__
++void rcu_run_callbacks(void);
++void rcu_start_thread(void);
++#endif
+ void rcu_register_thread(void);
+ void rcu_unregister_thread(void);
+ 
+diff --git a/linux-user/signal.c b/linux-user/signal.c
+index 247f5fd3..789592cd 100644
+--- a/linux-user/signal.c
++++ b/linux-user/signal.c
+@@ -1366,6 +1366,9 @@ void process_pending_signals(CPUArchState *cpu_env)
+     sigset_t set;
+     sigset_t *blocked_set;
+ 
++#ifdef __wasm32__
++    rcu_run_callbacks();
++#endif
+     while (qatomic_read(&ts->signal_pending)) {
+         sigfillset(&set);
+         sigprocmask(SIG_SETMASK, &set, 0);
+diff --git a/linux-user/syscall.c b/linux-user/syscall.c
+index 2308163d..c515a21a 100644
+--- a/linux-user/syscall.c
++++ b/linux-user/syscall.c
+@@ -7000,6 +7000,49 @@ void clone_fork_end(bool child)
+     }
+ }
+ 
++#ifdef __wasm32__
++/*
++ * There is no fork(): a WebAssembly call stack can't be copied.  But the guest
++ * doesn't need ours.  clone() copies memory and starts the child in a function
++ * of its own, which goes straight back to running the guest.
++ */
++typedef struct {
++    CPUArchState *env;
++    unsigned int flags;
++    abi_ulong newsp, newtls, child_tidptr;
++} fork_info;
++
++static int fork_child(void *arg)
++{
++    fork_info *info = arg;
++    CPUArchState *env = info->env;
++    TaskState *ts = get_task_state(env_cpu(env));
++
++    cpu_clone_regs_child(env, info->newsp, info->flags);
++    fork_end(0);
++    if (info->flags & CLONE_CHILD_SETTID) {
++        put_user_u32(sys_gettid(), info->child_tidptr);
++    }
++    if (info->flags & CLONE_SETTLS) {
++        cpu_set_tls(env, info->newtls);
++    }
++    if (info->flags & CLONE_CHILD_CLEARTID) {
++        ts->child_tidptr = info->child_tidptr;
++    }
++    cpu_loop(env);
++    /* never exits */
++}
++
++static int fork_guest(CPUArchState *env, unsigned int flags, abi_ulong newsp,
++                      abi_ulong newtls, abi_ulong child_tidptr)
++{
++    fork_info info = { env, flags, newsp, newtls, child_tidptr };
++    g_autofree void *stack = g_malloc(NEW_STACK_SIZE);
++
++    return clone(fork_child, stack + NEW_STACK_SIZE, SIGCHLD, &info);
++}
++#endif
++
+ /* do_fork() Must return host values and target errnos (unlike most
+    do_*() functions). */
+ static int do_fork(CPUArchState *env, unsigned int flags, abi_ulong newsp,
+@@ -7100,6 +7143,9 @@ static int do_fork(CPUArchState *env, unsigned int flags, abi_ulong newsp,
+         sigprocmask(SIG_BLOCK, &sigmask, &info.sigmask);
+         cpu->random_seed = qemu_guest_random_seed_thread_part1();
+ 
++#ifdef __wasm32__
++        rcu_start_thread();
++#endif
+         ret = pthread_create(&info.thread, &attr, clone_func, &info);
+ 
+         sigprocmask(SIG_SETMASK, &info.sigmask, NULL);
+@@ -7149,7 +7195,11 @@ static int do_fork(CPUArchState *env, unsigned int flags, abi_ulong newsp,
+         }
+ 
+         fork_start();
++#ifdef __wasm32__
++        ret = fork_guest(env, flags, newsp, newtls, child_tidptr);
++#else
+         ret = fork();
++#endif
+         if (ret == 0) {
+             /* Child Process.  */
+             cpu_clone_regs_child(env, newsp, flags);
+diff --git a/util/rcu.c b/util/rcu.c
+index acac9446..d1a1bc6d 100644
+--- a/util/rcu.c
++++ b/util/rcu.c
+@@ -51,6 +51,9 @@ unsigned long rcu_gp_ctr = RCU_GP_LOCKED;
+ QemuEvent rcu_gp_event;
+ static int in_drain_call_rcu;
+ static int rcu_call_count;
++#ifdef __wasm32__
++static bool rcu_thread_started;
++#endif
+ static QemuMutex rcu_registry_lock;
+ static QemuMutex rcu_sync_lock;
+ 
+@@ -328,6 +331,39 @@ static void *call_rcu_thread(void *opaque)
+     abort();
+ }
+ 
++#ifdef __wasm32__
++/*
++ * Only a process with one thread can clone() its memory, which is how the
++ * guest forks.  So until the guest starts a thread, there is no RCU thread
++ * either, and the callbacks run between two guest system calls.
++ */
++void rcu_run_callbacks(void)
++{
++    int n = qatomic_read(&rcu_call_count);
++
++    if (n && !rcu_thread_started) {
++        assert(get_ptr_rcu_reader()->depth == 0);
++        qatomic_sub(&rcu_call_count, n);
++        while (n-- > 0) {
++            struct rcu_head *node = try_dequeue();
++
++            node->func(node);
++        }
++    }
++}
++
++void rcu_start_thread(void)
++{
++    QemuThread thread;
++
++    if (!rcu_thread_started) {
++        rcu_thread_started = true;
++        qemu_thread_create(&thread, "call_rcu", call_rcu_thread,
++                           NULL, QEMU_THREAD_DETACHED);
++    }
++}
++#endif
++
+ void call_rcu1(struct rcu_head *node, void (*func)(struct rcu_head *node))
+ {
+     node->func = func;
+@@ -424,7 +460,9 @@ void rcu_remove_force_rcu_notifier(Notifier *n)
+ 
+ static void rcu_init_complete(void)
+ {
++#ifndef __wasm32__
+     QemuThread thread;
++#endif
+ 
+     qemu_mutex_init(&rcu_registry_lock);
+     qemu_mutex_init(&rcu_sync_lock);
+@@ -435,8 +473,10 @@ static void rcu_init_complete(void)
+     /* The caller is assumed to have BQL, so the call_rcu thread
+      * must have been quiescent even after forking, just recreate it.
+      */
++#ifndef __wasm32__
+     qemu_thread_create(&thread, "call_rcu", call_rcu_thread,
+                        NULL, QEMU_THREAD_DETACHED);
++#endif
+ 
+     rcu_register_thread();
+ }
+-- 
+2.56.1
+
