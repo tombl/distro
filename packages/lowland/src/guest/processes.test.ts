@@ -122,6 +122,27 @@ guest_test("processes", async (t, fixture) => {
       }
     });
 
+    await t.test(
+      "binfmt_misc passes the program path and arguments to its interpreter",
+      async () => {
+        const program = `${directory}/foreign`;
+        const run = () => guest.run([program, "one", "two words"]);
+        const unknown = { name: "SystemError", message: "E8" }; // ENOEXEC
+        await guest.fs.writeTextFile(program, "OTHER", { mode: 0o755 });
+        await assert.rejects(run(), unknown);
+
+        const formats = "/proc/sys/fs/binfmt_misc";
+        await guest.mount("binfmt_misc", formats, { type: "binfmt_misc" });
+        await guest.fs.writeTextFile(`${formats}/register`, ":other:M::OTHER::/usr/bin/echo:");
+        const { status, stdout } = await run();
+        assert.ok(status.success);
+        assert.equal(new TextDecoder().decode(stdout), `${program} one two words\n`);
+
+        await guest.fs.writeTextFile(`${formats}/other`, "-1");
+        await assert.rejects(run(), unknown);
+      },
+    );
+
     await t.test("reports explicit exit statuses", async () => {
       const exited = await guest.exec(["sh", "-c", "exit 37"]);
       assert.deepEqual(await exited.status, {
