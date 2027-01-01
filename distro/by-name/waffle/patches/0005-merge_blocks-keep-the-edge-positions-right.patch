@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:30:10 +0800
+Subject: [PATCH] merge_blocks: keep the edge positions right
+
+The block that takes over a successor's edges needs that block's positions
+in its successors' lists, not in its predecessors'. The wrong list could be
+too short, and merging that block in turn panicked.
+---
+ src/passes/merge_blocks.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/passes/merge_blocks.rs b/src/passes/merge_blocks.rs
+index 486a2ba..546c46b 100644
+--- a/src/passes/merge_blocks.rs
++++ b/src/passes/merge_blocks.rs
+@@ -47,7 +47,7 @@ pub fn run(body: &mut FunctionBody) {
+                     pred.insts.append(&mut succ.insts);
+                     pred.terminator = succ.terminator;
+                     pred.succs = succ.succs;
+-                    pred.pos_in_succ_pred = succ.pos_in_pred_succ;
++                    pred.pos_in_succ_pred = succ.pos_in_succ_pred;
+ 
+                     // do NOT fall through, retry on the same block to inline succ blocks "recursively"
+                     continue;

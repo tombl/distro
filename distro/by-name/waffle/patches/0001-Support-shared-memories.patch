@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:04:40 +0800
+Subject: [PATCH] Support shared memories
+
+---
+ src/backend/mod.rs                | 4 ++--
+ src/frontend.rs                   | 6 ++----
+ src/ir/module.rs                  | 3 +++
+ tests/roundtrip/shared-memory.wat | 3 +++
+ tests/unsupported_features.rs     | 4 ++--
+ 5 files changed, 12 insertions(+), 8 deletions(-)
+ create mode 100644 tests/roundtrip/shared-memory.wat
+
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 4549c4e..6774d24 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -1079,7 +1079,7 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+                 let mem = &module.memories[mem];
+                 wasm_encoder::EntityType::Memory(wasm_encoder::MemoryType {
+                     memory64: false,
+-                    shared: false,
++                    shared: mem.shared,
+                     minimum: mem.initial_pages as u64,
+                     maximum: mem.maximum_pages.map(|val| val as u64),
+                     page_size_log2: None,
+@@ -1127,7 +1127,7 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+             minimum: mem_data.initial_pages as u64,
+             maximum: mem_data.maximum_pages.map(|val| val as u64),
+             memory64: false,
+-            shared: false,
++            shared: mem_data.shared,
+             page_size_log2: None,
+         });
+     }
+diff --git a/src/frontend.rs b/src/frontend.rs
+index 86a8254..5f74bc7 100644
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -148,17 +148,15 @@ fn parse_element_items(items: wasmparser::ElementItems) -> Result<Vec<Func>> {
+ }
+ 
+ /// Converts a memory type to a `MemoryData` with no segments. Returns
+-/// `FrontendError::UnsupportedFeature` for a 64-bit or shared memory.
++/// `FrontendError::UnsupportedFeature` for a 64-bit memory.
+ fn memory_data(ty: &wasmparser::MemoryType) -> Result<MemoryData> {
+     if ty.memory64 {
+         bail!(FrontendError::UnsupportedFeature("64-bit memory".into()));
+     }
+-    if ty.shared {
+-        bail!(FrontendError::UnsupportedFeature("shared memory".into()));
+-    }
+     Ok(MemoryData {
+         initial_pages: ty.initial as usize,
+         maximum_pages: ty.maximum.map(|max| max as usize),
++        shared: ty.shared,
+         segments: vec![],
+     })
+ }
+diff --git a/src/ir/module.rs b/src/ir/module.rs
+index 880fed8..eb206b5 100644
+--- a/src/ir/module.rs
++++ b/src/ir/module.rs
+@@ -119,6 +119,9 @@ pub struct MemoryData {
+     pub initial_pages: usize,
+     /// How many Wasm pages (64KiB size) in the maximum memory size?
+     pub maximum_pages: Option<usize>,
++    /// Is this memory shared between threads? A shared memory must have
++    /// a maximum size.
++    pub shared: bool,
+     /// Initialization data (initial image) for this memory.
+     pub segments: Vec<MemorySegment>,
+ }
+diff --git a/tests/roundtrip/shared-memory.wat b/tests/roundtrip/shared-memory.wat
+new file mode 100644
+index 0000000..cadae38
+--- /dev/null
++++ b/tests/roundtrip/shared-memory.wat
+@@ -0,0 +1,3 @@
++(module
++  (import "env" "memory" (memory 1 4 shared))
++  (memory 2 8 shared))
+diff --git a/tests/unsupported_features.rs b/tests/unsupported_features.rs
+index 675aa06..452106a4 100644
+--- a/tests/unsupported_features.rs
++++ b/tests/unsupported_features.rs
+@@ -20,9 +20,9 @@ fn assert_unsupported(wat: &str) {
+ }
+ 
+ #[test]
+-fn memory64_and_shared_memories_are_unsupported() {
++fn memory64_is_unsupported() {
+     assert_unsupported("(module (memory i64 1))");
+-    assert_unsupported("(module (import \"\" \"\" (memory 1 1 shared)))");
++    assert_unsupported("(module (import \"\" \"\" (memory i64 1)))");
+ }
+ 
+ #[test]

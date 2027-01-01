@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Sat, 26 Dec 2026 02:47:09 +0800
+Subject: [PATCH] dom_pass: use an explicit stack
+
+The domtree of a long straight function is as deep as the function has
+blocks, so a call per level overflows the 2 MB stack of a thread: x86-64
+md5sum, specialized, is 15,000 levels deep.
+---
+ src/passes/dom_pass.rs | 24 +++++++++++++++++-------
+ tests/deep_domtree.rs  | 32 ++++++++++++++++++++++++++++++++
+ 2 files changed, 49 insertions(+), 7 deletions(-)
+ create mode 100644 tests/deep_domtree.rs
+
+diff --git a/src/passes/dom_pass.rs b/src/passes/dom_pass.rs
+index e4a6b01..ba58573 100644
+--- a/src/passes/dom_pass.rs
++++ b/src/passes/dom_pass.rs
+@@ -9,13 +9,23 @@ pub trait DomtreePass {
+ }
+ 
+ pub fn dom_pass<P: DomtreePass>(body: &mut FunctionBody, cfg: &CFGInfo, pass: &mut P) {
+-    visit::<P>(body, cfg, pass, body.entry);
+-}
++    enum Step {
++        Enter(Block),
++        Leave(Block),
++    }
+ 
+-fn visit<P: DomtreePass>(body: &mut FunctionBody, cfg: &CFGInfo, pass: &mut P, block: Block) {
+-    pass.enter(block, body);
+-    for child in cfg.dom_children(block) {
+-        visit(body, cfg, pass, child);
++    // An explicit stack: the domtree can be as deep as the body is long.
++    let mut stack = vec![Step::Enter(body.entry)];
++    while let Some(step) = stack.pop() {
++        match step {
++            Step::Enter(block) => {
++                pass.enter(block, body);
++                stack.push(Step::Leave(block));
++                let children = stack.len();
++                stack.extend(cfg.dom_children(block).map(Step::Enter));
++                stack[children..].reverse();
++            }
++            Step::Leave(block) => pass.leave(block, body),
++        }
+     }
+-    pass.leave(block, body);
+ }
+diff --git a/tests/deep_domtree.rs b/tests/deep_domtree.rs
+new file mode 100644
+index 0000000..5a3b17f
+--- /dev/null
++++ b/tests/deep_domtree.rs
+@@ -0,0 +1,32 @@
++use waffle::{Block, BlockTarget, FunctionBody, OptOptions, Terminator, Type};
++
++/// A long function has a deep domtree, which must not overflow a thread's
++/// stack.
++#[test]
++fn optimize_deep_domtree() {
++    let mut body = FunctionBody::default();
++    let target = |block: Block| BlockTarget {
++        block,
++        args: vec![],
++    };
++    body.entry = body.add_block();
++    let cond = body.add_blockparam(body.entry, Type::I32);
++    let mut block = body.entry;
++    for _ in 0..50_000 {
++        let (next, exit) = (body.add_block(), body.add_block());
++        body.set_terminator(
++            block,
++            Terminator::CondBr {
++                cond,
++                if_true: target(next),
++                if_false: target(exit),
++            },
++        );
++        body.set_terminator(exit, Terminator::Return { values: vec![] });
++        block = next;
++    }
++    body.set_terminator(block, Terminator::Return { values: vec![] });
++    body.recompute_edges();
++    body.optimize(&OptOptions::default());
++    body.validate().unwrap();
++}
