@@ -49,6 +49,7 @@ export { default as utilLinux } from "./util-linux/recipe.ts";
 export { default as vim } from "./vim/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as yaml } from "./yaml/recipe.ts";
+export { default as zig } from "./zig/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
 export { default as zstd } from "./zstd/recipe.ts";
 export { Package } from "./lib/pkg.ts";
