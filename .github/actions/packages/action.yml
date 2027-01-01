@@ -9,19 +9,19 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v6.5.0 # zizmor: ignore[unpinned-uses] actions.lock pins it for the workflows
       with:
         node-version: 26
         package-manager-cache: false
     - shell: bash
-      run: |
+      run: | # zizmor: ignore[adhoc-packages] a fixed version of the package manager itself
         npm install --global pnpm@11.13.1
         pnpm install --frozen-lockfile
     # Each worker of a machine would compile the library again.
     - shell: bash
-      run: echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache" >> "$GITHUB_ENV"
+      run: echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache" >> "$GITHUB_ENV" # zizmor: ignore[github-env] a fixed path
     - if: inputs.bootstrap == 'true'
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v4.3.0 # zizmor: ignore[unpinned-uses] actions.lock pins it for the workflows
       with:
         name: bootstrap
         path: ${{ runner.temp }}/bootstrap
