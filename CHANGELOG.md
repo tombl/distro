@@ -184,6 +184,9 @@
   instead of killing the program with `SIGSEGV`.
 - Bash reports a redirection that it cannot expand, instead of crashing.
 - An overlay can rename a directory that comes from its image.
+- Setting `SO_ZEROCOPY` on a socket fails with `EOPNOTSUPP`, so programs that
+  want it send the usual way. It used to succeed, and then sending with
+  `MSG_ZEROCOPY` failed.
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
