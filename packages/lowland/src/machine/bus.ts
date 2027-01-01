@@ -2,7 +2,7 @@
 
 import type { DeviceTreeNode } from "./devicetree.ts";
 import { memory_buffer } from "../memory.ts";
-import type { Imports } from "./wasm.ts";
+import type { Imports } from "./kernel_interface.ts";
 import { claim_transport, type Device, type VirtioTransport } from "../virtio/index.ts";
 
 /** A machine's virtio devices, in device-tree order. */

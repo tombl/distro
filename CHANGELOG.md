@@ -75,7 +75,8 @@
   `VsockDevice.close()`, because the machine owns device lifetime.
   `BlockDeviceStorage` is renamed `BlockStorage`.
 - `bootMachine()` takes a `signal`, which stops a boot or the running machine,
-  and a `kernel` URL.
+  and a `kernel` URL. It rejects a kernel whose imports and exports don't match
+  the library, and names each difference.
 - **Breaking:** the guest agent boots from an initramfs instead of a disk.
   `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
   resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The

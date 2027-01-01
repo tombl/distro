@@ -2,31 +2,9 @@
 
 import { memory_buffer } from "../memory.ts";
 import { platform } from "../platform.ts";
+import type { Imports } from "./kernel_interface.ts";
 import { trap } from "./trap.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
-
-export interface Instance extends WebAssembly.Instance {
-  exports: {
-    __indirect_function_table: WebAssembly.Table;
-    boot(): void;
-    trigger_irq(irq: number): void;
-    // Linked directly into each user instance as linux.syscall, so a syscall
-    // never passes through JS. The number, every argument slot and the result
-    // are user words.
-    syscall(
-      nr: UserWord,
-      arg0: UserWord,
-      arg1: UserWord,
-      arg2: UserWord,
-      arg3: UserWord,
-      arg4: UserWord,
-      arg5: UserWord,
-    ): UserWord;
-    get_thread_area(): UserWord;
-    copy_siginfo(to: UserWord): number;
-    clear_siginfo(): void;
-  };
-}
 
 export interface UserContext {
   module: WebAssembly.Module;
@@ -166,97 +144,6 @@ export const MachineTerminationReason = {
 export type MachineTerminationReason =
   (typeof MachineTerminationReason)[keyof typeof MachineTerminationReason];
 
-export interface Imports {
-  env: { memory: WebAssembly.Memory };
-  boot: {
-    get_devicetree(buf: number, size: number): number;
-    get_initramfs(buf: number, size: number): number;
-    get_initrd(buf: number, size: number): number;
-  };
-  kernel: {
-    breakpoint(): void;
-    halt_worker(): void;
-    /** Reports that the whole machine ended, rather than only this worker. */
-    terminate_machine(reason: MachineTerminationReason): void;
-    boot_console_write(msg: number, len: number): void;
-    boot_console_close(): void;
-    /** Unix time in nanoseconds, monotonically advancing during this session. */
-    get_now_nsec(): bigint;
-    /** The host's wall clock in milliseconds, which keeps going while it sleeps. */
-    get_wall_msec(): number;
-    get_stacktrace(buf: number, size: number): void;
-    spawn_worker(
-      fn: number,
-      arg: number,
-      comm: number,
-      comm_len: number,
-      user_memory: number,
-      /** A struct wasm_spawn_wait for COPY and EXEC, else 0. */
-      wait: number,
-    ): number;
-    run_on_main(fn: number, arg: number): void;
-  };
-  user: {
-    compile_begin(size: number): number;
-    compile_write(buf: number, offset: number, size: number): number;
-    compile_end(maximum_memory_pages: number): number;
-    compile_abort(): void;
-    /**
-     * Starts the successor spawned for the compiled image, then ends this
-     * worker without returning.
-     */
-    exec_handoff(): void;
-    /**
-     * For an exec in place: allocates and instantiates the compiled image in
-     * this worker, then replaces this worker's image with it.
-     */
-    exec_prepare(): number;
-    exec_instantiate(): void;
-    /** Abandons the user stack after an exec in place replaced the instance. */
-    unwind(): never;
-    /** Returns 1 when unwind() ended the call, so the kernel enters the new image. */
-    call(): number;
-    switch_entry(fn: UserWord, arg: UserWord): void;
-    /** Returns WASM_HANDLER_ESCAPED if the handler left through an exception. */
-    call_signal_handler(fn: UserWord, sig: number): number;
-    /**
-     * Returns WASM_HANDLER_ESCAPED if the handler left through an exception,
-     * and otherwise the result of its siginfo copy.
-     */
-    call_siginfo_handler(trampoline: UserWord, fn: UserWord, sig: number): number;
-    /** Throws the exception a signal handler escaped with. */
-    rethrow(): never;
-    read(to: number, from: number, n: number): number;
-    write(to: number, from: number, n: number): number;
-    write_zeroes(to: number, n: number): number;
-    /** The user memory's size in 64 KiB pages, or 0 without one. */
-    memory_size(): number;
-    /** Writes an aligned value of 1, 2 or 4 bytes in one access. */
-    put(to: number, value: number, size: number): number;
-    /** Reads an aligned value of 1, 2 or 4 bytes in one access. */
-    get(value: number, from: number, size: number): number;
-    futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
-    futex_atomic_cmpxchg(
-      oldval: number,
-      uaddr: number,
-      expected: number,
-      replacement: number,
-    ): number;
-  };
-  virtio: {
-    set_features(dev: number, features: bigint): void;
-
-    setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
-    /** `done` is a guest word set to 1 once the device has finished with guest memory. */
-    reset(dev: number, done: number): void;
-
-    enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
-    disable_vring(dev: number, vq: number): void;
-
-    notify(dev: number, vq: number): void;
-  };
-}
-
 // A JS value thrown through a guest built with wasm exception handling can be
 // caught by C++ catch (...) or a cleanup pad. A real wasm trap retains its
 // uncatchable status when rethrown from a host import.
@@ -349,7 +236,7 @@ export function kernel_imports({
       throw HALT_KERNEL;
     },
     terminate_machine: (reason) => {
-      terminate_machine(reason);
+      terminate_machine(reason as MachineTerminationReason);
       throw HALT_KERNEL;
     },
 

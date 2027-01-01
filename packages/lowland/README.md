@@ -145,6 +145,10 @@ and changes without notice. That commit is the `rev` in
 [tombl/distro](https://github.com/tombl/distro), at the tag of your version, such
 as `v1.2.3`.
 
+`bootMachine()` rejects a kernel whose imports and exports don't match the
+library, and its error names each difference. It can't notice a function that kept
+its signature and changed its meaning.
+
 ## Networking
 
 A network attachment is another device:

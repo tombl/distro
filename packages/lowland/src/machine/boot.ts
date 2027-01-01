@@ -5,12 +5,11 @@ import { platform } from "../platform.ts";
 import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../assert.ts";
 import { asyncDispose } from "../disposal.ts";
+import { check_kernel, type Imports, type Instance } from "./kernel_interface.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
-  type Imports,
-  type Instance,
   kernel_imports,
   MachineTerminationReason,
   type UserContext,
@@ -43,7 +42,9 @@ export interface BootMachineOptions {
    * Your own build of the kernel, to change its kconfig. Build it from the
    * exact commit of https://github.com/tombl/linux that this version of the
    * library uses, because the interface between the two is private and changes
-   * without notice. The README says where to find that commit.
+   * without notice. The README says where to find that commit. The boot fails
+   * if the functions between them don't match. It can't notice one that kept its
+   * signature and changed its meaning.
    */
   readonly kernel?: URL;
 }
@@ -84,6 +85,8 @@ export class MachinePanicError extends Error {
 
 async function read_resources(url: URL) {
   const { bytes, module: vmlinux } = await platform.read_wasm(url);
+
+  check_kernel(bytes);
 
   const memory = read_wasm_memories(bytes).imports[0]!.type;
   const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;

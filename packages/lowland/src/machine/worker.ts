@@ -3,13 +3,12 @@
 import { platform } from "../platform.ts";
 import { assert } from "../assert.ts";
 import { memory_buffer } from "../memory.ts";
+import type { Imports, Instance } from "./kernel_interface.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,
   create_halt_error,
   HALT_KERNEL,
-  type Imports,
-  type Instance,
   uncatchable,
   kernel_imports,
   type MachineTerminationReason,
