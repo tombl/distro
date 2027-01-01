@@ -13,6 +13,8 @@ import type { Store } from "../src/build/store.ts";
 import type { Hash } from "../src/build/tree.ts";
 import * as pkgs from "../src/pkgs/index.ts";
 import type { CiStore } from "./store.ts";
+import { PROGRAMS } from "../test/suites/programs.ts";
+import { built } from "../test/suites/suites.ts";
 import { limiter } from "../src/build/limiter.ts";
 
 export interface Target {
@@ -52,7 +54,12 @@ async function test_disks(): Promise<Target> {
 }
 
 /** Everything that CI builds once and keeps. */
-export const all_targets = async () => [...packages(), await test_disks()];
+export const all_targets = async () => [
+  ...packages(),
+  await test_disks(),
+  // Each suite has its own build, with the helpers that make install leaves out.
+  ...PROGRAMS.map((program) => ({ name: program + " suite", artifact: built(program) })),
+];
 
 /** Finds finished steps, and fails at one that isn't. */
 const lookup: Executor = {
