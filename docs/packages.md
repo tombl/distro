@@ -169,16 +169,45 @@ expression](https://spdx.org/licenses/). The packages and index are not signed.
 
 ## Use a shared cache
 
+`lowland build` looks for each result in its local store, then in
+https://cache.low.land, where our CI puts what it builds. If that can't be
+reached, the build warns once and goes on without it.
+
+```sh
+lowland build ./system.ts --cache https://example.org/store/
+lowland build ./system.ts --cache s3://my-bucket --push s3://my-bucket
+```
+
+`--cache` adds a store to look in first, and `--no-cache` leaves out
+cache.low.land. `--push` copies results to a store as each step finishes, so a
+build that fails later has shared the rest. It also sends what was built before
+and isn't there yet. Both can be repeated, and `--offline` uses only the local
+store.
+
+An `https://` store can only be read. An `s3://` store is a bucket, or a
+directory in one, on any service with S3's API. It needs `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` and `AWS_ENDPOINT_URL` in the environment, and `--push`
+fails before it builds anything if one is missing. Having them set never uploads
+anything by itself. If the bucket has a public address, others can read it there
+without a key.
+
+From JavaScript, name the stores yourself:
+
 ```ts
-import { build, httpStore, overlayStore } from "lowland/build";
+import { build, httpStore, overlayStore, s3Store } from "lowland/build";
 import { diskScratch, diskStore } from "lowland/node";
 
-const store = overlayStore(diskStore(), httpStore("https://example.org/store/"));
-await build(app, { store, scratch: diskScratch() });
+const store = overlayStore(diskStore(), httpStore("https://cache.low.land/"));
+await build(app, { store, push: [s3Store("s3://my-bucket")], scratch: diskScratch() });
 ```
 
 Stores are tried in order, and new results go to the first writable one. The
 default `diskStore()` is a cache too: `lowland build` deletes what no build has
-used for 30 days from it, but never from a directory that you name. Use only
-stores whose publisher you trust, because they decide which result a build gets.
-From the command line, use `--cache URL`.
+used for 30 days from it, but never from a directory that you name. Nothing is
+deleted from a bucket.
+
+Use only stores whose publisher you trust, because they decide which result a
+build gets. A result is found by its recipe and inputs, not by the kernel or the
+version of `lowland/build` that made it. If you change either of those, build
+with a `--store` of its own, so that a later `--push` doesn't share what the
+change made.

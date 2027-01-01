@@ -1,17 +1,8 @@
 name: Set up package builds
 description: >-
-  Installs Node and the workspace, and puts the bootstrap and the finished
-  packages where `lowland build` and packages/lowland/ci find them.
+  Installs Node and the workspace, and puts the bootstrap where `lowland build`
+  and packages/lowland/ci find it.
 inputs:
-  main:
-    description: The cache entry with what main has built, from the plan job
-    required: true
-  earlier:
-    description: The artifacts with what earlier runs built, from the plan job
-    default: ""
-  finished:
-    description: Put main's results and those the collect job gathered in the default store
-    default: "false"
   bootstrap:
     description: Download the kernel, the guest agent and the seeds
     default: "true"
@@ -26,43 +17,9 @@ runs:
       run: |
         npm install --global pnpm@11.13.1
         pnpm install --frozen-lockfile
+    # Each worker of a machine would compile the library again.
     - shell: bash
-      env:
-        # On main, every result is saved again, so that one entry has them all.
-        # Elsewhere, only what main hasn't built is.
-        MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'LOWLAND_FINISHED' || 'LOWLAND_CACHE' }}
-      run: |
-        {
-          echo "LOWLAND_BUILT=$RUNNER_TEMP/built"
-          echo "$MAIN=$RUNNER_TEMP/main"
-          # Each worker of a machine would compile the library again.
-          echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache"
-        } >> "$GITHUB_ENV"
-    - if: inputs.main != ''
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ runner.temp }}/main
-        key: ${{ inputs.main }}
-        fail-on-cache-miss: true
-    - if: inputs.earlier != ''
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        ARTIFACTS: ${{ inputs.earlier }}
-      run: |
-        archive=$RUNNER_TEMP/earlier.zip
-        for id in $ARTIFACTS; do
-          mkdir -p "$RUNNER_TEMP/earlier/$id"
-          if curl -sSfL --retry 5 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" -o "$archive" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" &&
-            unzip -p "$archive" packages.tar.zst | tar --zstd -x -C "$RUNNER_TEMP/earlier/$id"; then
-            LOWLAND_FINISHED="${LOWLAND_FINISHED:+$LOWLAND_FINISHED:}$RUNNER_TEMP/earlier/$id"
-          else
-            echo "::warning::Could not get the packages of an earlier run, so this one builds them."
-          fi
-        done
-        rm -f "$archive"
-        echo "LOWLAND_FINISHED=$LOWLAND_FINISHED" >> "$GITHUB_ENV"
+      run: echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache" >> "$GITHUB_ENV"
     - if: inputs.bootstrap == 'true'
       uses: actions/download-artifact@v4
       with:
@@ -74,15 +31,3 @@ runs:
         tar -xf "$RUNNER_TEMP/bootstrap/bootstrap.tar.zst"
         node packages/lowland/ci/packages.ts seed bootstrap
         rm -r bootstrap
-    - if: inputs.finished == 'true'
-      uses: actions/download-artifact@v4
-      with:
-        name: packages
-        path: ${{ runner.temp }}
-    - if: inputs.finished == 'true'
-      shell: bash
-      run: |
-        store=~/.cache/lowland/build
-        mkdir -p $store
-        [ ! -d "$RUNNER_TEMP/main" ] || cp -r --link "$RUNNER_TEMP"/main/{objects,refs} $store
-        tar -xf "$RUNNER_TEMP/packages.tar.zst" -C $store --skip-old-files

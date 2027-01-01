@@ -22,7 +22,8 @@
   read-write and read-only host directory shares.
 - `lowland build` and `lowland/build` build files, directories and disk images
   from descriptions in JavaScript. Commands run in Lowland machines, and
-  finished results are cached by content.
+  finished results are cached by content. Those that our CI has built come from
+  https://cache.low.land, and `--push` shares results through a bucket.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - Programs can share in-memory files with `memfd_create()` and seal them. They

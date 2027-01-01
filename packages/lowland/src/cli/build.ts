@@ -9,9 +9,12 @@ import {
   CommandFailure,
   httpStore,
   overlayStore,
+  s3Store,
+  type Store,
 } from "../build/index.ts";
 import { diskScratch, diskStore } from "../node/index.ts";
 import { prune } from "../node/prune.ts";
+import { published_cache } from "./cache.ts";
 import { extract, replaceable } from "./extract.ts";
 import { load_artifact } from "./load.ts";
 import { progress } from "./progress.ts";
@@ -30,14 +33,18 @@ Options:
   -o, --output <path>  Write the result to a path, or a file to stdout with -. Only a file is replaced
   -j, --jobs <n>       Run at most this many build machines at once (default: 1)
       --store <dir>    Keep results here instead of ~/.cache/lowland/build, and never delete them
-      --cache <url>    Look in this HTTP store after the local one (repeatable)
+      --cache <url>    Look in this store before https://cache.low.land: https:// or s3:// (repeatable)
+      --no-cache       Don't look in https://cache.low.land
+      --push <url>     Copy results to this s3:// store as they finish (repeatable)
       --no-scratch     Start compiler caches empty instead of keeping them between builds
-      --offline        Use no HTTP stores and download no sources
+      --offline        Use only the local store and download no sources
       --plain          Use text prefixes without live status (default in pipes)
   -q, --quiet          Show only errors
   -v, --verbose        Also show each step's command and cache key
       --json           Write the result to stdout as JSON
   -h, --help           Show help
+
+An s3:// store needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL.
 `;
 
 /** The parsed form of `lowland build` arguments. */
@@ -48,6 +55,8 @@ export interface BuildArguments {
   jobs?: number;
   store?: string;
   caches: URL[];
+  published_cache: boolean;
+  push: URL[];
   scratch: boolean;
   offline: boolean;
   plain: boolean;
@@ -56,13 +65,16 @@ export interface BuildArguments {
   json: boolean;
 }
 
-function parse_cache(value: string): URL {
+function parse_store(option: string, value: string): URL {
   const url = URL.parse(value);
-  if (url?.protocol !== "https:" && url?.protocol !== "http:") {
-    throw new UsageError(`--cache expects an HTTP URL, got ${value}`);
-  }
+  if (!url || !/^(https?|s3):$/.test(url.protocol) || !url.hostname)
+    throw new UsageError(`${option} expects an https:// or s3:// URL, got ${value}`);
+  if (option === "--push" && url.protocol !== "s3:")
+    throw new UsageError(`--push expects an s3:// URL, because ${value} can only be read`);
   return url;
 }
+
+const open_store = (url: URL): Store => (url.protocol === "s3:" ? s3Store(url) : httpStore(url));
 
 /** Parses `lowland build` arguments, or returns `undefined` for `--help`. */
 export function parse_build_args(args: readonly string[]): BuildArguments | undefined {
@@ -76,6 +88,8 @@ export function parse_build_args(args: readonly string[]): BuildArguments | unde
         jobs: { type: "string", short: "j" },
         store: { type: "string" },
         cache: { type: "string", multiple: true, default: [] },
+        "no-cache": { type: "boolean", default: false },
+        push: { type: "string", multiple: true, default: [] },
         "no-scratch": { type: "boolean", default: false },
         offline: { type: "boolean", default: false },
         plain: { type: "boolean", default: false },
@@ -102,6 +116,7 @@ export function parse_build_args(args: readonly string[]): BuildArguments | unde
   ) {
     throw new UsageError(`--jobs expects a positive whole number, got ${values.jobs}`);
   }
+  if (values.offline && values.push.length) throw new UsageError("--offline and --push conflict");
   if (values.quiet && values.verbose) throw new UsageError("--quiet and --verbose conflict");
   if (values.output === "-" && values.json) {
     throw new UsageError("--output - and --json both write to stdout");
@@ -112,7 +127,9 @@ export function parse_build_args(args: readonly string[]): BuildArguments | unde
     output: values.output,
     jobs: values.jobs === undefined ? undefined : Number(values.jobs),
     store: values.store,
-    caches: values.cache.map(parse_cache),
+    caches: values.cache.map((value) => parse_store("--cache", value)),
+    published_cache: !values["no-cache"],
+    push: values.push.map((value) => parse_store("--push", value)),
     scratch: !values["no-scratch"],
     offline: values.offline,
     plain: values.plain,
@@ -153,17 +170,20 @@ async function execute(options: BuildArguments): Promise<void> {
   if (path !== undefined && !replaceable(await lstat(path).catch(() => undefined))) {
     throw new Error(`${path} already exists`);
   }
+  const push = options.push.map(open_store);
   const target = await load_artifact(options.module, options.export);
 
   const { signal, release } = interruptible();
   try {
     const store = diskStore(options.store);
     const monitor = progress(options, target);
-    const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
+    const remotes = options.offline ? [] : options.caches.map(open_store);
+    if (options.published_cache && !options.offline) remotes.push(published_cache(monitor.warn));
     let result;
     try {
       result = await build_artifact(target, {
-        store: remotes.length ? overlayStore(store, ...remotes) : store,
+        store: overlayStore(store, ...remotes),
+        push,
         scratch: options.scratch ? diskScratch() : undefined,
         jobs: options.jobs,
         offline: options.offline,

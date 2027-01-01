@@ -23,9 +23,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/prune-actions-caches.sh
 
-  # GitHub drops an entry nobody has restored for seven days. Finished packages
-  # are restored by every run, and a shard's compiler cache only when one of its
-  # packages changes.
+  # GitHub drops an entry nobody has restored for seven days, and a shard's
+  # compiler cache is restored only when one of its packages changes.
   keep:
     name: Keep caches ${{ matrix.shard }}
     if: "!cancelled() && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'"
@@ -42,9 +41,3 @@ jobs:
           path: ${{ runner.temp }}/scratch
           key: scratch-main-${{ matrix.shard }}-newest
           restore-keys: scratch-main-${{ matrix.shard }}-
-      - if: matrix.shard == 0
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/main
-          key: store-main-newest
-          restore-keys: store-main-

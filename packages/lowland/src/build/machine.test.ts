@@ -419,7 +419,7 @@ test("the command line keeps scratch directories unless told not to", async (t) 
         "./count.ts",
         "-o",
         "-",
-
+        "--no-cache",
         "--store",
         `store-${stores++}`,
         ...args,

@@ -16,25 +16,18 @@ set -euo pipefail
 entries="$(gh cache list --limit 10000 --json id,key,ref,createdAt,sizeInBytes)"
 open="$(gh pr list --state open --limit 1000 --json number --jq 'map(.number)')"
 
-# A key ends in "-<run id>-<attempt>", and a pull request's results also have
-# a digest before that. What is left names the kind of entry.
-#
-# All jobs of a run restore the same entry of main's packages, and so does
-# "Re-run failed jobs" later, so those stay for three days.
+# A key ends in "-<run id>-<attempt>". What is left names the kind of entry.
 stale="$(jq --raw-output --argjson open "$open" '
-  map(select(.key | test("^(scratch|store|partial)-")))
+  map(select(.key | startswith("scratch-")))
   | map(. + {
-      kind: (.key
-        | sub("-[0-9]+-[0-9]+$"; "")
-        | sub("^(?<of>store-(pr-[0-9]+|main))-[0-9a-f]{16}$"; .of)),
+      kind: (.key | sub("-[0-9]+-[0-9]+$"; "")),
       pull: ((.ref | capture("^refs/pull/(?<number>[0-9]+)/").number | tonumber) // null),
       age: (now - (.createdAt | sub("[.][0-9]+"; "") | fromdate))
     })
   | group_by([.ref, .kind])
   | map(sort_by(.age))
   | map(
-      if .[0].kind == "store-main" then .[1:] | map(select(.age > 3 * 86400))
-      elif .[0].pull == null or (.[0].pull | IN($open[])) then .[1:]
+      if .[0].pull == null or (.[0].pull | IN($open[])) then .[1:]
       else . end)
   | flatten | .[] | "\(.id)\t\(.sizeInBytes / 1e6 | ceil) MB\t\(.ref)\t\(.key)"
 ' <<<"$entries")"

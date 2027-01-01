@@ -12,7 +12,6 @@ import { Artifact, type Scratch, tree } from "../src/build/index.ts";
 import type { Store } from "../src/build/store.ts";
 import type { Hash } from "../src/build/tree.ts";
 import * as pkgs from "../src/pkgs/index.ts";
-import type { CiStore } from "./store.ts";
 import { limiter } from "../src/build/limiter.ts";
 
 export interface Target {
@@ -62,36 +61,6 @@ const lookup: Executor = {
   },
 };
 
-/**
- * The hashes of the pinned downloads the targets are made from. Those a
- * lock file pins are only known once its source is in the store.
- */
-export async function downloads(targets: readonly Target[], store: Store): Promise<Set<Hash>> {
-  const hashes = new Set<Hash>();
-  const seen = new Set<object>();
-  const visit = async ({ source }: Artifact): Promise<void> => {
-    if (seen.has(source)) return;
-    seen.add(source);
-    if (source.kind === "fetch") hashes.add(source.hash);
-    if (source.kind === "union" || source.kind === "merge")
-      await Promise.all(source.trees.map(visit));
-    if (source.kind === "tree")
-      await Promise.all(source.entries.map(([, artifact]) => visit(artifact)));
-    if (source.kind === "select") await visit(source.tree);
-    if (source.kind === "image") await visit(source.image);
-    if (source.kind === "exec") await visit(source.root);
-    if (source.kind === "derive") {
-      await visit(source.file);
-      const file = await build(source.file, { store, offline: true, executor: lookup }).catch(
-        () => undefined,
-      );
-      if (file) await visit(source.make(await (await file.read()).text()));
-    }
-  };
-  await Promise.all(targets.map(({ artifact }) => visit(artifact)));
-  return hashes;
-}
-
 /** The images every package builds on, which Nix makes. */
 export const SEEDS = ["busybox", "clang"] as const;
 export type SeedName = (typeof SEEDS)[number];
@@ -103,9 +72,6 @@ export function seed_pin(name: SeedName): { url: URL; hash: Hash } {
     throw new Error(`the ${name} seed should be one pinned image`);
   return source.image.source;
 }
-
-/** The hashes of the seeds, which each run gets from elsewhere than the cache. */
-export const seed_hashes = (): Hash[] => SEEDS.map((name) => seed_pin(name).hash);
 
 /** Which of `count` shards builds a package. Adding a package moves no other. */
 export const shard_of = (name: string, count: number) =>
@@ -158,7 +124,8 @@ export interface Outcome {
 }
 
 export interface BuildAllOptions {
-  readonly store: CiStore;
+  readonly store: Store;
+  readonly push?: readonly Store[];
   readonly scratch?: Scratch;
   readonly jobs?: number;
   readonly offline?: boolean;
@@ -185,5 +152,5 @@ export async function build_all(
 }
 
 /** Looks every target up without building anything. An error is why one needs building. */
-export const look_up = (targets: readonly Target[], store: CiStore): Promise<Outcome[]> =>
+export const look_up = (targets: readonly Target[], store: Store): Promise<Outcome[]> =>
   build_all(targets, { store, offline: true, executor: lookup });

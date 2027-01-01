@@ -6,7 +6,7 @@
 // apk runs in a machine with no network. The key is only ever in that
 // machine's memory: it is no part of a build, so no store can keep it.
 import { readFile, writeFile } from "node:fs/promises";
-import { build } from "lowland/build";
+import { build, httpStore, overlayStore } from "lowland/build";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { blockDevice, bootMachine, entropyDevice } from "lowland/machine";
 import { diskStore } from "lowland/node";
@@ -14,7 +14,8 @@ import { apkTools, lib } from "lowland/pkgs";
 
 /** Signs the index `Packages.adb` with a PEM private key. */
 export async function sign_index(index: Uint8Array, key: string): Promise<Uint8Array> {
-  const system = await build(lib.apk.install([apkTools()]), { store: diskStore() });
+  const store = overlayStore(diskStore(), httpStore("https://cache.low.land/"));
+  const system = await build(lib.apk.install([apkTools()]), { store });
   const agent = guestAgent();
   const disk = blockDevice(await system.disk());
   await using machine = await bootMachine({ cpus: 1, plugins: [agent, entropyDevice(), disk] });

@@ -44,6 +44,7 @@ export {
   union,
 } from "./value.ts";
 export { build, type BuildEvent, type BuildOptions, type BuildResult } from "./build.ts";
+export { s3Store } from "./s3.ts";
 export type { Scratch } from "./scratch.ts";
 export { httpStore, memoryStore, overlayStore, type Store } from "./store.ts";
 export type { Hash } from "./tree.ts";
