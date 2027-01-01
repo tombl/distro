@@ -80,7 +80,6 @@ async function boot(): Promise<System> {
       ),
     ],
   });
-  machine.closed.catch(() => {});
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/lower");
   await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
@@ -110,8 +109,8 @@ function judge(name: string, code: number, output: string): Result {
 async function run(name: string, command: readonly string[]): Promise<Result> {
   const system = free.pop() ?? (await boot());
   const { guest, machine, messages, processes } = system;
-  const ended = machine.closed.then(() => {
-    throw new Error("the machine ended");
+  const ended = machine.exited.then((exit) => {
+    throw exit.reason === "crash" ? exit.error : new Error("the machine ended");
   });
   ended.catch(() => {});
   const limit = AbortSignal.timeout(TIME_LIMIT_MS);

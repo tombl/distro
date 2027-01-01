@@ -58,6 +58,5 @@ test("a full network interface holds its senders, and closes regardless", async 
   await run(`cd /sys/bus/virtio/drivers/virtio_net; nic=$(echo virtio*)
     echo $nic >unbind; echo $nic >bind`);
   assert.equal(await run("cat /sys/class/net/eth0/address"), "02:00:00:00:00:01\n");
-  machine.close();
-  await machine.closed;
+  await machine.close();
 });

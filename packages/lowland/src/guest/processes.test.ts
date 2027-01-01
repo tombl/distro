@@ -284,8 +284,7 @@ test("disconnecting ends everything the session started, and nothing else", asyn
     await assert.rejects(again.fs.stat(`/proc/${pid}`), { code: "ENOENT" });
     assert.equal((await again.run(["test", "-p", "/tmp/fifo"])).status.success, true);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
 
@@ -315,7 +314,6 @@ test("closing a process leaves its files open for a read that is still on its wa
     assert.equal(await new Response(child.stdout).text(), "");
     for (const file of files) assert.equal(await new Response(file.readable).text(), "contents");
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
