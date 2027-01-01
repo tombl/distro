@@ -1,8 +1,7 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 05a8146..437f7c7 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -334,6 +334,7 @@ mod_use!(
+@@ -334,6 +334,7 @@
  #[cfg(all(
      target_arch = "wasm32",
      not(target_os = "emscripten"),
@@ -10,4 +9,3 @@ index 05a8146..437f7c7 100644
      not(feature = "wasm-bindgen"),
      not(feature = "stdweb"),
  ))]
-# Lowland wasm32 Linux compatibility patch for the exact crate release.

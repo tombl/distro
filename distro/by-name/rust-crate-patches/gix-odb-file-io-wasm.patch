@@ -1,8 +1,7 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f0ef17d..2dfbd70 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -97,7 +97,7 @@ version = "^0.7.2"
+@@ -97,7 +97,7 @@
  [dependencies.gix-quote]
  version = "^0.7.2"
 
@@ -12,10 +11,9 @@ index f0ef17d..2dfbd70 100644
 
  [dependencies.parking_lot]
 diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
-index 24e5b74..34d08a2 100644
 --- a/src/store_impls/loose/find.rs
 +++ b/src/store_impls/loose/find.rs
-@@ -4,6 +4,11 @@ use gix_features::zlib;
+@@ -4,6 +4,11 @@
 
  use crate::store_impls::loose::{HEADER_MAX_SIZE, Store, hash_path};
 
@@ -27,7 +25,7 @@ index 24e5b74..34d08a2 100644
  /// Returned by [`Store::try_find()`]
  #[derive(thiserror::Error, Debug)]
  #[allow(missing_docs)]
-@@ -29,7 +34,10 @@ pub enum Error {
+@@ -29,7 +34,10 @@
 
  /// Object lookup
  impl Store {
@@ -38,7 +36,7 @@ index 24e5b74..34d08a2 100644
 
      /// Returns true if the given id is contained in our repository.
      pub fn contains(&self, id: &gix_hash::oid) -> bool {
-@@ -118,7 +126,7 @@ impl Store {
+@@ -118,7 +126,7 @@
      /// Returns `None` if `id` does not exist in the database.
      pub fn try_header(&self, id: &gix_hash::oid) -> Result<Option<(u64, gix_object::Kind)>, Error> {
          let path = hash_path(id, self.path.clone());
@@ -47,7 +45,7 @@ index 24e5b74..34d08a2 100644
              Some(map) => map,
              None => return Ok(None),
          };
-@@ -142,7 +150,7 @@ impl Store {
+@@ -142,7 +150,7 @@
 
      fn find_inner<'a>(&self, id: &gix_hash::oid, out: &'a mut Vec<u8>) -> Result<Option<gix_object::Data<'a>>, Error> {
          let path = hash_path(id, self.path.clone());
@@ -56,7 +54,7 @@ index 24e5b74..34d08a2 100644
              Some(map) => map,
              None => return Ok(None),
          };
-@@ -226,8 +234,8 @@ impl Store {
+@@ -226,8 +234,8 @@
          Ok(())
      }
 
@@ -67,7 +65,7 @@ index 24e5b74..34d08a2 100644
              Ok(map) => map,
              Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
              Err(err) => {
-@@ -250,15 +258,26 @@ impl Store {
+@@ -250,15 +258,26 @@
      }
  }
 
@@ -96,4 +94,3 @@ index 24e5b74..34d08a2 100644
 +        Ok(data)
 +    }
  }
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
