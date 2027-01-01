@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { blockDevice, type BlockStorage } from "../../../machine/index.ts";
+import { blockDevice, type BlockStorage } from "../../../devices/index.ts";
 import { busybox, e2fsprogs, lib } from "../../index.ts";
 
 /** A disk that only holds the blocks written to it. */

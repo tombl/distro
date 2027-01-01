@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockDevice, consoleDevice, ethernetDevice, ethernetNetwork } from "../machine/index.ts";
+import { blockDevice, consoleDevice, ethernetDevice, ethernetNetwork } from "../devices/index.ts";
 import { attach_devices, test_device } from "../../test/virtio.ts";
 import { serveDevice, workerDevice } from "./index.ts";
 

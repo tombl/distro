@@ -11,15 +11,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, describe, it, test, type TestContext } from "node:test";
+import { blockDevice, consoleDevice, entropyDevice } from "../../src/devices/index.ts";
 import { type Guest, guestAgent, MountFlags, UnmountFlags } from "../../src/guest/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
-import {
-  blockDevice,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  type Machine,
-} from "../../src/machine/index.ts";
+import { bootMachine, type Machine } from "../../src/machine/index.ts";
 import { build_artifact } from "../artifact.ts";
 import { closed_input } from "../helpers.ts";
 import { memory_storage } from "../storage.ts";
@@ -69,7 +64,7 @@ async function boot(): Promise<System> {
   const messages: string[] = [];
   const machine = await bootMachine({
     cpus: 4,
-    plugins: [
+    devices: [
       agent,
       entropyDevice(),
       blockDevice(disk),

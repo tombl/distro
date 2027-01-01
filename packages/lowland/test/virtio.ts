@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { VirtioBus } from "../src/machine/bus.ts";
-import { type VirtioDevice, virtioDevice, type VirtioDriver } from "../src/virtio/index.ts";
+import { type Device, virtioDevice, type VirtioDriver } from "../src/virtio/index.ts";
 
 /** A device whose queues and reset are supplied by the test. */
 export function test_device(queues: readonly VirtioDriver["kick"][], reset = () => {}) {
@@ -18,7 +18,7 @@ export function attach_devices({
   ...context
 }: {
   memory: WebAssembly.Memory;
-  devices: readonly VirtioDevice[];
+  devices: readonly Device[];
   trigger_irq: (irq: number) => void;
   on_error: (error: unknown) => void;
 }) {

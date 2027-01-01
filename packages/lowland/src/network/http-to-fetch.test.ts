@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { consoleDevice, entropyDevice } from "../machine/index.ts";
+import { consoleDevice, entropyDevice } from "../devices/index.ts";
 import { type Guest, guestAgent } from "../guest/index.ts";
 import {
   createNetwork,

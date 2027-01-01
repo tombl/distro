@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { read_artifact } from "../../test/artifact.ts";
 import { rootfs } from "../../test/disks.ts";
-import { FSError } from "../machine/index.ts";
+import { FSError } from "../devices/index.ts";
 import { diskScratch, diskStore } from "../node/index.ts";
 import * as b from "./index.ts";
 

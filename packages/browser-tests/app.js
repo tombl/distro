@@ -1,13 +1,5 @@
-import {
-  MachinePanicError,
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  fileSystemDevice,
-  vsockDevice,
-  workerDevice,
-} from "lowland/machine";
+import { blockDevice, consoleDevice, fileSystemDevice, vsockDevice } from "lowland/devices";
+import { MachinePanicError, bootMachine, workerDevice } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "../../distro/build-support/vm-test/protocol.js";
@@ -28,7 +20,7 @@ async function fetchDisk(name) {
 }
 
 const rootfs = fetchDisk("rootfs");
-const initcpio = fetchDisk("boot_initramfs");
+const initramfs = fetchDisk("boot_initramfs");
 
 function diskDevice(bytes) {
   return blockDevice({
@@ -66,7 +58,7 @@ async function bootGuest({ cpus = 1, devices = [] } = {}) {
   const agent = guestAgent();
   const machine = await bootMachine({
     cpus,
-    plugins: [agent, diskDevice(await rootfs), ...devices],
+    devices: [agent, diskDevice(await rootfs), ...devices],
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
@@ -400,8 +392,9 @@ async function runInstalledSystem(name, cpus) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
-    initcpio,
+    devices: [root, consoleDevice(input, outputStream()), vsock],
+    initramfs: [initramfs],
+    bootConsole: outputStream(),
   });
   const exit = await machine.exited;
   let stop = "poweroff";

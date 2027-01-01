@@ -242,12 +242,13 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
     "reading the root from the store",
   );
   const { guestAgent } = await import("../guest/index.ts");
-  const { blockDevice, bootMachine, consoleDevice, entropyDevice, fileSystemDevice, FSError } =
-    await import("../machine/index.ts");
+  const { bootMachine } = await import("../machine/index.ts");
+  const { blockDevice, consoleDevice, entropyDevice, fileSystemDevice, FSError } =
+    await import("../devices/index.ts");
   const agent = guestAgent();
   const messages = keep_tail();
   const console_output = new WritableStream<Uint8Array>({ write: messages.add });
-  const plugins = [
+  const devices = [
     agent,
     entropyDevice(),
     blockDevice(source),
@@ -281,7 +282,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
     for (const id of new Set(step.caches.map(([, id]) => id))) {
       const tag = `scratch${tags.size}`;
       const fs = host.watch(await scratch.open(id), `scratch directory ${id}`, is_answer);
-      plugins.push(fileSystemDevice(fs, { tag, cache: false }));
+      devices.push(fileSystemDevice(fs, { tag, cache: false }));
       tags.set(id, tag);
     }
   }
@@ -289,7 +290,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   signal.throwIfAborted();
   // Scratch directories are the only host shares. There are no writable host
   // disks or network attachments.
-  const machine = await bootMachine({ cpus: BUILD_CPUS, plugins, signal });
+  const machine = await bootMachine({ cpus: BUILD_CPUS, devices, signal });
   const stopped = machine.exited.then((exit) => {
     if (exit.reason !== "crash") throw new Error("the machine stopped");
     const { error } = exit;

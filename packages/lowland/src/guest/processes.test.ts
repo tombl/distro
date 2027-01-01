@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { vsockDevice } from "../machine/index.ts";
+import { vsockDevice } from "../devices/index.ts";
 import { guestAgent, SystemError } from "./index.ts";
 import { read_artifact } from "../../test/artifact.ts";
 import { memory_accounting } from "../../test/disks.ts";
